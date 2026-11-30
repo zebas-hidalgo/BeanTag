@@ -5,15 +5,15 @@
  */
 
 const VALID_GEMINI_MODELS = [
+  'gemini-2.5-flash-lite',
   'gemini-2.5-flash',
   'gemini-3-flash-preview',
-  'gemini-2.5-flash-lite',
   'gemini-3.8-flash',
   'gemini-3.1-flash-lite'
 ];
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
-const FALLBACK_GEMINI_MODEL = 'gemini-3-flash-preview';
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash';
 
 /**
  * Sanitizes model name: maps deprecated/invalid model names to supported Google AI Studio models.
@@ -56,6 +56,46 @@ function jMaxToClicks(rot = 0, num = 0, click = 0) {
   return (parseInt(rot, 10) || 0) * 90 + (parseInt(num, 10) || 0) * 10 + (parseInt(click, 10) || 0);
 }
 
+/**
+ * Converts 1Zpresso J-Max total clicks to physical D50 microns (inverse of micronsToJMax).
+ */
+function jMaxClicksToMicrons(totalClicks) {
+  const c = parseInt(totalClicks, 10) || 0;
+  if (c <= 135) return Math.max(180, Math.round(180 + ((c - 90) / 45) * 140));
+  if (c <= 185) return Math.round(320 + ((c - 135) / 50) * 300);
+  if (c <= 222) return Math.round(620 + ((c - 185) / 37) * 160);
+  return Math.min(1300, Math.round(780 + ((c - 222) / 63) * 370));
+}
+
+/**
+ * Returns physical chamber capacity in ml/g for chamber-limited brewers, or null if unrestricted.
+ */
+function getChamberMaxForMethod(method) {
+  const m = String(method || '').toLowerCase();
+  if (m.includes('go') && m.includes('aero')) return 210;
+  if (m.includes('go')) return 210;
+  if (m.includes('aeropress') || m.includes('aero')) return 250;
+  if (m.includes('pulsar')) return 400;
+  return null;
+}
+
+/**
+ * Computes a deterministic mineral water profile (TDS/GH/KH) based on roast level and method.
+ */
+function computeWaterProfile(roastLevel, method) {
+  const m = String(method || '').toLowerCase();
+  const r = String(roastLevel || '').toLowerCase();
+  if (m.includes('espresso')) {
+    return 'Agua balanceada 70-90 ppm TDS (GH 50-65 ppm, KH 35-45 ppm) para crema estable y dulzor redondo.';
+  }
+  if (/oscuro|dark|franc|italian/.test(r)) {
+    return 'Agua mineral media 75-95 ppm TDS (GH 45-60 ppm, KH 30-40 ppm) para amortiguar amargor y dar cuerpo.';
+  }
+  if (/claro|light|n[oó]rdico|nordic/.test(r)) {
+    return 'Agua blanda 50-70 ppm TDS, baja alcalinidad (KH 15-25 ppm, GH 35-45 ppm) para acidez floral y claridad.';
+  }
+  return 'Agua equilibrada 60-80 ppm TDS (GH 40-55 ppm, KH 20-30 ppm) para balance limpio entre dulzor y acidez.';
+}
 /**
  * Calculates days elapsed since roast date.
  * Returns null if roastDateStr is null, undefined, or invalid.
@@ -154,9 +194,9 @@ function micronsToOdeGen2(microns, isPulsar = false) {
     dialVal = 4.6 + ((safeM - 780) / 370) * 4.0;
   }
   const clamped = Math.max(1.0, Math.min(11.0, dialVal));
-  const intPart = Math.floor(clamped);
-  const frac = clamped - intPart;
-  const sub = frac < 0.33 ? 0 : (frac < 0.66 ? 1 : 2);
+  const idx = Math.max(0, Math.min(30, Math.round((clamped - 1) * 3)));
+  const intPart = Math.floor(idx / 3) + 1;
+  const sub = idx % 3;
   return `${intPart}.${sub}`;
 }
 
@@ -276,8 +316,8 @@ function micronsToBaratza(microns, isEspresso = false) {
   }
   let classicStep;
   if (safeM <= 620) {
-    // AeroPress: 320 - 620 µm -> 10 to 14
-    classicStep = Math.round(10 + ((safeM - 320) / 300) * 4);
+    // AeroPress / Filter (>320 - 620 µm): aligned 1:1 with grinders.js (10..14)
+    classicStep = Math.max(10, Math.round(9 + ((safeM - 320) / 300) * 5));
   } else if (safeM <= 780) {
     // V60 / Pulsar Mini: 620 - 780 µm -> 14 to 18
     classicStep = Math.round(14 + ((safeM - 620) / 160) * 4);
@@ -341,8 +381,10 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   const doseNum = (Number.isFinite(parsedDose) && parsedDose > 0) ? parsedDose : fallbackDose;
 
   // 1. Water and Ratio normalization (round filter water to clean 5g multiples unless user requested an exact target)
+  const chamberMax = getChamberMaxForMethod(method);
+  const explicitTarget = opts && Number.isFinite(opts.exactWaterG) && opts.exactWaterG > 0;
   let waterTotalG = parseInt(rawRec.water_total_g, 10);
-  if (opts && Number.isFinite(opts.exactWaterG) && opts.exactWaterG > 0) {
+  if (explicitTarget) {
     waterTotalG = Math.round(opts.exactWaterG);
   } else {
     if (!Number.isFinite(waterTotalG) || waterTotalG <= 0) {
@@ -354,26 +396,38 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     }
   }
 
-  // AeroPress Go compact chamber limit (max 215g unless bypass explicitly requested)
-  if (isGo && !opts?.bypassWaterG && waterTotalG > 215) {
+  // AeroPress Go compact chamber limit (max 215g unless bypass/exactWater explicitly requested)
+  if (isGo && !opts?.bypassWaterG && !explicitTarget && waterTotalG > 215) {
     waterTotalG = 210;
+  }
+
+  let chamberWaterTarget = chamberMax ? Math.min(waterTotalG, chamberMax) : waterTotalG;
+  let effectiveBypassG = Math.max(0, waterTotalG - chamberWaterTarget);
+  const reqBypassOpt = Number(opts?.bypassWaterG);
+  if (Number.isFinite(reqBypassOpt) && reqBypassOpt > 0 && effectiveBypassG === 0) {
+    effectiveBypassG = Math.min(waterTotalG, Math.round(reqBypassOpt));
+    chamberWaterTarget = Math.max(0, waterTotalG - effectiveBypassG);
   }
 
   const ratioVal = Math.round((waterTotalG / doseNum) * 10) / 10;
   const ratioStr = `1:${Number.isInteger(ratioVal) ? ratioVal : ratioVal.toFixed(1)}`;
 
   // 2. Pour Math & Phase Structure balance
-  let pours = Array.isArray(rawRec.pours) ? rawRec.pours.filter(p => p && typeof p === 'object') : [];
+  const isBypassStep = (p) => p && /bypass/i.test(`${p.label || ''} ${p.title || ''}`);
+  const rawPours = Array.isArray(rawRec.pours) ? rawRec.pours.filter(p => p && typeof p === 'object') : [];
+  const existingBypassStep = rawPours.find(isBypassStep);
+  let pours = rawPours.filter(p => !isBypassStep(p));
+
   if (pours.length === 0) {
     if (isEspresso) {
       const bloom = Math.round(doseNum * 0.5);
       pours = [
         { step: 1, phase_type: 'preinfusion', label: 'Pre-infusión Espresso', water_g: bloom, start_sec: 0, end_sec: 7, description: 'Pre-infusión suave a 2-3 bar hasta ver las primeras gotas homogéneas en la canasta.' },
-        { step: 2, phase_type: 'extraction', label: 'Extracción Principal', water_g: Math.max(0, waterTotalG - bloom), start_sec: 7, end_sec: 30, description: 'Subir a 9 bar con flujo miel constante hasta alcanzar el rendimiento objetivo.' }
+        { step: 2, phase_type: 'extraction', label: 'Extracción Principal', water_g: Math.max(0, chamberWaterTarget - bloom), start_sec: 7, end_sec: 30, description: 'Subir a 9 bar con flujo miel constante hasta alcanzar el rendimiento objetivo.' }
       ];
     } else if (isPulsar) {
-      const bloom = Math.round((doseNum * 3) / 5) * 5;
-      const rem = Math.max(0, waterTotalG - bloom);
+      const bloom = Math.min(chamberWaterTarget, Math.round((doseNum * 3) / 5) * 5);
+      const rem = Math.max(0, chamberWaterTarget - bloom);
       const pulse1 = Math.round((rem * 0.5) / 5) * 5;
       const pulse2 = Math.max(0, rem - pulse1);
       pours = [
@@ -384,21 +438,21 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
       ];
     } else if (isAeroPress) {
       pours = [
-        { step: 1, phase_type: 'pour', label: 'Vertido Rápido de Inmersión', water_g: waterTotalG, start_sec: 0, end_sec: 15, description: 'Vierte toda el agua de manera constante mojando todo el café desde el fondo.' },
+        { step: 1, phase_type: 'pour', label: 'Vertido Rápido de Inmersión', water_g: chamberWaterTarget, start_sec: 0, end_sec: 15, description: 'Vierte toda el agua de manera constante mojando todo el café desde el fondo.' },
         { step: 2, phase_type: 'agitation', label: 'Agitación Controlada', water_g: 0, start_sec: 15, end_sec: 25, description: 'Remueve 4-5 veces en cruz con la paleta para disolver grumos sin sobre-agitar.' },
         { step: 3, phase_type: 'steep', label: 'Inmersión y Sello de Vacío', water_g: 0, start_sec: 25, end_sec: 85, description: 'Inserta el émbolo 1 cm para crear vacío y deja infusionar en reposo.' },
         { step: 4, phase_type: 'press', label: 'Prensado Suave', water_g: 0, start_sec: 85, end_sec: 115, description: 'Presiona con peso constante durante 30 segundos y detente al primer siseo de aire.' }
       ];
     } else if (isFrench) {
       pours = [
-        { step: 1, phase_type: 'pour', label: 'Vertido Total', water_g: waterTotalG, start_sec: 0, end_sec: 30, description: 'Vierte el total del agua con firmeza para humedecer toda la molienda gruesa.' },
+        { step: 1, phase_type: 'pour', label: 'Vertido Total', water_g: chamberWaterTarget, start_sec: 0, end_sec: 30, description: 'Vierte el total del agua con firmeza para humedecer toda la molienda gruesa.' },
         { step: 2, phase_type: 'steep', label: 'Inmersión en Reposo', water_g: 0, start_sec: 30, end_sec: 240, description: 'Coloca la tapa sin bajar el émbolo y deja extraer sin perturbar la jarra.' },
         { step: 3, phase_type: 'agitation', label: 'Romper Costra y Desespumar', water_g: 0, start_sec: 240, end_sec: 300, description: 'Rompe la costra con dos cucharas, retira la espuma superficial y deja decantar.' },
         { step: 4, phase_type: 'press', label: 'Servido Suave', water_g: 0, start_sec: 300, end_sec: 345, description: 'Baja el émbolo apenas hasta la superficie del líquido y sirve despacio.' }
       ];
     } else if (isChemex) {
       const bloom = Math.min(80, Math.round((doseNum * 3) / 5) * 5);
-      const rem = Math.max(0, waterTotalG - bloom);
+      const rem = Math.max(0, chamberWaterTarget - bloom);
       const pulse1 = Math.round((rem * 0.55) / 5) * 5;
       pours = [
         { step: 1, phase_type: 'bloom', label: 'Bloom / Pre-infusión', water_g: bloom, start_sec: 0, end_sec: 45, description: 'Satura todo el lecho en espiral suave y da un ligero giro para nivelar.' },
@@ -408,7 +462,7 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
       ];
     } else {
       const bloom = Math.min(65, Math.round((doseNum * 3) / 5) * 5);
-      const rem = Math.max(0, waterTotalG - bloom);
+      const rem = Math.max(0, chamberWaterTarget - bloom);
       const pulse1 = Math.round((rem * 0.55) / 5) * 5;
       pours = [
         { step: 1, phase_type: 'bloom', label: 'Bloom / Pre-infusión', water_g: bloom, start_sec: 0, end_sec: 40, description: 'Vierte en espiral suave desde baja altura y haz un swirl ligero para saturar parejo.' },
@@ -419,8 +473,50 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     }
   }
 
-  // Ensure pour-over methods (V60, Chemex, Pulsar) ALWAYS finish with an explicit dry drawdown phase
-  if (isPourOver && pours.length > 0 && !opts?.bypassWaterG) {
+  // If an LLM placed water inside a 'drawdown' step, move that water to the preceding wet pour and keep drawdown dry
+  const sanitizedPours = [];
+  for (const p of pours) {
+    const pt = String(p.phase_type || '').toLowerCase();
+    const w = Math.round(parseFloat(p.water_g || p.water) || 0);
+    if (pt === 'drawdown' && w > 0) {
+      let prevWetIdx = -1;
+      for (let k = sanitizedPours.length - 1; k >= 0; k--) {
+        const kPt = String(sanitizedPours[k].phase_type || '').toLowerCase();
+        if (!['drawdown', 'press', 'steep', 'agitation'].includes(kPt)) {
+          prevWetIdx = k;
+          break;
+        }
+      }
+      if (prevWetIdx >= 0) {
+        const prevW = Math.round(parseFloat(sanitizedPours[prevWetIdx].water_g || sanitizedPours[prevWetIdx].water) || 0);
+        sanitizedPours[prevWetIdx] = { ...sanitizedPours[prevWetIdx], water_g: prevW + w };
+      } else {
+        sanitizedPours.push({
+          step: sanitizedPours.length + 1,
+          phase_type: 'pour',
+          label: 'Vertido Principal',
+          title: 'Vertido Principal',
+          water_g: w,
+          duration_sec: 45,
+          valve: isPulsar ? 'half' : 'none',
+          description: p.description || 'Vertido controlado sobre el lecho.'
+        });
+      }
+      sanitizedPours.push({
+        ...p,
+        phase_type: 'drawdown',
+        water_g: 0,
+        water: 0,
+        valve: isPulsar ? 'open' : (p.valve || 'none')
+      });
+    } else {
+      sanitizedPours.push(p);
+    }
+  }
+  pours = sanitizedPours;
+
+  // Ensure pour-over methods (V60, Chemex, Pulsar) ALWAYS finish chamber phase with an explicit dry drawdown phase
+  if (isPourOver && pours.length > 0) {
     const last = pours[pours.length - 1];
     const lastW = Math.round(parseFloat(last.water_g || last.water) || 0);
     const lastPt = String(last.phase_type || '').toLowerCase();
@@ -456,29 +552,59 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     }
   }
 
-  // Balance water ONLY across wet pouring phases (never inject water into dry drawdown/press/steep steps)
-  let lastWetIdx = -1;
+  // Balance in-chamber water strictly within chamberWaterTarget (<= chamberMax)
+  const wetIndices = [];
   pours.forEach((p, i) => {
     const w = Math.round(parseFloat(p.water_g || p.water) || 0);
     const pt = String(p.phase_type || '').toLowerCase();
     if (w > 0 && !['drawdown', 'press', 'steep', 'agitation'].includes(pt)) {
-      lastWetIdx = i;
+      wetIndices.push(i);
     }
   });
-  if (lastWetIdx === -1 && pours.length > 0) lastWetIdx = 0;
+  let lastWetIdx = wetIndices.length > 0 ? wetIndices[wetIndices.length - 1] : (pours.length > 0 ? 0 : -1);
+
+  const rawChamberSum = wetIndices.reduce((sum, idx) => sum + Math.round(parseFloat(pours[idx].water_g || pours[idx].water) || 0), 0);
+  if (rawChamberSum > chamberWaterTarget && wetIndices.length > 1) {
+    const scale = chamberWaterTarget / rawChamberSum;
+    wetIndices.forEach(idx => {
+      const origW = Math.round(parseFloat(pours[idx].water_g || pours[idx].water) || 0);
+      pours[idx] = { ...pours[idx], water_g: Math.max(0, Math.round(origW * scale)) };
+    });
+  }
+
+  // Append explicit Bypass step after press/drawdown if water exceeds chamber capacity
+  let bypassIdx = -1;
+  if (effectiveBypassG > 0) {
+    pours.push({
+      step: pours.length + 1,
+      phase_type: 'pour',
+      label: 'Bypass en taza',
+      title: 'Bypass en taza',
+      water_g: effectiveBypassG,
+      duration_sec: 15,
+      valve: 'none',
+      flow_rate: 'Directo a taza',
+      description: existingBypassStep?.description || `Añade +${effectiveBypassG}g de agua caliente directo a la taza o servidor para diluir el concentrado hasta ${waterTotalG}g totales${chamberMax ? ` (límite cámara ${chamberMax} ml)` : ''}.`
+    });
+    bypassIdx = pours.length - 1;
+  }
 
   let runningWater = 0;
   let runningSec = 0;
   const hasValveMethod = isPulsar || mLower.includes('switch') || mLower.includes('clever');
+  const lastChamberIdx = bypassIdx >= 0 ? bypassIdx - 1 : pours.length - 1;
+
   pours = pours.map((p, idx) => {
     let stepW = Math.max(0, Math.round(parseFloat(p.water_g || p.water) || 0));
     const pt = String(p.phase_type || '').toLowerCase();
-    if (idx > lastWetIdx || (['drawdown', 'press', 'steep', 'agitation'].includes(pt) && idx !== lastWetIdx)) {
+    if (idx === bypassIdx) {
+      stepW = effectiveBypassG;
+    } else if (idx > lastWetIdx || (['drawdown', 'press', 'steep', 'agitation'].includes(pt) && idx !== lastWetIdx)) {
       stepW = 0;
     } else if (idx === lastWetIdx) {
-      stepW = Math.max(0, waterTotalG - runningWater);
-    } else if (runningWater + stepW > waterTotalG) {
-      stepW = Math.max(0, waterTotalG - runningWater);
+      stepW = Math.max(0, chamberWaterTarget - runningWater);
+    } else if (runningWater + stepW > chamberWaterTarget) {
+      stepW = Math.max(0, chamberWaterTarget - runningWater);
     }
     runningWater += stepW;
 
@@ -497,9 +623,11 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     runningSec = endSec;
 
     let valve = p.valve;
-    if (isPulsar) {
+    if (idx === bypassIdx) {
+      valve = 'none';
+    } else if (isPulsar) {
       if (idx === 0) valve = 'closed';
-      else if (idx === pours.length - 1) valve = 'open';
+      else if (idx === lastChamberIdx) valve = 'open';
       else valve = (valve === 'open' || valve === 'half' || valve === 'closed') ? valve : 'half';
     } else if (hasValveMethod) {
       valve = (valve === 'open' || valve === 'half' || valve === 'closed') ? valve : 'open';
@@ -645,12 +773,17 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     ? rawRec.notes.trim()
     : (physicsAnalysis.extraction_strategy || rawRec.grind_adjustment_reason || `Receta calibrada para ${method} a ${ratioStr} y ${temp}°C.`);
 
+  const waterProfile = (typeof rawRec.water_profile === 'string' && rawRec.water_profile.trim())
+    ? rawRec.water_profile.trim()
+    : computeWaterProfile(rawRec.roast_level || opts?.roastLevel, method);
+
   return {
     ...rawRec,
     method,
     ratio: ratioStr,
     water_total_g: waterTotalG,
     temperature: temp,
+    water_profile: waterProfile,
     brew_time: brewTimeStr || rawRec.brew_time || '2:45 min',
     grind: calibratedGrindStr,
     grind_microns: `${microns} µm`,
@@ -910,19 +1043,31 @@ function computeOfflineRecipe(batch) {
   const finalTimemore = micronsToTimemore(finalMicrons);
   const finalBaratza = micronsToBaratza(finalMicrons, isEspresso);
 
-  // Compute total water (respect AeroPress Go chamber limit of ~210g)
-  let totalWaterG = Math.round(dose * ratioMultiplier);
-  if (isAeropressGo && totalWaterG > 215) {
+  // Compute total water & physical chamber/bypass split (AeroPress Go 210ml, AeroPress 250ml, Pulsar Mini 400ml)
+  const chamberMax = getChamberMaxForMethod(method);
+  const reqTargetWater = parseFloat(batch.target_water_g);
+  const reqBypassWater = parseFloat(batch.bypass_water_g);
+  const hasExplicitWater = Number.isFinite(reqTargetWater) && reqTargetWater > 0;
+
+  let totalWaterG = hasExplicitWater ? Math.round(reqTargetWater) : Math.round(dose * ratioMultiplier);
+  if (isAeropressGo && !hasExplicitWater && !(Number.isFinite(reqBypassWater) && reqBypassWater > 0) && totalWaterG > 215) {
     totalWaterG = 210;
-    ratioStr = `1:${(totalWaterG / dose).toFixed(1)}`;
+  }
+  ratioStr = `1:${(Math.round((totalWaterG / dose) * 10) / 10)}`;
+
+  let chamberWaterG = chamberMax ? Math.min(totalWaterG, chamberMax) : totalWaterG;
+  let bypassWaterG = Math.max(0, totalWaterG - chamberWaterG);
+  if (Number.isFinite(reqBypassWater) && reqBypassWater > 0 && bypassWaterG === 0) {
+    bypassWaterG = Math.min(totalWaterG, Math.round(reqBypassWater));
+    chamberWaterG = Math.max(0, totalWaterG - bypassWaterG);
   }
 
-  const bloomWaterG = isEspresso 
-    ? Math.round(dose * 0.5) 
-    : (isPulsar 
-      ? Math.round(dose * (60 / 18)) 
-      : (isAeropressGo ? Math.min(40, Math.round(dose * 2.8)) : Math.min(65, Math.round(dose * (isVeryFresh ? 3.3 : 3.0)))));
-  const remainingWaterG = totalWaterG - bloomWaterG;
+  const bloomWaterG = isEspresso
+    ? Math.round(dose * 0.5)
+    : (isPulsar
+      ? Math.min(chamberWaterG, Math.round(dose * (60 / 18)))
+      : (isAeropressGo ? Math.min(chamberWaterG, Math.min(40, Math.round(dose * 2.8))) : Math.min(chamberWaterG, Math.min(65, Math.round(dose * (isVeryFresh ? 3.3 : 3.0))))));
+  const remainingWaterG = Math.max(0, chamberWaterG - bloomWaterG);
 
   // 3. Pour sequences
   let pours = [];
@@ -935,8 +1080,8 @@ function computeOfflineRecipe(batch) {
 
   if (isEspresso) {
     pours = [
-      { step: 1, label: 'Pre-infusión Espresso', water_g: bloomWaterG, total_water_g: bloomWaterG, time: '0s - 6s', description: 'Pre-infusión suave a 2-3 bar para saturar homogéneamente la pastilla.' },
-      { step: 2, label: 'Extracción Principal', water_g: remainingWaterG, total_water_g: totalWaterG, time: `6s - ${brewTime}`, description: 'Rampa de presión constante hasta alcanzar el rendimiento objetivo.' }
+      { step: 1, phase_type: 'preinfusion', label: 'Pre-infusión Espresso', water_g: bloomWaterG, total_water_g: bloomWaterG, time: '0s - 6s', description: 'Pre-infusión suave a 2-3 bar para saturar homogéneamente la pastilla.' },
+      { step: 2, phase_type: 'extraction', label: 'Extracción Principal', water_g: remainingWaterG, total_water_g: totalWaterG, time: `6s - ${brewTime}`, description: 'Rampa de presión constante hasta alcanzar el rendimiento objetivo.' }
     ];
     steps = [
       `Distribuir uniformemente ${dose}g de café molido en portafiltro y tampear nivelado.`,
@@ -945,14 +1090,15 @@ function computeOfflineRecipe(batch) {
       `Servir inmediatamente en taza pre-calentada y evaluar balance de crema.`
     ];
   } else if (isPulsar) {
-    const pulse1 = Math.round(dose * (120 / 18));
-    const pulse2 = Math.max(0, totalWaterG - bloomWaterG - pulse1);
+    const pulse1 = Math.min(remainingWaterG, Math.round(dose * (120 / 18)));
+    const pulse2 = Math.max(0, remainingWaterG - pulse1);
     const bloomSec = isVeryFresh ? '55-60s' : '45-50s';
     const bloomTime = isVeryFresh ? '0:00 - 0:55' : '0:00 - 0:45';
     const p1Time = isVeryFresh ? '0:55 - 1:50' : '0:45 - 1:45';
     pours = [
       {
         step: 1,
+        phase_type: 'bloom',
         title: 'Bloom e Inmersión (🔒 Válvula CERRADA)',
         label: 'Bloom e Inmersión (🔒 Válvula CERRADA)',
         valve: 'closed',
@@ -963,6 +1109,7 @@ function computeOfflineRecipe(batch) {
       },
       {
         step: 2,
+        phase_type: 'pour',
         title: '1º Vertido Percolación (⚡ Válvula 45-50% de flujo)',
         label: '1º Vertido Percolación (⚡ Válvula 45-50% de flujo)',
         valve: 'half',
@@ -973,46 +1120,95 @@ function computeOfflineRecipe(batch) {
       },
       {
         step: 3,
-        title: '2º Vertido y Caída Final (🔓 Válvula 100% ABIERTA)',
-        label: '2º Vertido y Caída Final (🔓 Válvula 100% ABIERTA)',
+        phase_type: 'pour',
+        title: '2º Vertido Final (🔓 Válvula 100% ABIERTA)',
+        label: '2º Vertido Final (🔓 Válvula 100% ABIERTA)',
         valve: 'open',
         water_g: pulse2,
-        total_water_g: totalWaterG,
-        time: '1:45 - 3:30',
-        description: 'Verter el resto del agua y abrir la válvula al 100% para una caída final limpia y una cama de café perfectamente plana.'
+        total_water_g: chamberWaterG,
+        time: '1:45 - 2:45',
+        description: 'Completar el agua de cámara manteniendo la columna estable antes del drenado final.'
+      },
+      {
+        step: 4,
+        phase_type: 'drawdown',
+        title: 'Drenado Final (🔓 Válvula 100% ABIERTA)',
+        label: 'Drenado Final (🔓 Válvula 100% ABIERTA)',
+        valve: 'open',
+        water_g: 0,
+        total_water_g: chamberWaterG,
+        time: '2:45 - 3:30',
+        description: 'Abrir la válvula al 100% para drenado libre por gravedad hasta obtener una cama plana.'
       }
     ];
+    if (bypassWaterG > 0) {
+      pours.push({
+        step: 5,
+        phase_type: 'pour',
+        title: 'Bypass en taza',
+        label: 'Bypass en taza',
+        valve: 'none',
+        water_g: bypassWaterG,
+        total_water_g: totalWaterG,
+        time: '3:30 - 3:45',
+        description: `Añadir +${bypassWaterG}g de agua caliente directo al servidor para completar ${totalWaterG}g sin desbordar los 400 ml de cámara.`
+      });
+    }
     steps = [
       `Colocar filtro de papel enjuagado en NextLevel Pulsar Mini y cerrar la válvula de control al 100%.`,
       `Añadir ${dose}g con molienda calibrada en ${jmaxObj.display} (J-Max) o ${finalFemobook} (Femobook A2).`,
       `Colocar dispersor de agua. Verter ${bloomWaterG}g a ${baseTemp}°C a través de la tapa con válvula cerrada (bloom de ${bloomSec}).`,
       `Abrir la válvula al 45-50% de flujo (~2-2.5 ml/s) y verter ${pulse1}g manteniendo columna de agua de ~1 cm sobre el dispersor.`,
-      `Verter los últimos ${pulse2}g y abrir la válvula al 100% para una caída final limpia y una cama de café perfectamente plana.`
+      `Verter ${pulse2}g adicionales hasta ${chamberWaterG}g y abrir la válvula al 100% para un drenado limpio hasta cama plana.${bypassWaterG > 0 ? ` Completar en servidor con +${bypassWaterG}g de bypass.` : ''}`
     ];
   } else if (isAeropressGo) {
     pours = [
-      { step: 1, label: 'Bloom / Pre-infusión', water_g: bloomWaterG, total_water_g: bloomWaterG, time: '0:00 - 0:30', description: 'Verter agua y agitar suavemente 3 veces con la paleta para saturación total.' },
-      { step: 2, label: 'Llenado Cámara Go', water_g: remainingWaterG, total_water_g: totalWaterG, time: '0:30 - 1:15', description: `Completar agua hasta ${totalWaterG}g (capacidad cámara compacta). Colocar émbolo para retención térmica.` },
-      { step: 3, label: 'Prensado Suave', water_g: 0, total_water_g: totalWaterG, time: '1:15 - 1:45', description: 'Prensado uniforme durante 30 segundos hasta escuchar el primer silbido de aire.' }
+      { step: 1, phase_type: 'bloom', label: 'Bloom / Pre-infusión', water_g: bloomWaterG, total_water_g: bloomWaterG, time: '0:00 - 0:30', description: 'Verter agua y agitar suavemente 3 veces con la paleta para saturación total.' },
+      { step: 2, phase_type: 'pour', label: 'Llenado Cámara Go', water_g: remainingWaterG, total_water_g: chamberWaterG, time: '0:30 - 1:15', description: `Completar agua hasta ${chamberWaterG}g (capacidad cámara compacta 210 ml). Colocar émbolo para retención térmica.` },
+      { step: 3, phase_type: 'press', label: 'Prensado Suave', water_g: 0, total_water_g: chamberWaterG, time: '1:15 - 1:45', description: 'Prensado uniforme durante 30 segundos hasta escuchar el primer silbido de aire.' }
     ];
+    if (bypassWaterG > 0) {
+      pours.push({
+        step: 4,
+        phase_type: 'pour',
+        label: 'Bypass en taza',
+        title: 'Bypass en taza',
+        water_g: bypassWaterG,
+        total_water_g: totalWaterG,
+        time: '1:45 - 2:00',
+        description: `Añadir +${bypassWaterG}g de agua caliente directo en la taza para diluir el concentrado hasta ${totalWaterG}g totales.`
+      });
+    }
     steps = [
       `Colocar filtro de papel en la tapa compacta de AeroPress Go y enjuagar con agua caliente.`,
       `Añadir ${dose}g molidos a ajuste ${jmaxObj.display} (J-Max) o ${finalFemobook} (Femobook A2).`,
-      `Verter ${bloomWaterG}g a ${baseTemp}°C, agitar 3 veces y verter el resto hasta alcanzar ${totalWaterG}g.`,
+      `Verter ${bloomWaterG}g a ${baseTemp}°C, agitar 3 veces y completar en cámara hasta ${chamberWaterG}g.`,
       `Colocar el émbolo para generar vacío y reposar hasta el minuto 1:15.`,
-      `Prensar suavemente durante 30 segundos directo en la taza Go.`
+      `Prensar suavemente durante 30 segundos directo en la taza Go.${bypassWaterG > 0 ? ` Diluir con +${bypassWaterG}g de agua caliente (bypass).` : ''}`
     ];
   } else if (isAeropress) {
     pours = [
-      { step: 1, label: 'Bloom / Saturación', water_g: bloomWaterG, total_water_g: bloomWaterG, time: '0:00 - 0:35', description: 'Saturación homogénea y agitación circular breve.' },
-      { step: 2, label: 'Infusión Principal', water_g: remainingWaterG, total_water_g: totalWaterG, time: '0:35 - 1:30', description: `Llenar hasta ${totalWaterG}g. Colocar émbolo para crear sello de vacío.` },
-      { step: 3, label: 'Prensado Controlado', water_g: 0, total_water_g: totalWaterG, time: '1:30 - 2:15', description: 'Prensado suave constante de 45 segundos deteniéndose al primer escape de aire.' }
+      { step: 1, phase_type: 'bloom', label: 'Bloom / Saturación', water_g: bloomWaterG, total_water_g: bloomWaterG, time: '0:00 - 0:35', description: 'Saturación homogénea y agitación circular breve.' },
+      { step: 2, phase_type: 'pour', label: 'Infusión Principal', water_g: remainingWaterG, total_water_g: chamberWaterG, time: '0:35 - 1:30', description: `Llenar cámara hasta ${chamberWaterG}g (máx 250 ml). Colocar émbolo para crear sello de vacío.` },
+      { step: 3, phase_type: 'press', label: 'Prensado Controlado', water_g: 0, total_water_g: chamberWaterG, time: '1:30 - 2:15', description: 'Prensado suave constante de 45 segundos deteniéndose al primer escape de aire.' }
     ];
+    if (bypassWaterG > 0) {
+      pours.push({
+        step: 4,
+        phase_type: 'pour',
+        label: 'Bypass en taza',
+        title: 'Bypass en taza',
+        water_g: bypassWaterG,
+        total_water_g: totalWaterG,
+        time: '2:15 - 2:30',
+        description: `Añadir +${bypassWaterG}g de agua caliente directo en la taza para diluir el concentrado hasta ${totalWaterG}g totales.`
+      });
+    }
     steps = [
       `Preparar AeroPress en posición estándar o invertida con filtro enjuagado.`,
       `Dosificar ${dose}g con molienda ${jmaxObj.display} (J-Max) o ${finalFemobook} (Femobook).`,
-      `Verter agua a ${baseTemp}°C en 2 fases y dejar reposar en inmersión.`,
-      `Prensar suave y servir en taza precalentada.`
+      `Verter agua a ${baseTemp}°C hasta ${chamberWaterG}g en cámara y dejar reposar en inmersión.`,
+      `Prensar suave y servir en taza precalentada.${bypassWaterG > 0 ? ` Completar con +${bypassWaterG}g de bypass en taza.` : ''}`
     ];
   } else if (isFrench) {
     pours = [
@@ -1145,8 +1341,10 @@ function computeOfflineRecipe(batch) {
 
   const rawRec = {
     method,
+    roast_level: batch.roast_level || 'Medio',
     ratio: ratioStr,
     water_total_g: totalWaterG,
+    water_profile: computeWaterProfile(batch.roast_level, method),
     grind: `${grindDesc} (${jmaxObj.display})`,
     grind_microns: `${finalMicrons} µm`,
     grind_adjustment_reason: reasonText,
@@ -1166,7 +1364,11 @@ function computeOfflineRecipe(batch) {
     _source: 'barista_fallback'
   };
 
-  return normalizeRecipe(rawRec, method, dose, activeGrinderRaw);
+  return normalizeRecipe(rawRec, method, dose, activeGrinderRaw, {
+    exactWaterG: (hasExplicitWater || bypassWaterG > 0) ? totalWaterG : null,
+    bypassWaterG: bypassWaterG || null,
+    roastLevel: batch.roast_level
+  });
 }
 
 /**
@@ -1181,6 +1383,7 @@ function computeOfflineTuning(data) {
   const currentNum = parseInt(data.jmax_num, 10) || 4;
   const currentClick = parseInt(data.jmax_click, 10) || 5;
   const extraction = (data.sensory_extraction || '').toLowerCase();
+  const sensoryFlow = (data.sensory_flow || '').toLowerCase();
   const batchName = data.batch_name || 'Especialidad';
 
   let currentTotalClicks = jMaxToClicks(currentRot, currentNum, currentClick);
@@ -1188,109 +1391,70 @@ function computeOfflineTuning(data) {
   let reason = '';
   let pourAdjustment = '';
 
-  if (extraction.includes('sub') || extraction.includes('agrio') || extraction.includes('ácido')) {
+  const isChanneling = extraction.includes('canaliz') || extraction.includes('channel') ||
+    ((extraction.includes('sub') || extraction.includes('agrio') || extraction.includes('ácido')) && sensoryFlow.includes('slow'));
+
+  if (isChanneling) {
+    reason = 'Señales mixtas de canalización detectadas. Mantenemos molienda y temperatura; enfócate en WDT uniforme y vertido laminar suave.';
+    pourAdjustment = 'Realizar WDT cuidadoso en cama seca y verter a baja altura sin agitar bruscamente.';
+  } else if (extraction.includes('sub') || extraction.includes('agrio') || extraction.includes('ácido')) {
     // Under-extracted: increase extraction yield (finer grind, higher water temp)
-    currentTotalClicks = Math.max(30, currentTotalClicks - 5);
+    currentTotalClicks = Math.max(70, currentTotalClicks - 5);
     adjustedTemp = Math.min(96, currentTemp + 2);
     reason = 'Sub-extracción detectada (acidez punzante). Afinamos 5 clics y subimos 2°C para incrementar dulzor y cuerpo.';
     pourAdjustment = 'Aumentar tiempo de pre-infusión en 10s para mejorar contacto hidrodinámico.';
   } else if (extraction.includes('sobre') || extraction.includes('amargo') || extraction.includes('seco')) {
     // Over-extracted: decrease extraction yield (coarser grind, lower water temp)
-    currentTotalClicks = currentTotalClicks + 6;
+    currentTotalClicks = Math.min(330, currentTotalClicks + 6);
     adjustedTemp = Math.max(88, currentTemp - 2);
     reason = 'Sobre-extracción detectada (amargor / astringencia). Abrimos 6 clics y reducimos 2°C para ganar claridad y suavidad.';
     pourAdjustment = 'Agitación más suave en vertidos para minimizar canalizaciones secundarias.';
   } else {
     // Balanced or body tweak
-    currentTotalClicks = currentTotalClicks + 1;
+    currentTotalClicks = Math.min(330, currentTotalClicks + 1);
     reason = 'Receta bien encaminada. Micro-ajuste barístico para maximizar limpieza en taza.';
     pourAdjustment = 'Mantener vertidos controlados en espiral continua.';
   }
 
-  const jmaxObj = clicksToJMax(currentTotalClicks);
-  const currentMicrons = currentTotalClicks <= 150
-    ? Math.round(200 + ((currentTotalClicks - 90) / 55) * 180)
-    : Math.round(380 + ((currentTotalClicks - 150) / 115) * 620);
-  const isEsp = method.toLowerCase().includes('espresso');
-  const isPulsar = method.toLowerCase().includes('pulsar');
-  const isGo = method.toLowerCase().includes('go');
-  const ratioMultiplier = isEsp ? 2.2 : (isPulsar ? 16.67 : (isGo ? 14.3 : 15.5));
-  let totalWater = Math.round(dose * ratioMultiplier);
-  if (isGo && totalWater > 215) totalWater = 210;
-  const bloomWater = isEsp ? Math.round(dose * 0.5) : (isPulsar ? Math.round(dose * (60 / 18)) : (isGo ? 40 : 60));
-  const remWater = totalWater - bloomWater;
+  currentTotalClicks = Math.max(70, Math.min(330, currentTotalClicks));
+  const currentMicrons = jMaxClicksToMicrons(currentTotalClicks);
+  const mLower = method.toLowerCase();
+  const isEsp = mLower.includes('espresso');
+  const isPulsar = mLower.includes('pulsar');
+  const isGo = mLower.includes('go');
+  const isFrench = mLower.includes('prensa') || mLower.includes('french');
+  const isChemex = mLower.includes('chemex');
 
-  const odeVal = micronsToOdeGen2(currentMicrons, isPulsar);
-  const tunedGrinders = {
-    jmax: `${jmaxObj.display} (${jmaxObj.rot} Rot. ${jmaxObj.num} Núm. ${jmaxObj.click} Clics)`,
-    k_ultra: micronsToKUltra(currentMicrons),
-    ode_gen2: (isEsp || odeVal === 'No apto para espresso') ? 'No apto para espresso' : `Ajuste ${odeVal} (Muelas Planas 64mm)`,
-    comandante: micronsToComandante(currentMicrons),
-    femobook_a2: micronsToFemobook(currentMicrons),
-    kingrinder_k6: micronsToKingrinder(currentMicrons),
-    timemore: micronsToTimemore(currentMicrons),
-    baratza: micronsToBaratza(currentMicrons, isEsp)
-  };
-
+  const ratioMultiplier = isEsp ? 2.2 : (isPulsar ? 16.67 : (isGo ? 14.3 : (isChemex ? 16.0 : (isFrench ? 15.0 : 15.5))));
+  const reqWater = parseFloat(data.water_total_g);
+  const totalWater = (Number.isFinite(reqWater) && reqWater > 0)
+    ? Math.round(reqWater)
+    : Math.round(dose * ratioMultiplier);
   const activeGrinderRaw = (data.grinder || 'jmax').toLowerCase();
-  let activeGrinderId = 'jmax';
-  if (activeGrinderRaw.includes('k_ultra') || activeGrinderRaw.includes('k-ultra') || activeGrinderRaw.includes('kmax')) {
-    activeGrinderId = 'k_ultra';
-  } else if (activeGrinderRaw.includes('ode')) {
-    activeGrinderId = 'ode_gen2';
-  } else if (activeGrinderRaw.includes('comandante')) {
-    activeGrinderId = 'comandante';
-  } else if (activeGrinderRaw.includes('femobook')) {
-    activeGrinderId = 'femobook_a2';
-  } else if (activeGrinderRaw.includes('kingrinder') || activeGrinderRaw.includes('k6')) {
-    activeGrinderId = 'kingrinder_k6';
-  } else if (activeGrinderRaw.includes('timemore')) {
-    activeGrinderId = 'timemore';
-  } else if (activeGrinderRaw.includes('baratza')) {
-    activeGrinderId = 'baratza';
-  }
 
-  const grinderMeta = {
-    jmax: { name: '1Zpresso J-Max', burr: 'Cónica 48mm Titanio' },
-    k_ultra: { name: '1Zpresso K-Ultra', burr: 'Cónica 48mm Heptagonal' },
-    ode_gen2: { name: 'Fellow Ode Gen 2', burr: 'Plana 64mm Gen 2' },
-    comandante: { name: 'Comandante C40 MK4', burr: 'Cónica 39mm Nitro Blade' },
-    femobook_a2: { name: 'Femobook A2', burr: 'Cónica 40mm' },
-    kingrinder_k6: { name: 'Kingrinder K6', burr: 'Cónica 48mm Heptagonal' },
-    timemore: { name: 'Timemore C2/C3', burr: 'Cónica 38mm' },
-    baratza: { name: 'Baratza Encore / ESP', burr: 'Cónica 40mm M2' }
-  };
-
-  const activeGrinderDial = {
-    grinder_id: activeGrinderId,
-    grinder_name: grinderMeta[activeGrinderId]?.name || '1Zpresso J-Max',
-    dial: tunedGrinders[activeGrinderId] || tunedGrinders.jmax,
-    burr_type: grinderMeta[activeGrinderId]?.burr || 'Cónica de Especialidad',
-    microns: `${currentMicrons} µm`
-  };
-
-  return {
-    correction_reason: reason,
+  const normalized = normalizeRecipe({
     method,
+    roast_level: data.roast_level || 'Medio',
+    dose_in_g: dose,
     ratio: `1:${ratioMultiplier}`,
     water_total_g: totalWater,
-    grind: `Calibrado Corregido (${jmaxObj.display})`,
-    grind_microns: `${currentMicrons} µm`,
-    jmax_rot: jmaxObj.rot,
-    jmax_num: jmaxObj.num,
-    jmax_click: jmaxObj.click,
-    grinders: tunedGrinders,
-    active_grinder_dial: activeGrinderDial,
+    grind_microns: currentMicrons,
     temperature: adjustedTemp,
-    brew_time: isGo ? '1:45 min' : '2:40 min',
-    pours: [
-      { step: 1, label: 'Bloom Corregido', water_g: bloomWater, total_water_g: bloomWater, time: '0:00 - 0:45', description: pourAdjustment },
-      { step: 2, label: '1º Vertido Principal', water_g: Math.round(remWater * 0.6), total_water_g: bloomWater + Math.round(remWater * 0.6), time: '0:45 - 1:40', description: 'Vertido continuo en pulso medio.' },
-      { step: 3, label: '2º Vertido Final', water_g: totalWater - (bloomWater + Math.round(remWater * 0.6)), total_water_g: totalWater, time: '1:40 - 2:40', description: 'Asentar cama y esperar goteo final.' }
-    ],
+    correction_reason: reason,
+    notes: `Recalibración completada: ${reason} (${pourAdjustment})`,
+    _source: 'barista_fallback'
+  }, method, dose, activeGrinderRaw, {
+    exactWaterG: (Number.isFinite(reqWater) && reqWater > 0) ? totalWater : null,
+    bypassWaterG: parseFloat(data.bypass_water_g) || null,
+    roastLevel: data.roast_level
+  });
+
+  return {
+    ...normalized,
+    correction_reason: reason,
     steps: [
-      `Ajustar molino ${activeGrinderDial.grinder_name} a ${activeGrinderDial.dial}.`,
-      `Fijar temperatura de agua a ${adjustedTemp}°C.`,
+      `Ajustar molino ${normalized.active_grinder_dial.grinder_name} a ${normalized.active_grinder_dial.dial} (~${currentMicrons} µm).`,
+      `Fijar temperatura de agua a ${normalized.temperature}°C. ${pourAdjustment}`,
       `Seguir cronograma de vertidos corregido para ${batchName}.`
     ],
     notes: `Recalibración completada: ${reason}`,
@@ -1537,11 +1701,14 @@ function getMethodBlueprint(targetMethod, cupStyle, dose, anchorWater, bypassWat
 - Paso 2 (extraction, hasta 26-34s total): rampa a 9 bar (o perfil descendente en tueste claro) hasta ${anchorWater}g. valve: "none".`;
   }
   if (m.includes('pulsar')) {
-    return `PROTOCOLO NEXTLEVEL PULSAR MINI (4 fases obligatorias, cero bypass, filtro plano 45mm, rango estricto 740-850 µm):
+    const pulsarChamber = Math.min(anchorWater, 400);
+    const pulsarBypass = Math.max(0, Number(bypassWaterG) || Math.max(0, anchorWater - 400));
+    const pulsarInChamber = pulsarBypass > 0 ? Math.max(0, anchorWater - pulsarBypass) : pulsarChamber;
+    return `PROTOCOLO NEXTLEVEL PULSAR MINI (cámara máx 400 ml, filtro plano 45mm, rango estricto 740-850 µm):
 - Paso 1 (bloom, valve: "closed", 00:00-00:45 o 00:55 si <7d): vierte ~3x la dosis (${Math.round((dose * 3) / 5) * 5}g) a través del dispersor con válvula cerrada y swirl suave.
 - Paso 2 (pour, valve: "half", ~45-55s): abre válvula al 50% (flujo ~2-2.5 ml/s) y vierte ~45-50% del agua restante manteniendo 1-2 cm sobre el dispersor.
-- Paso 3 (pour, valve: "half" o "open", ~45-55s): completa hasta ${anchorWater}g totales manteniendo la columna de agua constante sin agitar bruscamente.
-- Paso 4 (drawdown, valve: "open", water_g: 0, ~40-55s): abre válvula al 100% para drenado libre por gravedad hasta cama plana (tiempo total ~3:05-3:35 min).`;
+- Paso 3 (pour, valve: "half" o "open", ~45-55s): completa hasta ${pulsarInChamber}g en cámara manteniendo la columna de agua constante sin agitar bruscamente.
+- Paso 4 (drawdown, valve: "open", water_g: 0, ~40-55s): abre válvula al 100% para drenado libre por gravedad hasta cama plana (tiempo total ~3:05-3:35 min).${pulsarBypass > 0 ? `\n- Paso 5 (pour, valve: "none", ~15s): bypass en taza/servidor añadiendo +${pulsarBypass}g de agua caliente hasta ${anchorWater}g totales sin desbordar los 400 ml de cámara.` : ''}`;
   }
   if (m.includes('aeropress') || m.includes('go')) {
     return `PROTOCOLO ${m.includes('go') ? 'AEROPRESS GO (cámara compacta máx 210g)' : 'AEROPRESS (cámara máx 250g)'} (4 fases):
@@ -1669,13 +1836,14 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
   }
 
   const cleanKey = apiKey.trim();
-  const modelToTry = sanitizeModel(initialModel);
-  
-  // Cascading priority across active Google AI models (fastest reliable models first)
+  const hasExplicitModel = typeof initialModel === 'string' && initialModel.trim() !== '';
+  const modelToTry = hasExplicitModel ? sanitizeModel(initialModel) : null;
+
+  // Cascading priority aligned with PRODUCT.md (2.5-flash-lite -> 2.5-flash -> 3-flash-preview)
   const cascadeOrder = [
-    modelToTry,
-    'gemini-2.5-flash',
+    ...(modelToTry ? [modelToTry] : []),
     'gemini-2.5-flash-lite',
+    'gemini-2.5-flash',
     'gemini-3-flash-preview'
   ];
   const models = [...new Set(cascadeOrder)];
@@ -1715,9 +1883,9 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
       temperature: 0.35
     };
 
-    // Only inject thinkingConfig on models that explicitly support it
-    if (enableThinking && (currentModel.includes('thinking') || currentModel.includes('2.5-pro'))) {
-      generationConfig.thinkingConfig = { thinkingBudget: 2048 };
+    // Inject thinkingConfig on Gemini 2.5 models when explicitly enabled
+    if (enableThinking && (currentModel === 'gemini-2.5-flash' || currentModel === 'gemini-2.5-flash-lite')) {
+      generationConfig.thinkingConfig = { thinkingBudget: 1024 };
     }
 
     const payload = JSON.stringify({
@@ -1747,14 +1915,20 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
           const data = await response.json();
           const candidateParts = data.candidates?.[0]?.content?.parts || [];
           const textPart = candidateParts.find(p => p.text && !p.thought) || candidateParts.find(p => p.text) || candidateParts[0];
-          let text = textPart?.text || '{}';
-          text = text.replace(/```json/gi, '').replace(/```/gi, '').trim();
+          const rawText = typeof textPart?.text === 'string' ? textPart.text.trim() : '';
+          if (!rawText) {
+            throw new Error(`Respuesta vacía o truncada de Gemini (${currentModel})`);
+          }
+          let text = rawText.replace(/```json/gi, '').replace(/```/gi, '').trim();
           const firstBrace = text.indexOf('{');
           const lastBrace = text.lastIndexOf('}');
           if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
             text = text.slice(firstBrace, lastBrace + 1);
           }
           const parsed = JSON.parse(text);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
+            throw new Error(`Respuesta JSON vacía de Gemini (${currentModel})`);
+          }
           parsed._source = 'gemini';
           parsed._model = currentModel;
           return parsed;
@@ -1895,6 +2069,7 @@ async function callGroqWithRetry(
       formattedImageUrl = `data:image/jpeg;base64,${formattedImageUrl}`;
     }
     messages = [
+      ...(systemText ? [{ role: 'system', content: systemText }] : []),
       {
         role: 'user',
         content: [
@@ -1934,12 +2109,14 @@ async function callGroqWithRetry(
     if (!effectiveIsVision) {
       payloadObj.response_format = { type: 'json_object' };
       payloadObj.temperature = 0.35;
-      payloadObj.max_completion_tokens = 1400;
       if (currentModel.startsWith('openai/gpt-oss')) {
         payloadObj.reasoning_effort = 'low';
+        payloadObj.max_completion_tokens = 2400;
+      } else {
+        payloadObj.max_completion_tokens = 1800;
       }
-    } else if (currentModel === 'qwen/qwen3.8-27b') {
-      payloadObj.max_tokens = 700;
+    } else {
+      payloadObj.max_tokens = 1200;
     }
 
     const maxAttempts = hasNextGroqModel ? 1 : 2;
@@ -1962,7 +2139,12 @@ async function callGroqWithRetry(
 
         if (response.ok) {
           const data = await response.json();
-          const rawContent = data.choices?.[0]?.message?.content || '{}';
+          const rawContent = typeof data.choices?.[0]?.message?.content === 'string'
+            ? data.choices[0].message.content.trim()
+            : '';
+          if (!rawContent) {
+            throw new Error(`Respuesta vacía o truncada de Groq (${currentModel})`);
+          }
           let text = rawContent.replace(/```json/gi, '').replace(/```/gi, '').trim();
           const firstBrace = text.indexOf('{');
           const lastBrace = text.lastIndexOf('}');
@@ -1970,10 +2152,11 @@ async function callGroqWithRetry(
             text = text.slice(firstBrace, lastBrace + 1);
           }
           const parsed = JSON.parse(text);
-          if (parsed && typeof parsed === 'object') {
-            parsed._source = 'groq';
-            parsed._model = currentModel;
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
+            throw new Error(`Respuesta JSON vacía de Groq (${currentModel})`);
           }
+          parsed._source = 'groq';
+          parsed._model = currentModel;
           return parsed;
         }
 
@@ -1990,19 +2173,19 @@ async function callGroqWithRetry(
           throw err;
         }
 
+        if (response.status === 429 && hasNextGroqModel) {
+          console.warn(`[Groq Cascade] HTTP 429 (${errMsg}) on ${currentModel}, switching immediately to ${groqCascade[mIdx + 1]}...`);
+          lastError = new Error(errMsg);
+          break;
+        }
+
         const lowerMsg = errMsg.toLowerCase();
         const isQuotaExhausted = response.status === 429 && (lowerMsg.includes('quota') || lowerMsg.includes('limit: 0'));
         if (isQuotaExhausted) {
-          console.warn(`[Groq Quota] Quota exhausted (${errMsg}). Aborting immediately.`);
+          console.warn(`[Groq Quota] Quota exhausted (${errMsg}) with no fallback model remaining. Aborting.`);
           const quotaErr = new Error(`Cuota de Groq agotada (429): ${errMsg}`);
           quotaErr.status = 429;
           throw quotaErr;
-        }
-
-        if (response.status === 429 && hasNextGroqModel) {
-          console.warn(`[Groq Cascade] TPM/RPM limit on ${currentModel}, switching immediately to ${groqCascade[mIdx + 1]}...`);
-          lastError = new Error(errMsg);
-          break;
         }
 
         if ((response.status === 503 || response.status === 429) && attempt === 1 && !hasNextGroqModel) {
