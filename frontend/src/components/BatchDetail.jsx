@@ -403,8 +403,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   const [aiLoading, setAiLoading] = useState(false);
   const [aiRecommendation, setAiRecommendation] = useState(null);
   const [aiError, setAiError] = useState('');
+  const [cupStyle, setCupStyle] = useState('balanced'); // 'clarity' | 'balanced' | 'body'
 
-  const handleAiRecommend = () => {
+  const handleAiRecommend = (overrideStyle = null) => {
+    const styleToUse = typeof overrideStyle === 'string' ? overrideStyle : cupStyle;
     const groqKey = (localStorage.getItem('groq-key') || '').trim();
     const rawGroqModel = localStorage.getItem('groq-model');
     const groqModel = (!rawGroqModel || rawGroqModel.includes('llama')) ? 'openai/gpt-oss-120b' : rawGroqModel;
@@ -440,6 +442,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         sca_score: batch.sca_score,
         method: method,
         dose_in_g: doseInG,
+        cup_style: styleToUse,
         grinder: grinderType || localStorage.getItem('default-grinder') || 'jmax'
       })
     })
@@ -1899,18 +1902,52 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
               doseAdjustmentFeedback={doseAdjustmentFeedback ? getDoseFeedbackForGrinder(doseAdjustmentFeedback, grinderType)?.deltaText : null}
             />
 
-            {/* Receta Recomendada por IA (compact button when idle, full card only when active) */}
+            {/* Receta Recomendada por IA (compact button + cup style selector when idle, full card when active) */}
             {!aiRecommendation ? (
-              <div style={{ marginBottom: '14px' }}>
+              <div style={{ marginBottom: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--ink-muted)' }}>Perfil IA</span>
+                  <div style={{ display: 'inline-flex', gap: '5px' }} role="radiogroup" aria-label="Perfil de taza para la receta IA">
+                    {[
+                      { id: 'clarity', label: 'Claridad' },
+                      { id: 'balanced', label: 'Balance' },
+                      { id: 'body', label: 'Cuerpo' }
+                    ].map((opt) => {
+                      const active = cupStyle === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setCupStyle(opt.id)}
+                          style={{
+                            minHeight: '30px',
+                            padding: '0 11px',
+                            borderRadius: 'var(--r-pill)',
+                            border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                            background: active ? 'var(--accent-bg)' : 'var(--surface)',
+                            color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
+                            fontSize: '11.5px',
+                            fontWeight: active ? 700 : 500,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <button
                   type="button"
                   className="btn-candy secondary"
-                  onClick={handleAiRecommend}
+                  onClick={() => handleAiRecommend()}
                   disabled={aiLoading}
                   style={{ width: '100%', padding: '10px 12px', fontSize: '12.5px', minHeight: '44px', margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
                 >
                   {aiLoading ? (
-                    <span>Generando receta IA para {method}...</span>
+                    <span>Diseñando receta con Groq IA para {method}…</span>
                   ) : (
                     <>
                       <Sparkles size={15} color="var(--barista-accent-honey)" />
@@ -1921,57 +1958,98 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
               </div>
             ) : (
             <div className="candy-card static" style={{ marginBottom: '16px', padding: '14px 12px', backgroundColor: 'var(--bg-card)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
                   <span style={{ fontWeight: '700', fontSize: '12px', textTransform: 'uppercase', fontFamily: 'var(--font-heading)' }}>
                     Asistencia IA Barista ({method})
                   </span>
                 </div>
-                <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--color-crimson)', background: 'var(--bg-header)', padding: '2px 8px', borderRadius: 'var(--r-control)' }}>{doseInG}g</span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  {[
+                    { id: 'clarity', label: 'Claridad' },
+                    { id: 'balanced', label: 'Balance' },
+                    { id: 'body', label: 'Cuerpo' }
+                  ].map((opt) => {
+                    const active = cupStyle === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={aiLoading}
+                        onClick={() => { setCupStyle(opt.id); handleAiRecommend(opt.id); }}
+                        style={{
+                          minHeight: '26px',
+                          padding: '0 8px',
+                          borderRadius: 'var(--r-pill)',
+                          border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                          background: active ? 'var(--accent-bg)' : 'var(--surface)',
+                          color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
+                          fontSize: '11px',
+                          fontWeight: active ? 700 : 500,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div style={{ marginTop: '12px', padding: '12px', backgroundColor: 'var(--bg-canvas)', border: '1.5px solid var(--border-color)', borderRadius: 'var(--r-control)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {/* Badges de Parámetros Clave */}
+              <div style={{ marginTop: '12px', padding: '12px', backgroundColor: 'var(--bg-canvas)', border: '1px solid var(--line)', borderRadius: 'var(--r-control)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {/* Badges de Parámetros Clave */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', textAlign: 'center' }}>
-                    <div style={{ background: 'var(--bg-card)', padding: '8px 6px', borderRadius: 'var(--r-control)', border: '1px solid var(--border-color)' }}>
-                      <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Ratio / Agua</div>
-                      <strong style={{ fontSize: '12px', color: 'var(--color-crimson)' }}>{aiRecommendation.ratio} ({aiRecommendation.water_total_g || Math.round(doseInG * 15)}g)</strong>
+                    <div style={{ background: 'var(--bg-card)', padding: '8px 6px', borderRadius: 'var(--r-control)', border: '1px solid var(--line)' }}>
+                      <div style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>Ratio / Agua</div>
+                      <strong style={{ fontSize: '12.5px', fontFamily: 'var(--font-data)', color: 'var(--accent-text)' }}>{aiRecommendation.ratio} ({aiRecommendation.water_total_g || Math.round(doseInG * 15)}g)</strong>
                     </div>
-                    <div style={{ background: 'var(--bg-card)', padding: '8px 6px', borderRadius: 'var(--r-control)', border: '1px solid var(--border-color)' }}>
-                      <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Temp</div>
-                      <strong style={{ fontSize: '12px' }}>{String(aiRecommendation.temperature || 93).replace(/°C/i, '')}°C</strong>
+                    <div style={{ background: 'var(--bg-card)', padding: '8px 6px', borderRadius: 'var(--r-control)', border: '1px solid var(--line)' }}>
+                      <div style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>Temp</div>
+                      <strong style={{ fontSize: '12.5px', fontFamily: 'var(--font-data)' }}>{String(aiRecommendation.temperature || 93).replace(/°C/i, '')}°C</strong>
                     </div>
-                    <div style={{ background: 'var(--bg-card)', padding: '8px 6px', borderRadius: 'var(--r-control)', border: '1px solid var(--border-color)' }}>
-                      <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Tiempo</div>
-                      <strong style={{ fontSize: '12px' }}>{aiRecommendation.brew_time}</strong>
+                    <div style={{ background: 'var(--bg-card)', padding: '8px 6px', borderRadius: 'var(--r-control)', border: '1px solid var(--line)' }}>
+                      <div style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>Tiempo</div>
+                      <strong style={{ fontSize: '12.5px', fontFamily: 'var(--font-data)' }}>{aiRecommendation.brew_time}</strong>
                     </div>
                   </div>
 
                   {/* Chips resumen multivariable */}
-                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', fontSize: '12px' }}>
-                    {aiRecommendation.is_frozen && <span style={{ background: 'var(--barista-accent-cryo-bg)', color: 'var(--barista-accent-cryo-text)', padding: '2px 6px', borderRadius: 'var(--r-xs)', fontWeight: '700' }}>Frozen Dosing (-18°C)</span>}
-                    {aiRecommendation.days_since_roast !== null && <span style={{ background: 'var(--barista-accent-honey-bg)', color: 'var(--barista-accent-honey-text)', padding: '2px 6px', borderRadius: 'var(--r-xs)', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Timer size={10} /> Reposo: Día {aiRecommendation.days_since_roast}</span>}
-                    {aiRecommendation.water_profile && <span style={{ background: 'var(--barista-accent-cryo-bg)', color: 'var(--barista-accent-cryo-text)', padding: '2px 6px', borderRadius: 'var(--r-xs)', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Droplet size={10} /> {aiRecommendation.water_profile}</span>}
-                    {aiRecommendation.active_grinder_dial && <span style={{ background: 'var(--bg-header)', color: 'var(--color-crimson)', padding: '2px 6px', borderRadius: 'var(--r-xs)', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><SlidersHorizontal size={10} /> {aiRecommendation.active_grinder_dial.grinder_name}: {aiRecommendation.active_grinder_dial.dial}</span>}
+                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', fontSize: '11.5px' }}>
+                    {aiRecommendation.is_frozen && <span style={{ background: 'var(--cryo-bg)', color: 'var(--cryo-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>Frozen Dosing (-18°C)</span>}
+                    {aiRecommendation.days_since_roast !== null && <span style={{ background: 'var(--accent-bg)', color: 'var(--accent-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Timer size={10} /> Día {aiRecommendation.days_since_roast}</span>}
+                    {aiRecommendation.water_profile && <span style={{ background: 'var(--cryo-bg)', color: 'var(--cryo-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Droplet size={10} /> {aiRecommendation.water_profile}</span>}
+                    {aiRecommendation.active_grinder_dial && <span style={{ background: 'var(--accent-bg)', color: 'var(--accent-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><SlidersHorizontal size={10} /> {aiRecommendation.active_grinder_dial.grinder_name}: {aiRecommendation.active_grinder_dial.dial}</span>}
+                    {aiRecommendation._source === 'groq' && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--ok-bg)', color: 'var(--ok-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
+                        <Sparkles size={11} />
+                        <span>Groq IA · Física & Historial</span>
+                      </span>
+                    )}
                     {(aiRecommendation._source === 'gemini' || aiRecommendation._source === 'gemini_ai') && (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--barista-accent-mint-bg)', border: '1px solid var(--barista-accent-mint-text)', color: 'var(--barista-accent-mint-text)', padding: '4px 10px', borderRadius: 'var(--r-xs)', fontSize: '12px', fontWeight: '600' }}>
-                        <Sparkles size={13} />
-                        <span>{aiRecommendation._model || 'Gemini 2.5 Flash'} · Historial & Física</span>
-                      </div>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--ok-bg)', color: 'var(--ok-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
+                        <Sparkles size={11} />
+                        <span>{aiRecommendation._model || 'Gemini IA'}</span>
+                      </span>
                     )}
                     {aiRecommendation._source === 'barista_fallback' && (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--barista-instr-bg)', border: '1px solid var(--barista-instr-border)', color: 'var(--barista-accent-honey)', padding: '4px 10px', borderRadius: 'var(--r-xs)', fontSize: '12px', fontWeight: '600' }}>
-                        <Zap size={13} />
-                        <span>Motor Barista Físico (Micrones & Clics Calculados)</span>
-                      </div>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--warn-bg)', color: 'var(--warn-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
+                        <Zap size={11} />
+                        <span>Motor Barista Local</span>
+                      </span>
                     )}
                   </div>
 
+                  {/* Nota de estrategia barística */}
+                  {aiRecommendation.notes && (
+                    <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.45, color: 'var(--ink-2)', padding: '8px 10px', borderRadius: 'var(--r-control)', background: 'var(--bg-card)', border: '1px solid var(--line)' }}>
+                      {aiRecommendation.notes}
+                    </p>
+                  )}
+
                   {/* Sub-Contenido: Pasos */}
                   {aiRecommendation.steps && (
-                    <ol style={{ margin: 0, paddingLeft: '18px', fontSize: '12px', color: 'var(--color-text-muted)', lineHeight: '1.4' }}>
+                    <ol style={{ margin: 0, paddingLeft: '18px', fontSize: '12px', color: 'var(--ink-muted)', lineHeight: '1.45' }}>
                       {aiRecommendation.steps.map((st, i) => <li key={i} style={{ marginBottom: '4px' }}>{st}</li>)}
                     </ol>
                   )}

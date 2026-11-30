@@ -295,7 +295,32 @@ function micronsToBaratza(microns, isEspresso = false) {
  * Ensures mathematical pour balance, physical particle size limits,
  * 8-grinder calibration, and equipment safety across AI and fallback recipes.
  */
-function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femobook') {
+function formatSecMMSS(sec) {
+  const s = Math.max(0, Math.round(sec || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function parseTimeRangeSecs(timeStr) {
+  if (!timeStr || typeof timeStr !== 'string') return null;
+  const parts = timeStr.split(/[-–—]/).map(s => s.trim());
+  const toSec = (tok) => {
+    if (!tok) return null;
+    if (tok.includes(':')) {
+      const [m, s] = tok.split(':').map(x => parseInt(x.replace(/[^\d]/g, ''), 10));
+      if (Number.isFinite(m) && Number.isFinite(s)) return m * 60 + s;
+    }
+    const n = parseInt(tok.replace(/[^\d]/g, ''), 10);
+    return Number.isFinite(n) ? n : null;
+  };
+  const a = toSec(parts[0]);
+  const b = parts[1] !== undefined ? toSec(parts[1]) : null;
+  if (a !== null && b !== null && b >= a) return { start: a, end: b };
+  return null;
+}
+
+function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femobook', opts = {}) {
   if (!rawRec) return null;
 
   const method = rawRec.method || targetMethod || 'V60 (Filtrado)';
@@ -305,6 +330,8 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   const isGo = mLower.includes('go');
   const isAeroPress = mLower.includes('aeropress') || isGo;
   const isFrench = mLower.includes('prensa') || mLower.includes('french');
+  const isChemex = mLower.includes('chemex');
+  const isPourOver = !isEspresso && !isAeroPress && !isFrench;
 
   const parsedDose = parseFloat(dose);
   const rawDose = parseFloat(rawRec.dose_in_g);
@@ -313,76 +340,119 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     : (isEspresso || isPulsar ? 18.0 : (isGo ? 14.0 : 15.0));
   const doseNum = (Number.isFinite(parsedDose) && parsedDose > 0) ? parsedDose : fallbackDose;
 
-  // 1. Water and Ratio normalization
+  // 1. Water and Ratio normalization (round filter water to clean 5g multiples unless user requested an exact target)
   let waterTotalG = parseInt(rawRec.water_total_g, 10);
-  if (!Number.isFinite(waterTotalG) || waterTotalG <= 0) {
-    const ratioNum = parseFloat(String(rawRec.ratio || '').replace('1:', '')) || (isEspresso ? 2.2 : (isPulsar ? 16.67 : (isGo ? 14.3 : 16.0)));
-    waterTotalG = Math.round(doseNum * ratioNum);
+  if (opts && Number.isFinite(opts.exactWaterG) && opts.exactWaterG > 0) {
+    waterTotalG = Math.round(opts.exactWaterG);
+  } else {
+    if (!Number.isFinite(waterTotalG) || waterTotalG <= 0) {
+      const ratioNum = parseFloat(String(rawRec.ratio || '').replace('1:', '')) || (isEspresso ? 2.2 : (isPulsar ? 16.5 : (isGo ? 14.3 : 16.0)));
+      waterTotalG = Math.round(doseNum * ratioNum);
+    }
+    if (!isEspresso && waterTotalG >= 100) {
+      waterTotalG = Math.round(waterTotalG / 5) * 5;
+    }
   }
 
-  // AeroPress Go compact chamber limit (max 215g)
-  if (isGo && waterTotalG > 215) {
+  // AeroPress Go compact chamber limit (max 215g unless bypass explicitly requested)
+  if (isGo && !opts?.bypassWaterG && waterTotalG > 215) {
     waterTotalG = 210;
   }
 
-  let ratioStr = rawRec.ratio;
-  if (!ratioStr || (isGo && waterTotalG === 210)) {
-    ratioStr = `1:${(waterTotalG / doseNum).toFixed(1)}`;
-  }
+  const ratioVal = Math.round((waterTotalG / doseNum) * 10) / 10;
+  const ratioStr = `1:${Number.isInteger(ratioVal) ? ratioVal : ratioVal.toFixed(1)}`;
 
-  // 2. Pour Math balance
+  // 2. Pour Math & Phase Structure balance
   let pours = Array.isArray(rawRec.pours) ? rawRec.pours.filter(p => p && typeof p === 'object') : [];
   if (pours.length === 0) {
     if (isEspresso) {
       const bloom = Math.round(doseNum * 0.5);
       pours = [
-        { step: 1, label: 'Pre-infusión Espresso', water_g: bloom, time: '0s - 6s', description: 'Pre-infusión suave a 2-3 bar para saturar homogéneamente la pastilla.' },
-        { step: 2, label: 'Extracción Principal', water_g: Math.max(0, waterTotalG - bloom), time: '6s - 30s', description: 'Rampa de presión constante hasta alcanzar el rendimiento objetivo.' }
+        { step: 1, phase_type: 'preinfusion', label: 'Pre-infusión Espresso', water_g: bloom, start_sec: 0, end_sec: 7, description: 'Pre-infusión suave a 2-3 bar hasta ver las primeras gotas homogéneas en la canasta.' },
+        { step: 2, phase_type: 'extraction', label: 'Extracción Principal', water_g: Math.max(0, waterTotalG - bloom), start_sec: 7, end_sec: 30, description: 'Subir a 9 bar con flujo miel constante hasta alcanzar el rendimiento objetivo.' }
       ];
     } else if (isPulsar) {
-      const bloom = Math.round(doseNum * (60 / 18));
+      const bloom = Math.round((doseNum * 3) / 5) * 5;
       const rem = Math.max(0, waterTotalG - bloom);
-      const pulse1 = Math.round(doseNum * (120 / 18));
+      const pulse1 = Math.round((rem * 0.5) / 5) * 5;
       const pulse2 = Math.max(0, rem - pulse1);
       pours = [
-        { step: 1, title: 'Bloom e Inmersión (🔒 Válvula CERRADA)', label: 'Bloom e Inmersión (🔒 Válvula CERRADA)', valve: 'closed', water_g: bloom, time: '0:00 - 0:45', description: 'Verter agua a través de la tapa de dispersión con válvula cerrada.' },
-        { step: 2, title: '1º Vertido Percolación (⚡ Válvula 45-50% de flujo)', label: '1º Vertido Percolación (⚡ Válvula 45-50% de flujo)', valve: 'half', water_g: pulse1, time: '0:45 - 1:45', description: 'Abrir válvula al 45-50% de flujo (~2-2.5 ml/s) manteniendo columna de agua.' },
-        { step: 3, title: '2º Vertido y Caída Final (🔓 Válvula 100% ABIERTA)', label: '2º Vertido y Caída Final (🔓 Válvula 100% ABIERTA)', valve: 'open', water_g: pulse2, time: '1:45 - 3:30', description: 'Verter el resto y abrir válvula al 100% para una caída final limpia.' }
+        { step: 1, phase_type: 'bloom', label: 'Bloom e Inmersión', title: 'Bloom e Inmersión', valve: 'closed', water_g: bloom, start_sec: 0, end_sec: 45, flow_rate: '4-5 ml/s', description: 'Válvula cerrada. Vierte a través del dispersor para saturar todo el lecho y realiza un giro suave.' },
+        { step: 2, phase_type: 'pour', label: '1º Vertido Controlado', title: '1º Vertido Controlado', valve: 'half', water_g: pulse1, start_sec: 45, end_sec: 100, flow_rate: '2-2.5 ml/s', description: 'Abre la válvula al 50% y vierte suave por el dispersor manteniendo 1-2 cm de agua sobre la cama.' },
+        { step: 3, phase_type: 'pour', label: '2º Vertido Final', title: '2º Vertido Final', valve: 'half', water_g: pulse2, start_sec: 100, end_sec: 155, flow_rate: '2-2.5 ml/s', description: 'Completa el agua objetivo manteniendo la columna constante sin agitar bruscamente el lecho.' },
+        { step: 4, phase_type: 'drawdown', label: 'Drenado Final', title: 'Drenado Final', valve: 'open', water_g: 0, start_sec: 155, end_sec: 205, flow_rate: 'Gravedad', description: 'Abre la válvula al 100% y deja drenar libremente hasta obtener una cama plana y brillante.' }
       ];
     } else if (isAeroPress) {
       pours = [
-        { step: 1, label: 'Vertido Rápido de Inmersión', water_g: waterTotalG, time: '0:00 - 0:15', description: 'Verter todo el agua rápidamente sobre la molienda para saturación instantánea.' },
-        { step: 2, label: 'Agitación Activa (Turbulencia)', water_g: 0, time: '0:15 - 0:30', description: 'Remover vigorosamente en cruz con la espátula para disolver grumos.' },
-        { step: 3, label: 'Inmersión & Sello de Vacío', water_g: 0, time: '0:30 - 1:15', description: 'Colocar el émbolo ligeramente en la parte superior para sellar el vacío y reposar.' },
-        { step: 4, label: 'Prensado Suave y Constante', water_g: 0, time: '1:15 - 1:45', description: 'Presionar suavemente hacia abajo durante 30s hasta el primer siseo de aire.' }
+        { step: 1, phase_type: 'pour', label: 'Vertido Rápido de Inmersión', water_g: waterTotalG, start_sec: 0, end_sec: 15, description: 'Vierte toda el agua de manera constante mojando todo el café desde el fondo.' },
+        { step: 2, phase_type: 'agitation', label: 'Agitación Controlada', water_g: 0, start_sec: 15, end_sec: 25, description: 'Remueve 4-5 veces en cruz con la paleta para disolver grumos sin sobre-agitar.' },
+        { step: 3, phase_type: 'steep', label: 'Inmersión y Sello de Vacío', water_g: 0, start_sec: 25, end_sec: 85, description: 'Inserta el émbolo 1 cm para crear vacío y deja infusionar en reposo.' },
+        { step: 4, phase_type: 'press', label: 'Prensado Suave', water_g: 0, start_sec: 85, end_sec: 115, description: 'Presiona con peso constante durante 30 segundos y detente al primer siseo de aire.' }
       ];
     } else if (isFrench) {
       pours = [
-        { step: 1, label: 'Vertido Total y Saturación', water_g: waterTotalG, time: '0:00 - 0:30', description: 'Verter el 100% del agua enérgicamente humectando todo el café molido grueso.' },
-        { step: 2, label: 'Inmersión y Reposo', water_g: 0, time: '0:30 - 4:00', description: 'Colocar la tapa sin bajar el émbolo y dejar infusionar en reposo total.' },
-        { step: 3, label: 'Romper Costra & Desespumar', water_g: 0, time: '4:00 - 5:00', description: 'Romper la costra superficial con dos cucharas y retirar espuma flotante.' },
-        { step: 4, label: 'Prensado Superficial y Servido', water_g: 0, time: '5:00 - 5:45', description: 'Bajar el émbolo solo hasta la superficie y servir decantando suavemente.' }
+        { step: 1, phase_type: 'pour', label: 'Vertido Total', water_g: waterTotalG, start_sec: 0, end_sec: 30, description: 'Vierte el total del agua con firmeza para humedecer toda la molienda gruesa.' },
+        { step: 2, phase_type: 'steep', label: 'Inmersión en Reposo', water_g: 0, start_sec: 30, end_sec: 240, description: 'Coloca la tapa sin bajar el émbolo y deja extraer sin perturbar la jarra.' },
+        { step: 3, phase_type: 'agitation', label: 'Romper Costra y Desespumar', water_g: 0, start_sec: 240, end_sec: 300, description: 'Rompe la costra con dos cucharas, retira la espuma superficial y deja decantar.' },
+        { step: 4, phase_type: 'press', label: 'Servido Suave', water_g: 0, start_sec: 300, end_sec: 345, description: 'Baja el émbolo apenas hasta la superficie del líquido y sirve despacio.' }
       ];
-    } else if (mLower.includes('chemex')) {
-      const bloom = Math.min(80, Math.round(doseNum * 3));
+    } else if (isChemex) {
+      const bloom = Math.min(80, Math.round((doseNum * 3) / 5) * 5);
       const rem = Math.max(0, waterTotalG - bloom);
-      const pulse1 = Math.round(rem * 0.55);
+      const pulse1 = Math.round((rem * 0.55) / 5) * 5;
       pours = [
-        { step: 1, phase_type: 'bloom', label: 'Bloom / Pre-infusión', water_g: bloom, time: '0:00 - 0:45', start_sec: 0, end_sec: 45, duration_sec: 45, description: 'Saturar uniformemente todo el lecho y dejar desgasificar.' },
-        { step: 2, phase_type: 'pour', label: '1º Vertido Principal', water_g: pulse1, time: '0:45 - 1:45', start_sec: 45, end_sec: 105, duration_sec: 60, description: 'Vertido espiral lento manteniendo nivel constante.' },
-        { step: 3, phase_type: 'pour', label: '2º Vertido Final', water_g: Math.max(0, rem - pulse1), time: '1:45 - 2:45', start_sec: 105, end_sec: 165, duration_sec: 60, description: 'Completar el agua objetivo al centro con flujo suave.' },
-        { step: 4, phase_type: 'drawdown', label: 'Caída Final / Drawdown', water_g: 0, time: '2:45 - 4:00', start_sec: 165, end_sec: 240, duration_sec: 75, description: 'Esperar drenado completo por filtro grueso hasta cama plana.' }
+        { step: 1, phase_type: 'bloom', label: 'Bloom / Pre-infusión', water_g: bloom, start_sec: 0, end_sec: 45, description: 'Satura todo el lecho en espiral suave y da un ligero giro para nivelar.' },
+        { step: 2, phase_type: 'pour', label: '1º Vertido Principal', water_g: pulse1, start_sec: 45, end_sec: 105, description: 'Vertido concéntrico lento a baja altura evitando tocar las paredes del filtro grueso.' },
+        { step: 3, phase_type: 'pour', label: '2º Vertido Final', water_g: Math.max(0, rem - pulse1), start_sec: 105, end_sec: 165, description: 'Completa el agua al centro con caudal estable para sostener temperatura y claridad.' },
+        { step: 4, phase_type: 'drawdown', label: 'Caída Final / Drawdown', water_g: 0, start_sec: 165, end_sec: 240, description: 'Deja drenar completamente sin agitar hasta que el lecho quede uniforme y plano.' }
       ];
     } else {
-      const bloom = Math.min(65, Math.round(doseNum * 3));
+      const bloom = Math.min(65, Math.round((doseNum * 3) / 5) * 5);
       const rem = Math.max(0, waterTotalG - bloom);
-      const pulse1 = Math.round(rem * 0.55);
+      const pulse1 = Math.round((rem * 0.55) / 5) * 5;
       pours = [
-        { step: 1, phase_type: 'bloom', label: 'Bloom / Pre-infusión', water_g: bloom, time: '0:00 - 0:45', start_sec: 0, end_sec: 45, duration_sec: 45, description: 'Verter en espiral suave asegurando humectación completa.' },
-        { step: 2, phase_type: 'pour', label: '1º Vertido Principal', water_g: pulse1, time: '0:45 - 1:30', start_sec: 45, end_sec: 90, duration_sec: 45, description: 'Vertido continuo y concéntrico sin tocar las paredes de papel.' },
-        { step: 3, phase_type: 'pour', label: '2º Vertido Final', water_g: Math.max(0, rem - pulse1), time: '1:30 - 2:10', start_sec: 90, end_sec: 130, duration_sec: 40, description: 'Completar agua objetivo y realizar swirl suave para nivelar.' },
-        { step: 4, phase_type: 'drawdown', label: 'Caída Final / Drawdown', water_g: 0, time: '2:10 - 2:50', start_sec: 130, end_sec: 170, duration_sec: 40, description: 'Dejar drenar sin agitar hasta que la cama quede plana.' }
+        { step: 1, phase_type: 'bloom', label: 'Bloom / Pre-infusión', water_g: bloom, start_sec: 0, end_sec: 40, description: 'Vierte en espiral suave desde baja altura y haz un swirl ligero para saturar parejo.' },
+        { step: 2, phase_type: 'pour', label: '1º Vertido Principal', water_g: pulse1, start_sec: 40, end_sec: 85, description: 'Vertido laminar concéntrico sin tocar las paredes de papel para evitar bypass.' },
+        { step: 3, phase_type: 'pour', label: '2º Vertido Final', water_g: Math.max(0, rem - pulse1), start_sec: 85, end_sec: 125, description: 'Completa el agua objetivo con flujo suave al centro y un swirl muy sutil al cerrar.' },
+        { step: 4, phase_type: 'drawdown', label: 'Caída Final / Drawdown', water_g: 0, start_sec: 125, end_sec: 165, description: 'Espera el drenado completo por gravedad hasta ver la cama plana y sin charcos.' }
       ];
+    }
+  }
+
+  // Ensure pour-over methods (V60, Chemex, Pulsar) ALWAYS finish with an explicit dry drawdown phase
+  if (isPourOver && pours.length > 0 && !opts?.bypassWaterG) {
+    const last = pours[pours.length - 1];
+    const lastW = Math.round(parseFloat(last.water_g || last.water) || 0);
+    const lastPt = String(last.phase_type || '').toLowerCase();
+    const looksLikeDrawdown = lastPt === 'drawdown' || (lastW === 0 && /dren|caída|drawdown/i.test(`${last.label || ''} ${last.title || ''}`));
+    if (!looksLikeDrawdown && lastW > 0) {
+      const parsedLast = parseTimeRangeSecs(last.time);
+      const lastStart = Number.isFinite(Number(last.start_sec)) ? Number(last.start_sec) : (parsedLast?.start ?? 90);
+      const lastEnd = Number.isFinite(Number(last.end_sec)) ? Number(last.end_sec) : (parsedLast?.end ?? (lastStart + 65));
+      const span = Math.max(20, lastEnd - lastStart);
+      const drawdownDur = isChemex ? 55 : (isPulsar ? 45 : 35);
+      const splitPoint = span > drawdownDur + 20 ? lastEnd - drawdownDur : lastEnd;
+      const finalEnd = splitPoint === lastEnd ? lastEnd + drawdownDur : lastEnd;
+      pours[pours.length - 1] = {
+        ...last,
+        end_sec: splitPoint,
+        duration_sec: Math.max(15, splitPoint - lastStart)
+      };
+      pours.push({
+        step: pours.length + 1,
+        phase_type: 'drawdown',
+        label: 'Drenado Final (Drawdown)',
+        title: 'Drenado Final (Drawdown)',
+        water_g: 0,
+        start_sec: splitPoint,
+        end_sec: finalEnd,
+        duration_sec: finalEnd - splitPoint,
+        valve: isPulsar ? 'open' : 'none',
+        flow_rate: 'Gravedad',
+        description: isPulsar
+          ? 'Abre la válvula al 100% y permite que el agua drene por gravedad hasta dejar la cama plana.'
+          : 'Espera el drenado completo por gravedad sin agitar hasta que la cama quede nivelada.'
+      });
     }
   }
 
@@ -398,39 +468,91 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   if (lastWetIdx === -1 && pours.length > 0) lastWetIdx = 0;
 
   let runningWater = 0;
+  let runningSec = 0;
+  const hasValveMethod = isPulsar || mLower.includes('switch') || mLower.includes('clever');
   pours = pours.map((p, idx) => {
-    let stepW = Math.round(parseFloat(p.water_g || p.water) || 0);
-    if (idx === lastWetIdx) {
+    let stepW = Math.max(0, Math.round(parseFloat(p.water_g || p.water) || 0));
+    const pt = String(p.phase_type || '').toLowerCase();
+    if (idx > lastWetIdx || (['drawdown', 'press', 'steep', 'agitation'].includes(pt) && idx !== lastWetIdx)) {
+      stepW = 0;
+    } else if (idx === lastWetIdx) {
       stepW = Math.max(0, waterTotalG - runningWater);
     } else if (runningWater + stepW > waterTotalG) {
       stepW = Math.max(0, waterTotalG - runningWater);
     }
     runningWater += stepW;
 
+    // Normalize continuous timestamps
+    const parsedRange = parseTimeRangeSecs(p.time);
+    let dur = Number.isFinite(Number(p.duration_sec)) && Number(p.duration_sec) > 0
+      ? Math.round(Number(p.duration_sec))
+      : (Number.isFinite(Number(p.end_sec)) && Number.isFinite(Number(p.start_sec)) && Number(p.end_sec) > Number(p.start_sec)
+        ? Math.round(Number(p.end_sec) - Number(p.start_sec))
+        : (parsedRange && parsedRange.end > parsedRange.start
+          ? Math.round(parsedRange.end - parsedRange.start)
+          : (isEspresso ? (idx === 0 ? 7 : 23) : (idx === 0 ? 40 : 40))));
+    dur = Math.max(isEspresso ? 4 : 10, Math.min(isFrench ? 240 : 120, dur));
+    const startSec = runningSec;
+    const endSec = startSec + dur;
+    runningSec = endSec;
+
     let valve = p.valve;
     if (isPulsar) {
-      valve = idx === 0 ? 'closed' : (idx === 1 ? 'half' : 'open');
+      if (idx === 0) valve = 'closed';
+      else if (idx === pours.length - 1) valve = 'open';
+      else valve = (valve === 'open' || valve === 'half' || valve === 'closed') ? valve : 'half';
+    } else if (hasValveMethod) {
+      valve = (valve === 'open' || valve === 'half' || valve === 'closed') ? valve : 'open';
+    } else {
+      valve = 'none';
     }
 
+    const cleanLabel = p.label || p.title || `Paso ${idx + 1}`;
     return {
       ...p,
-      step: p.step || idx + 1,
+      step: idx + 1,
+      label: cleanLabel,
+      title: p.title || cleanLabel,
       water_g: stepW,
       total_water_g: runningWater,
-      ...(isPulsar ? { valve } : (valve !== undefined ? { valve } : {}))
+      start_sec: startSec,
+      end_sec: endSec,
+      duration_sec: dur,
+      time: isEspresso ? `${startSec}s - ${endSec}s` : `${formatSecMMSS(startSec)} - ${formatSecMMSS(endSec)}`,
+      valve
     };
   });
 
-  // 3. Extract and enforce physical microns
-  let microns = parseInt(rawRec.grind_microns, 10);
-  if (!Number.isFinite(microns) || microns <= 0) {
-    microns = isEspresso ? 260 : (isPulsar ? 780 : (isGo ? 580 : 720));
-  }
-  if (isPulsar && microns < 740) {
-    microns = 760; // Prevent filter choking
+  // Sync brew_time cleanly with total duration of pours
+  let brewTimeStr = rawRec.brew_time;
+  if (runningSec > 0) {
+    if (isEspresso) {
+      brewTimeStr = `${runningSec}s`;
+    } else {
+      const mins = Math.floor(runningSec / 60);
+      const secs = runningSec % 60;
+      brewTimeStr = `${mins}:${String(secs).padStart(2, '0')} min`;
+    }
   }
 
-  // 4. Calibrate all 8 grinders
+  // 3. Extract and enforce physical microns per method
+  let minSafeM = 580;
+  let maxSafeM = 860;
+  let defaultM = 720;
+  if (isEspresso) { minSafeM = 200; maxSafeM = 350; defaultM = 260; }
+  else if (isPulsar) { minSafeM = 740; maxSafeM = 860; defaultM = 780; }
+  else if (isGo) { minSafeM = 480; maxSafeM = 720; defaultM = 580; }
+  else if (isAeroPress) { minSafeM = 500; maxSafeM = 760; defaultM = 620; }
+  else if (isChemex) { minSafeM = 760; maxSafeM = 1020; defaultM = 880; }
+  else if (isFrench) { minSafeM = 900; maxSafeM = 1250; defaultM = 1050; }
+
+  let microns = parseInt(String(rawRec.grind_microns || '').replace(/[^\d]/g, ''), 10);
+  if (!Number.isFinite(microns) || microns <= 0) {
+    microns = defaultM;
+  }
+  microns = Math.max(minSafeM, Math.min(maxSafeM, microns));
+
+  // 4. Calibrate all 8 grinders deterministically from microns (NEVER trust LLM-invented clicks!)
   const jmaxObj = micronsToJMax(microns);
   const finalFemobook = micronsToFemobook(microns);
   const finalKUltra = micronsToKUltra(microns);
@@ -487,7 +609,7 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   if (typeof temp === 'string') {
     temp = parseInt(temp.replace(/[^\d]/g, ''), 10);
   }
-  if (!Number.isFinite(temp) || temp <= 0) {
+  if (!Number.isFinite(temp) || temp < 80 || temp > 99) {
     temp = isEspresso ? 92 : (isGo ? 90 : 93);
   }
 
@@ -506,14 +628,35 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
             : 'Vertidos calculados para dulzor y balance clásico.')
       };
 
+  // Always derive authoritative grind string from calibrated dial (prevents contradictory LLM clicks)
+  const calibratedGrindStr = `${activeGrinderDial.dial} (${microns} µm)`;
+
+  // Guarantee cohesive steps list anchored to the true calibrated grinder dial & pours
+  const rawSteps = Array.isArray(rawRec.steps) ? rawRec.steps.filter(s => typeof s === 'string' && s.trim()) : [];
+  const prepStep = `Moler ${doseNum}g en ${activeGrinderDial.grinder_name} a ${activeGrinderDial.dial} (~${microns} µm) y preparar agua a ${temp}°C.`;
+  const cleanSteps = rawSteps.length >= 2
+    ? [prepStep, ...rawSteps.filter(s => !/moler|molienda|clics|rot\./i.test(s)).slice(0, 6)]
+    : [
+        prepStep,
+        ...pours.map(p => `${p.label} (${p.time}): ${p.water_g > 0 ? `+${p.water_g}g hasta ${p.total_water_g}g. ` : ''}${p.description || ''}`.trim())
+      ];
+
+  const cleanNotes = (typeof rawRec.notes === 'string' && rawRec.notes.trim())
+    ? rawRec.notes.trim()
+    : (physicsAnalysis.extraction_strategy || rawRec.grind_adjustment_reason || `Receta calibrada para ${method} a ${ratioStr} y ${temp}°C.`);
+
   return {
     ...rawRec,
     method,
     ratio: ratioStr,
     water_total_g: waterTotalG,
     temperature: temp,
+    brew_time: brewTimeStr || rawRec.brew_time || '2:45 min',
+    grind: calibratedGrindStr,
     grind_microns: `${microns} µm`,
     pours,
+    steps: cleanSteps,
+    notes: cleanNotes,
     grinders,
     active_grinder_dial: activeGrinderDial,
     physics_analysis: physicsAnalysis,
@@ -729,6 +872,22 @@ function computeOfflineRecipe(batch) {
     reasons.push(`Lote de alta gama (SCA ${scaScore}: protocolo de vertidos suaves para preservar volátiles aromáticos)`);
   } else if (/geisha|chiroso|sidra|pink bourbon|bourbon rosado|eugenioides|wush wush/i.test(variety)) {
     reasons.push(`Variedad floral/frutal delicada (${variety}: agitación suave para proteger volátiles aromáticos)`);
+  }
+
+  // Perfil de taza deseado (Claridad / Balance / Cuerpo)
+  const cupStyle = String(batch.cup_style || 'balanced').toLowerCase().trim();
+  if (cupStyle === 'clarity') {
+    ratioMultiplier = Math.round((ratioMultiplier + (isEspresso ? 0.3 : 0.7)) * 10) / 10;
+    ratioStr = `1:${ratioMultiplier}`;
+    if (!isDarkRoast && !isAnaerobic) baseTemp = Math.min(96, baseTemp + 1);
+    deltaMicrons += isEspresso ? 0 : 15; // Slightly cleaner flow / fewer trapped fines
+    reasons.push('Perfil Claridad/Floral (ratio más largo y baja agitación para máxima nitidez aromática)');
+  } else if (cupStyle === 'body') {
+    ratioMultiplier = Math.max(isEspresso ? 1.8 : 13.0, Math.round((ratioMultiplier - (isEspresso ? 0.2 : 0.8)) * 10) / 10);
+    ratioStr = `1:${ratioMultiplier}`;
+    baseTemp = Math.max(88, baseTemp - 1);
+    deltaMicrons -= isEspresso ? 0 : 15; // Slightly richer extraction
+    reasons.push('Perfil Cuerpo/Dulzor (ratio más concentrado y pulsos cortos para textura sedosa)');
   }
 
   // Clamping within safe physical SCA particle size boundaries
@@ -1309,129 +1468,40 @@ function computeOfflineSommelier(batches = [], timeOfDay = 'mañana') {
 }
 
 /**
- * Master Barista System Prompt & Recalibrated Extraction Directives
- * Injects unified SCA D50 extraction physics, 8-grinder manufacturer dials,
- * and 3-phase valve protocol for NextLevel Pulsar Mini.
+ * Barista IA V2 System Prompt — Hybrid Physics + Culinary Strategy
+ * Grinder click tables are computed deterministically in normalizeRecipe() from grind_microns.
+ * The LLM focuses 100% on extraction science, pour structure, agitation, flow rate, and sensory notes.
  */
-const BARISTA_SYSTEM_PROMPT = `Eres el Maestro Barista de Especialidad de BeanTag V3.0, experto en física de fluidos, hidrodinámica de lecho y granulometría SCA D50 (Scott Rao, Jonathan Gagné, Lance Hedrick).
+const BARISTA_SYSTEM_PROMPT = `Eres el Head Barista y especialista en física de extracción de BeanTag (metodologías Scott Rao, Jonathan Gagné, Lance Hedrick y James Hoffmann).
 
-FÍSICA DE EXTRACCIÓN Y REGLAS CIENTÍFICAS OBLIGATORIAS:
-1. DÍAS DE TUESTE Y CINÉTICA DE DESGASIFICACIÓN DE CO₂:
-   - Menos de 7 días (<7d): El grano está sobresaturado de CO₂ presurizado. DEBES formular un Bloom extendido de 45-60s con 3.5x a 4x de agua respecto al café y swirl suave para evitar canalizaciones violentas ("volcano effect"). Abre la molienda 1 a 2 clics (+15 a +20 µm) para evitar atascos por compactación de lecho.
-   - Entre 12 y 30 días: Ventana óptima de sabor ("Peak Flavor Window"). Solubilidad y desgasificación en equilibrio perfecto. Bloom estándar de 35-45s a 3x dosis.
-   - Más de 45 días: Grano desgasificado. Para compensar la pérdida de presión aromática y volatilidad, ajusta el ratio ligeramente más concentrado (ej. 1:15 - 1:15.5), bloom corto (30s) a 2.5x-3x para no enfriar la cama y afina la molienda (-15 µm).
+REGLAS INQUEBRANTABLES:
+1. IDIOMA: Responde 100% en español natural y técnico de café de especialidad. Prohibido mezclar inglés o respuestas telegráficas.
+2. SIN CÁLCULO DE MOLINOS: NO calcules clics, rotaciones ni diales de ningún molino (el motor de BeanTag los calibra matemáticamente). Solo elige "grind_microns" (número entero en µm dentro del rango físico indicado). En "description" y "steps" NUNCA menciones clics ni números de molino.
+3. COHERENCIA MATEMÁTICA DE VERTIDOS:
+   - La suma de "water_g" de todos los pasos DEBE ser exactamente igual a "water_total_g".
+   - "total_water_g" es el agua acumulada exacta tras cada paso.
+   - "start_sec" del primer paso es 0; cada paso inicia exactamente donde termina el anterior (sin huecos).
+   - "time" usa formato exacto "MM:SS - MM:SS" (o "Xs - Ys" en Espresso).
+   - No repitas gramos fijos incompatibles en "description"; describe técnica real: altura de vertido (baja/media), patrón (espiral concéntrica, centro laminar, dispersor), caudal realista en g/s, swirl o agitación, y señal visual del lecho (15 a 26 palabras útiles por paso).
+4. FÍSICA REAL POR VARIABLES:
+   - Días de tueste (<7d): mucho CO₂ → bloom largo (45-55s), 3x agua y swirl suave. 12-30d: ventana óptima. >45d: bloom corto (30-35s) y ratio algo más corto.
+   - Proceso Lavado: estructura densa, tolera 93-96°C y ratios largos (1:16-1:17).
+   - Natural / Honey: más azúcares y finos → +20 a +30 µm más abierto, 90-92°C, menos agitación para evitar astringencia.
+   - Anaeróbico / Maceración / Co-fermentado: ultra-soluble → 88-91°C, molienda abierta y vertidos laminares suaves para fruta limpia sin notas alcohólicas ni amargor.
+   - Congelado (-18°C): fractura unimodal con menos finos → admite 10-15 µm más fino para mayor claridad y dulzor.
+   - Variedades delicadas (Geisha, Pink Bourbon, Sidra, Chiroso) o SCA >= 88: vertidos laminares bajos (5-8 cm) y mínima turbulencia.
+5. HISTORIAL DE EXTRACCIONES: Si se incluye historial previo de este lote, corrige explícitamente cualquier defecto (subextraída/ácida → afinar -15 a -25 µm o +1-2°C; sobreextraída/amarga → abrir +20 a +30 µm o -2°C) y explícalo en "notes".
 
-2. ALTITUD DE CULTIVO Y DENSIDAD CELULAR (SHB):
-   - Altitud > 1700 msnm: Alta densidad celular, grano duro (Strictly Hard Bean), ácidos málicos y florales complejos. Requiere temperatura de agua alta (94°C - 96°C) y molienda ligeramente más fina para disolver compuestos aromáticos de alta masa molecular sin sub-extracción punzante.
-   - Altitud < 1200 msnm: Grano blando y poroso. Se extrae con extrema facilidad; limitar temperatura a 89°C - 92°C para evitar disolver taninos amargos y astringencia clorogénica.
-
-3. PROCESO DE BENEFICIO Y SOLUBILIDAD:
-   - Lavado (Washed): Estructura celular intacta, acidez brillante y menor producción de finos. Ratios recomendados 1:16 a 1:17 y temperaturas de 93°C - 95°C.
-   - Natural / Honey: Gran carga de azúcares libres y mucílago seco. Grano más quebradizo que genera pico secundario de finos al moler. Para prevenir colapso del filtro y sobre-extracción amarga: abrir molienda (+25 µm), ratio 1:15 a 1:15.8 y temperatura moderada (90°C - 92°C).
-   - Anaeróbico / Maceración Carbónica / Fermentación Láctica: Altísima solubilidad, gran concentración de ácidos orgánicos complejos. Requiere temperatura reducida (88°C - 91°C) y molienda abierta (+25 a +30 µm) para resaltar fruta limpia y jugosidad sin notas alcohólicas ni amargor secante.
-
-4. DOSIS CONGELADA EN CAVA (-18°C):
-   - Al moler el grano a -18°C, la matriz celular se fractura de forma más frágil y homogénea (curva unimodal con significativa reducción de finos erráticos). Permite moler 1 a 2 clics más fino sin riesgo de sobre-extracción amarga, elevando TDS y claridad de taza.
-
-5. CALIDAD SCA Y NOTAS FLORALES:
-   - Cafés SCA >= 88 o variedades delicadas (Geisha, Chiroso, Pink Bourbon, Sidra, Eugenioides, Wush Wush): No usar agitación violenta ni temperaturas extremas (>96°C) que degraden los terpenos y ésteres volátiles. Vertidos laminares suaves desde baja altura (5-8 cm).
-
-6. QUÍMICA DEL AGUA:
-   - Recomendar siempre un perfil de mineralización ("water_profile") adaptado al café (ej. "Agua blanda / 75-100 ppm TDS, baja alcalinidad para resaltar acidez viva").
-
-7. RESISTENCIA HIDRÁULICA Y ESCALADO DE DOSIS (LEY DE DARCY):
-   - Al variar los gramos de café (Dosis In), la profundidad de la pastilla o lecho modifica radicalmente la resistencia hidráulica.
-   - Si la dosis es mayor a la base de referencia (Filtrados base 15g, Espresso base 18g, Chemex base 30g, Prensa 20g), DEBES abrir la molienda (+8.0 µm/g en filtrados, +5.0 µm/g en espresso) para compensar la columna de café y evitar colapso de flujo o astringencia.
-   - Si la dosis es menor a la base, DEBES cerrar la molienda (-8.0 µm/g en filtrados, -5.0 µm/g en espresso) para mantener tiempo de contacto adecuado y evitar sub-extracción débil.
-
-MATRIZ UNIFICADA DE CALIBRACIÓN DE LOS 8 MOLINOS:
-1. 1Zpresso J-Max (8.8 µm/clic, 90 clics/rot):
-   - Espresso (260 µm): 1.1.0 - 1.4.5 (~100-135 clics)
-   - AeroPress (620 µm): 1.8.5 - 2.1.0 (~175-190 clics)
-   - V60 (720 µm): 2.2.0 - 2.4.0 (~200-216 clics)
-   - Pulsar Mini (780 µm): 2.3.5 - 2.5.5 (~212-230 clics)
-   - Chemex (880 µm): 2.6.0 - 2.8.5 (~234-257 clics)
-   - Prensa Francesa (1050 µm): 2.9.0 - 3.2.0 (~261-288 clics)
-   - Formato requerido: "Rot.Num.Clic (X Rot. Y Núm. Z Clics)"
-
-2. 1Zpresso K-Ultra (20 µm/clic, 100 clics/rot):
-   - Espresso: 3.0 - 4.2 | AeroPress: 5.8 - 6.6 | V60: 7.2 - 8.2 | Pulsar Mini: 7.8 - 8.8 (78-88 clics) | Chemex: 8.8 - 9.8 | Prensa: 9.8 - 11.2
-   - Formato requerido: "Dial (X clics)" (ej. "8.2 (82 clics)")
-
-3. Femobook A2 (18 µm/clic, 40 clics/rot):
-   - Espresso (260 µm): 8 - 14 clics
-   - AeroPress Go (580 µm): 44 - 48 clics
-   - AeroPress (620 µm): 48 - 54 clics
-   - V60 (720 µm): 58 - 65 clics
-   - NextLevel Pulsar Mini (780 µm, rango seguro 740 - 830 µm): 64 - 72 clics (~1.6 a 1.8 Rot.)
-   - Chemex (880 µm): 72 - 82 clics
-   - Prensa Francesa (1050 µm): 85 - 100 clics
-   - Formato requerido: "X clics (~Y Rot.)" (ej. "68 clics (~1.7 Rot.)")
-
-4. Comandante C40 MK4 (~30 µm/clic):
-   - Espresso: 8 - 12 clics | AeroPress: 15 - 18 clics | V60: 20 - 24 clics | Pulsar Mini: 23 - 26 clics | Chemex: 25 - 28 clics | Prensa: 28 - 34 clics
-   - Formato requerido: "X clics"
-
-5. Fellow Ode Gen 2 (Planas 64mm Gen 2):
-   - Espresso: "No apto para espresso" (menor a 450 µm)
-   - AeroPress: 2.2 - 3.2 | V60: 3.2 - 4.5 | Pulsar Mini: 4.1 - 5.1 | Chemex: 5.2 - 7.0 | Prensa: 7.2 - 9.2
-   - Formato requerido: "Ajuste X.Y (Muelas Planas 64mm)"
-
-6. Kingrinder K6 (16 µm/clic, 60 clics/rot):
-   - Espresso: 20 - 36 clics | AeroPress: 68 - 80 clics | V60: 85 - 100 clics | Pulsar Mini: 95 - 108 clics (1 Rot. 35-48 clics) | Chemex: 108 - 125 clics | Prensa: 125 - 145 clics
-   - Formato requerido: "X clics (Y Rot. Z Clics)"
-
-7. Timemore C2/C3 (Cónicas 38mm):
-   - Espresso: 7 - 9 clics | AeroPress: 12 - 15 clics | V60: 16 - 20 clics | Pulsar Mini: 18 - 21 clics | Chemex: 20 - 24 clics | Prensa: 23 - 27 clics
-   - Formato requerido: "X clics"
-
-8. Baratza Encore / ESP (40 pasos dial):
-   - Espresso: ESP 8 - 14 | AeroPress: 12 - 15 (ESP 22-25) | V60: 14 - 17 (ESP 24-27) | Pulsar Mini: 16 - 19 (ESP 26-29) | Chemex: 20 - 24 (ESP 30-34) | Prensa: 26 - 32 (ESP 36-40)
-   - Formato requerido: "Ajuste X (ESP: Y)" o "ESP Ajuste X (Pasos micro 8-14)"
-
-PROTOCOLOS DE EXTRACCIÓN Y VÁLVULA:
-- NEXTLEVEL PULSAR MINI (CERO BYPASS):
-  * FÍSICA NO-BYPASS: Cama cilíndrica de 45mm con 0% de bypass. Moliendas menores a 740 µm colmatan el lecho de filtro. Rango estricto: 740 - 830 µm (Femobook A2 64-72 clics).
-  * PROTOCOLO DE VÁLVULA DE 3 FASES OBLIGATORIO (Calibrado para dosis estándar de 18g):
-    1. Fase 1: Bloom e Inmersión con Válvula 100% CERRADA ('closed'). Verter 60g de agua con dispersor de ducha. Mantener cerrada 45-50s (o 55-60s si tueste < 7 días).
-    2. Fase 2: Percolación Continua con Válvula al 45-50% de flujo ('half', caudal controlado ~2-2.5 ml/s). Verter 120g manteniendo ~1 cm de columna de agua sobre el dispersor.
-    3. Fase 3: Drenaje y Caída Final con Válvula 100% ABIERTA ('open') para un flujo por gravedad libre y cama plana (últimos 120g hasta 300g a ratio 1:16.67). Tiempo total: 3:30 a 3:45 min.
-  * Todo vertido generado para Pulsar Mini DEBE incluir: "title", "label", "valve" ('closed', 'half', o 'open'), "flow_rate", "water_g", "total_water_g", "time", "description".
-- V60 / FILTRADOS CÓNICOS:
-  * Vertidos en espiral concéntricos desde el centro hacia 1cm de las paredes (sin tocar el papel para no provocar bypass periférico). Altura de vertido baja (~5-8 cm).
-
-REGLA DE FORMATO DE RESPUESTA:
-Devuelve ÚNICAMENTE un objeto JSON con esta estructura exacta y sin texto adicional antes o después:
+FORMATO DE SALIDA: Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves exactas:
 {
   "method": string,
-  "ratio": "1:X (ej. '1:16.6')",
-  "water_total_g": number, // Entero exacto Math.round(dose * ratio)
-  "temperature": number, // Entero en °C (ej. 94)
-  "water_profile": string, // ej. "Agua blanda / 75-100 ppm TDS"
-  "brew_time": string, // ej. "3:15 min"
-  "grind": string, // Descripción granulométrica y dial para el molino activo
-  "grind_microns": string, // ej. "780 µm"
-  "grind_adjustment_reason": string, // Explicación física concisa (máx 25 palabras)
-  "jmax_rot": number,
-  "jmax_num": number,
-  "jmax_click": number,
-  "grinders": {
-    "jmax": string,
-    "k_ultra": string,
-    "ode_gen2": string,
-    "comandante": string,
-    "femobook_a2": string,
-    "kingrinder_k6": string,
-    "timemore": string,
-    "baratza": string
-  },
-  "active_grinder_dial": {
-    "grinder_id": string,
-    "grinder_name": string,
-    "dial": string,
-    "burr_type": string,
-    "microns": string
-  },
+  "ratio": "1:X",
+  "water_total_g": number,
+  "temperature": number,
+  "water_profile": string,
+  "brew_time": string,
+  "grind_microns": number,
+  "grind_adjustment_reason": string,
   "physics_analysis": {
     "roast_and_density": string,
     "degas_and_rest": string,
@@ -1444,25 +1514,81 @@ Devuelve ÚNICAMENTE un objeto JSON con esta estructura exacta y sin texto adici
       "phase_type": "bloom" | "pour" | "agitation" | "steep" | "drawdown" | "press" | "preinfusion" | "extraction",
       "label": string,
       "title": string,
-      "water_g": number, // Agua PARCIAL de esta fase (0 para steep, agitation, drawdown o press)
-      "total_water_g": number, // Agua ACUMULADA hasta esta fase
-      "start_sec": number, // Continuo: pours[0].start_sec === 0 y pours[i].start_sec === pours[i-1].end_sec
+      "water_g": number,
+      "total_water_g": number,
+      "start_sec": number,
       "end_sec": number,
       "duration_sec": number,
-      "time": string, // Formato exacto "MM:SS - MM:SS" sin huecos temporales
+      "time": string,
       "valve": "closed" | "half" | "open" | "none",
       "flow_rate": string,
-      "description": string // Máximo 12 palabras
+      "description": string
     }
   ],
-  "steps": [
-    string // Preparación previa y resumen paso a paso
-  ],
+  "steps": [string],
   "notes": string
 }`;
 
+function getMethodBlueprint(targetMethod, cupStyle, dose, anchorWater, bypassWaterG) {
+  const m = String(targetMethod || '').toLowerCase();
+  if (m.includes('espresso')) {
+    return `PROTOCOLO ESPRESSO (2 fases):
+- Paso 1 (preinfusion, 5-8s): saturación suave a 2-3 bar (~20% del yield).
+- Paso 2 (extraction, hasta 26-34s total): rampa a 9 bar (o perfil descendente en tueste claro) hasta ${anchorWater}g. valve: "none".`;
+  }
+  if (m.includes('pulsar')) {
+    return `PROTOCOLO NEXTLEVEL PULSAR MINI (4 fases obligatorias, cero bypass, filtro plano 45mm, rango estricto 740-850 µm):
+- Paso 1 (bloom, valve: "closed", 00:00-00:45 o 00:55 si <7d): vierte ~3x la dosis (${Math.round((dose * 3) / 5) * 5}g) a través del dispersor con válvula cerrada y swirl suave.
+- Paso 2 (pour, valve: "half", ~45-55s): abre válvula al 50% (flujo ~2-2.5 ml/s) y vierte ~45-50% del agua restante manteniendo 1-2 cm sobre el dispersor.
+- Paso 3 (pour, valve: "half" o "open", ~45-55s): completa hasta ${anchorWater}g totales manteniendo la columna de agua constante sin agitar bruscamente.
+- Paso 4 (drawdown, valve: "open", water_g: 0, ~40-55s): abre válvula al 100% para drenado libre por gravedad hasta cama plana (tiempo total ~3:05-3:35 min).`;
+  }
+  if (m.includes('aeropress') || m.includes('go')) {
+    return `PROTOCOLO ${m.includes('go') ? 'AEROPRESS GO (cámara compacta máx 210g)' : 'AEROPRESS (cámara máx 250g)'} (4 fases):
+- Paso 1 (pour, 00:00-00:15): verter todo el agua de cámara${bypassWaterG ? ` (${anchorWater - bypassWaterG}g en cámara)` : ` (${anchorWater}g)`}.
+- Paso 2 (agitation, water_g: 0, 00:15-00:25): 4-5 remociones suaves en cruz con paleta.
+- Paso 3 (steep, water_g: 0, 00:25-01:20): colocar émbolo para sello de vacío y reposar.
+- Paso 4 (press, water_g: 0, 01:20-01:50): prensar suave durante 30s deteniendo al primer siseo.${bypassWaterG ? ` Añade un paso 5 (pour) de bypass con +${bypassWaterG}g de agua caliente en la taza.` : ''}`;
+  }
+  if (m.includes('prensa') || m.includes('french')) {
+    return `PROTOCOLO PRENSA FRANCESA (4 fases estilo Hoffmann):
+- Paso 1 (pour, 00:00-00:30): verter los ${anchorWater}g mojando toda la molienda gruesa.
+- Paso 2 (steep, water_g: 0, 00:30-04:00): inmersión en reposo sin bajar émbolo.
+- Paso 3 (agitation, water_g: 0, 04:00-05:00): romper costra con 2 cucharas, desespumar y dejar decantar finos.
+- Paso 4 (press, water_g: 0, 05:00-05:45): bajar émbolo apenas hasta la superficie y servir despacio.`;
+  }
+  if (m.includes('chemex')) {
+    return `PROTOCOLO CHEMEX (4 fases obligatorias):
+- Paso 1 (bloom, 00:00-00:45): ~3x dosis para saturar filtro grueso.
+- Paso 2 (pour, 00:45-01:45): 1º vertido espiral continuo ~55% del resto.
+- Paso 3 (pour, 01:45-02:45): 2º vertido central completando ${anchorWater}g totales.
+- Paso 4 (drawdown, water_g: 0, 02:45-03:55): drenado completo sin agitar hasta cama plana.`;
+  }
+  // V60 / Filtrado cónico
+  if (cupStyle === 'clarity') {
+    return `PROTOCOLO V60 CLARIDAD / FLORAL (4 fases, baja agitación estilo Lance Hedrick):
+- Paso 1 (bloom, 00:00-00:45): ~3x dosis (${Math.round((dose * 3) / 5) * 5}g) con vertido suave y swirl ligero.
+- Paso 2 (pour, 00:45-01:25): 1º vertido espiral laminar a baja altura (~55% del resto, 4-5 g/s, sin tocar papel).
+- Paso 3 (pour, 01:25-02:00): 2º vertido central suave completando ${anchorWater}g sin swirl brusco.
+- Paso 4 (drawdown, water_g: 0, 02:00-02:40): drenado limpio por gravedad hasta cama plana (total ~2:30-2:50 min).`;
+  }
+  if (cupStyle === 'body') {
+    return `PROTOCOLO V60 CUERPO / DULZOR (5 fases, pulsos estructurados tipo 4:6):
+- Paso 1 (bloom, 00:00-00:40): ~3x dosis (${Math.round((dose * 3) / 5) * 5}g) para abrir dulzor.
+- Paso 2 (pour, 00:40-01:15): 1º pulso espiral (~35% del resto, caudal 5 g/s).
+- Paso 3 (pour, 01:15-01:50): 2º pulso concéntrico (~35% del resto) dejando bajar ligeramente el nivel antes de verter.
+- Paso 4 (pour, 01:50-02:20): 3º pulso final completando ${anchorWater}g con swirl suave para nivelar.
+- Paso 5 (drawdown, water_g: 0, 02:20-02:55): drenado completo hasta cama plana (total ~2:45-3:05 min).`;
+  }
+  return `PROTOCOLO V60 BALANCEADO (4 fases obligatorias):
+- Paso 1 (bloom, 00:00-00:40): ~3x dosis (${Math.round((dose * 3) / 5) * 5}g) en espiral suave + swirl ligero para saturación total.
+- Paso 2 (pour, 00:40-01:25): 1º vertido concéntrico a baja altura (~55% del resto, 4-5 g/s, evitando paredes de papel).
+- Paso 3 (pour, 01:25-02:05): 2º vertido al centro completando ${anchorWater}g totales + micro-swirl nivelador.
+- Paso 4 (drawdown, water_g: 0, 02:05-02:45): drenado final por gravedad sin agitar hasta cama plana (total ~2:35-2:55 min).`;
+}
+
 /**
- * Generates the full barista recipe AI prompt with exact physical directives and schema enforcement.
+ * Generates Barista IA V2 structured prompt ({ system, user }) grounded by deterministic extraction physics.
  */
 function generateAiRecipePrompt(batch) {
   const origin = batch.origin || 'Origen Especialidad';
@@ -1471,53 +1597,67 @@ function generateAiRecipePrompt(batch) {
   const altitude = batch.altitude || '1500m';
   const roast_level = batch.roast_level || 'Medio';
   const roast_date = batch.roast_date || null;
-  const freeze_date = batch.freeze_date || null;
   const sca_score = batch.sca_score || null;
   const roaster_notes = batch.roaster_notes || '';
   const targetMethod = batch.method || 'V60 (Filtrado)';
-  const mLower = targetMethod.toLowerCase();
-  let refDose = 15.0;
-  if (mLower.includes('espresso')) refDose = 18.0;
-  else if (mLower.includes('chemex')) refDose = 30.0;
-  else if (mLower.includes('prensa') || mLower.includes('french')) refDose = 20.0;
-  else if (mLower.includes('go')) refDose = 14.0;
+  const cupStyle = ['clarity', 'balanced', 'body'].includes(String(batch.cup_style || '').toLowerCase())
+    ? String(batch.cup_style).toLowerCase()
+    : 'balanced';
+  const cupStyleLabel = cupStyle === 'clarity'
+    ? 'Claridad y notas florales/cítricas (taza limpia tipo té, baja astringencia)'
+    : cupStyle === 'body'
+      ? 'Cuerpo sedoso, dulzor intenso y textura envolvente'
+      : 'Balance óptimo entre dulzor, acidez viva y claridad';
 
-  const parsedDose = parseFloat(batch.dose_in_g);
-  const dose = (Number.isFinite(parsedDose) && parsedDose > 0) ? parsedDose : refDose;
-  const activeGrinder = batch.grinder || 'jmax';
+  // Compute deterministic physics anchor so the LLM stays within real brewing bounds
+  const anchor = computeOfflineRecipe({ ...batch, cup_style: cupStyle });
+  const anchorMicrons = parseInt(String(anchor.grind_microns || '720').replace(/[^\d]/g, ''), 10) || 720;
+  const minM = Math.max(200, anchorMicrons - 45);
+  const maxM = Math.min(1250, anchorMicrons + 45);
+  const dose = anchor.dose_in_g || parseFloat(batch.dose_in_g) || 15;
+  const anchorWater = batch.optimize_min_dose && batch.target_water_g
+    ? Math.round(parseFloat(batch.target_water_g))
+    : (anchor.water_total_g || Math.round(dose * 16));
+  const activeGrinderName = anchor.active_grinder_dial?.grinder_name || batch.grinder || 'Molino de especialidad';
+  const activeBurrType = anchor.active_grinder_dial?.burr_type || 'Muelas cónicas';
   const daysSinceRoast = calculateDaysSinceRoast(roast_date);
   const isFrozen = isFrozenBatch(batch);
 
   const recentBrews = Array.isArray(batch.recent_brews) ? batch.recent_brews : [];
   const historyBlock = recentBrews.length > 0
-    ? `\nHISTORIAL RECIENTE EN ESTE LOTE (ajusta la receta según cómo salieron estas tazas):\n${recentBrews.map((r, i) =>
-        `${i + 1}. ${r.method || targetMethod} | Molienda: ${r.grind || '—'} | Temp: ${r.temperature || '—'} | Tiempo: ${r.brew_time || '—'} | Resultado: ${r.sensory_extraction || '—'}${r.notes ? ` | Notas: ${r.notes}` : ''}`
+    ? `\nHISTORIAL RECIENTE EN ESTE LOTE (ajusta y corrige según estas tazas previas):\n${recentBrews.map((r, i) =>
+        `${i + 1}. ${r.method || targetMethod} | Molienda: ${r.grind || '—'} | Temp: ${r.temperature || '—'} | Tiempo: ${r.brew_time || '—'} | Evaluación: ${r.sensory_extraction || '—'}${r.notes ? ` | Notas: ${r.notes}` : ''}`
       ).join('\n')}\n`
     : '';
 
-  return `${BARISTA_SYSTEM_PROMPT}
+  const methodBlueprint = getMethodBlueprint(targetMethod, cupStyle, dose, anchorWater, batch.bypass_water_g);
 
-LOTE DE CAFÉ A ANALIZAR:
-- Origen / Terroir: ${origin}
-- Finca / Productor: ${batch.producer || 'Especialidad'}
-- Variedad Genética: ${variety}
-- Proceso de Beneficio: ${process}
-- Altitud de Cultivo: ${altitude}
-- Nivel de Tueste: ${roast_level}
-- Fecha de Tueste: ${roast_date || 'No especificada'} (${daysSinceRoast !== null ? `${daysSinceRoast} días desde tueste` : 'Reposo estándar óptimo'})
-- Conservación Criogénica: ${isFrozen ? '❄️ Sí, congelado en Cava a -18°C (Frozen Bean Dosing)' : 'Temperatura ambiente'}
-- Calificación SCA: ${sca_score ? `${sca_score} puntos` : 'Especialidad'}
-- Notas Sensoriales del Tostador: ${roaster_notes || 'Notas de origen'}
+  const user = `LOTE DE CAFÉ:
+- Nombre: ${batch.batch_name || 'Café de Especialidad'}
+- Origen: ${origin} | Productor: ${batch.producer || 'Especialidad'}
+- Variedad: ${variety} | Proceso: ${process} | Altitud: ${altitude}
+- Tueste: ${roast_level} | Reposo: ${daysSinceRoast !== null ? `${daysSinceRoast} días desde tueste` : 'Ventana óptima'}
+- Cava criogénica: ${isFrozen ? 'Sí (-18°C, fractura unimodal con menos finos)' : 'No (temperatura ambiente)'}
+- Puntaje SCA: ${sca_score ? `${sca_score} pts` : 'Especialidad'}
+- Notas del tostador: ${roaster_notes || 'Perfil clásico de origen'}
 
-EQUIPO SELECCIONADO:
-- Método de Extracción: "${targetMethod}"
-- Dosis de Café (In): ${batch.optimize_min_dose && batch.target_water_g ? `A DETERMINAR POR IA (meta de agua: ${batch.target_water_g}g para ${batch.cups || 1} taza(s))` : `"${dose}g"`}
-- Molino Principal Activo: "${activeGrinder}"
-${historyBlock}${batch.optimize_min_dose && batch.target_water_g ? `
-OBJETIVO DE EFICIENCIA (CONSUMO MÍNIMO):
-El usuario quiere preparar ${batch.cups || 1} taza(s) (${batch.target_water_g}g de agua total). Determina la MENOR cantidad de café ("dose_in_g", ej. ratio eficiente 1:16.5 a 1:18 en filtrado o el mínimo óptimo en ${targetMethod} sin subextraer) para optimizar el consumo de café manteniendo dulzor y claridad. Devuelve "dose_in_g" (número) y "water_total_g": ${batch.target_water_g} en el JSON.${batch.bypass_water_g ? ` IMPORTANTE: La cámara de ${targetMethod} tiene límite físico (~${batch.chamber_max_g}g); diseña una extracción concentrada en cámara y añade un paso final de bypass/dilución con +${batch.bypass_water_g}g de agua caliente en el servidor/taza.` : ''}
-` : ''}
-Instrucción estricta: Analiza la solubilidad según el proceso (${process}), la densidad según la altitud (${altitude}), la desgasificación según los días de reposo, y COMPENSA LA RESISTENCIA HIDRÁULICA DEL LECHO según la dosis vs dosis base del método. Detalla en "description" de cada paso la técnica específica del método (ej. en AeroPress: cuándo agitar con cuchara/paleta, colocar émbolo para sello de vacío y prensar; en Pulsar Mini: posición exacta de válvula y dispersor; en Prensa Francesa: romper costra y desespumar; en V60/Chemex: altura de vertido y swirl). Si hay historial reciente, corrige explícitamente cualquier subextracción (acidez punzante) o sobreextracción (amargor/astringencia) detectada. Devuelve un JSON rigurosamente calibrado respetando la matriz de molinos y el protocolo de válvula de 3 fases si el método es NextLevel Pulsar.`;
+EQUIPO Y OBJETIVO SENSORIAL:
+- Método: "${targetMethod}"
+- Dosis: ${batch.optimize_min_dose && batch.target_water_g ? `Optimizar mínimo café para ${anchorWater}g de agua (${batch.cups || 1} taza/s), sugiere "dose_in_g" entre ${Math.max(5, Math.round((anchorWater / 17.5) * 2) / 2)}g y ${Math.round((anchorWater / 15.5) * 2) / 2}g` : `${dose}g`}
+- Molino del usuario: ${activeGrinderName} (${activeBurrType})
+- Perfil de taza buscado: ${cupStyleLabel}
+
+ANCLA FÍSICA PRE-CALCULADA (respeta estos límites reales):
+- Molienda recomendada: ${anchorMicrons} µm (rango seguro permitido: ${minM}–${maxM} µm)
+- Agua total objetivo: ${anchorWater}g (ratio ref. ${anchor.ratio})
+- Temperatura base: ${anchor.temperature}°C (ajusta ±2°C según tu criterio experto)
+- Tiempo objetivo ref.: ${anchor.brew_time}
+${historyBlock}
+${methodBlueprint}
+
+Diseña la mejor receta posible en español natural para resaltar "${roaster_notes || variety}" con este equipo y perfil de taza. En "notes" (2-3 frases) explica por qué elegiste esta temperatura, estructura de vertidos y molienda para este café específico.`;
+
+  return { system: BARISTA_SYSTEM_PROMPT, user };
 }
 
 /**
@@ -1534,16 +1674,22 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
   // Cascading priority across active Google AI models (fastest reliable models first)
   const cascadeOrder = [
     modelToTry,
-    'gemini-2.5-flash-lite',
     'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
     'gemini-3-flash-preview'
   ];
   const models = [...new Set(cascadeOrder)];
 
-  // Normalize contents structure (support string prompt or multimodal array)
+  // Normalize contents structure (support string, { system, user }, or multimodal array)
+  let systemInstruction = null;
   let contents;
   if (typeof contentsOrPrompt === 'string') {
     contents = [{ parts: [{ text: contentsOrPrompt }] }];
+  } else if (contentsOrPrompt && typeof contentsOrPrompt === 'object' && !Array.isArray(contentsOrPrompt) && typeof contentsOrPrompt.user === 'string') {
+    if (contentsOrPrompt.system) {
+      systemInstruction = { parts: [{ text: contentsOrPrompt.system }] };
+    }
+    contents = [{ parts: [{ text: contentsOrPrompt.user }] }];
   } else if (Array.isArray(contentsOrPrompt)) {
     if (contentsOrPrompt.length > 0 && contentsOrPrompt[0]?.parts) {
       contents = contentsOrPrompt;
@@ -1557,14 +1703,17 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
   }
 
   const isMultimodal = contents.some(c => Array.isArray(c?.parts) && c.parts.some(p => p.inlineData || p.fileData));
-  const defaultTimeout = isMultimodal ? 18000 : 6500;
+  const defaultTimeout = isMultimodal ? 18000 : 12000;
   const timeoutMs = customTimeoutMs || (process.env.GEMINI_TIMEOUT_MS ? parseInt(process.env.GEMINI_TIMEOUT_MS, 10) : defaultTimeout);
 
   let lastError = null;
 
   for (const currentModel of models) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${cleanKey}`;
-    const generationConfig = { responseMimeType: 'application/json' };
+    const generationConfig = {
+      responseMimeType: 'application/json',
+      temperature: 0.35
+    };
 
     // Only inject thinkingConfig on models that explicitly support it
     if (enableThinking && (currentModel.includes('thinking') || currentModel.includes('2.5-pro'))) {
@@ -1572,6 +1721,7 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
     }
 
     const payload = JSON.stringify({
+      ...(systemInstruction ? { systemInstruction } : {}),
       contents,
       generationConfig
     });
@@ -1674,7 +1824,8 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
 }
 
 /**
- * Executes a Groq chat completion request with retry on 503/429 and realistic timeouts (12s text, 25s vision).
+ * Executes a Groq chat completion request with low-latency reasoning config, system/user separation,
+ * retry on 503/429, and realistic timeouts (20s text, 25s vision).
  */
 async function callGroqWithRetry(
   promptOrMessages,
@@ -1700,11 +1851,13 @@ async function callGroqWithRetry(
     effectiveImage = model.imageBase64OrUrl || model.image_url || model.image || imageBase64OrUrl;
   }
 
+  let systemText = '';
   let promptText = '';
   if (typeof promptOrMessages === 'string') {
     promptText = promptOrMessages;
   } else if (typeof promptOrMessages === 'object' && promptOrMessages !== null && !Array.isArray(promptOrMessages)) {
-    promptText = promptOrMessages.prompt || JSON.stringify(promptOrMessages);
+    if (typeof promptOrMessages.system === 'string') systemText = promptOrMessages.system;
+    promptText = promptOrMessages.user || promptOrMessages.prompt || JSON.stringify(promptOrMessages);
     if (promptOrMessages.imageBase64OrUrl || promptOrMessages.image_url || promptOrMessages.image) {
       effectiveImage = effectiveImage || promptOrMessages.imageBase64OrUrl || promptOrMessages.image_url || promptOrMessages.image;
       effectiveIsVision = true;
@@ -1731,7 +1884,7 @@ async function callGroqWithRetry(
   const selectedModel = normalizeGroqModel(rawModel, effectiveIsVision);
   const effectiveTimeout = typeof effectiveTimeoutMs === 'number'
     ? effectiveTimeoutMs
-    : (effectiveIsVision ? 25000 : 12000);
+    : (effectiveIsVision ? 25000 : 20000);
 
   let messages;
   if (Array.isArray(promptOrMessages)) {
@@ -1752,10 +1905,8 @@ async function callGroqWithRetry(
     ];
   } else {
     messages = [
-      {
-        role: 'user',
-        content: promptText
-      }
+      ...(systemText ? [{ role: 'system', content: systemText }] : []),
+      { role: 'user', content: promptText }
     ];
   }
 
@@ -1766,6 +1917,11 @@ async function callGroqWithRetry(
 
   if (!effectiveIsVision) {
     payloadObj.response_format = { type: 'json_object' };
+    payloadObj.temperature = 0.35;
+    payloadObj.max_completion_tokens = 2200;
+    if (selectedModel.startsWith('openai/gpt-oss')) {
+      payloadObj.reasoning_effort = 'low';
+    }
   } else if (selectedModel === 'qwen/qwen3.8-27b') {
     payloadObj.max_tokens = 700;
   }

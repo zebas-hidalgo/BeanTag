@@ -149,9 +149,10 @@ export default function QuickBrewView({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiRecipe, setAiRecipe] = useState(null);
   const [recipeSpecKey, setRecipeSpecKey] = useState('');
+  const [cupStyle, setCupStyle] = useState('balanced'); // 'clarity' | 'balanced' | 'body'
   const [brewOpen, setBrewOpen] = useState(false);
 
-  const currentSpecKey = `${method}|${grinder}|${targetWaterMl}|${doseOverride === null ? 'auto' : doseInG}`;
+  const currentSpecKey = `${method}|${grinder}|${targetWaterMl}|${doseOverride === null ? 'auto' : doseInG}|${cupStyle}`;
   const isRecipeStale = Boolean(aiRecipe && recipeSpecKey && recipeSpecKey !== currentSpecKey);
 
   // Save to inventory / Bitácora & quick post-cup sensory tuner state
@@ -384,6 +385,7 @@ export default function QuickBrewView({
           bypass_water_g: bypassWaterG || null,
           optimize_min_dose: doseOverride === null,
           dose_in_g: doseInG,
+          cup_style: cupStyle,
           grinder
         })
       });
@@ -795,6 +797,42 @@ export default function QuickBrewView({
             </div>
           </div>
         </div>
+
+        {/* Perfil sensorial objetivo (Claridad · Balance · Cuerpo) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginTop: '10px', padding: '8px 12px', borderRadius: 'var(--r-control)', background: 'var(--fill)' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)' }}>Perfil de taza</span>
+          <div style={{ display: 'inline-flex', gap: '5px' }} role="radiogroup" aria-label="Perfil de taza para la receta IA">
+            {[
+              { id: 'clarity', label: 'Claridad' },
+              { id: 'balanced', label: 'Balance' },
+              { id: 'body', label: 'Cuerpo' }
+            ].map((opt) => {
+              const active = cupStyle === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setCupStyle(opt.id)}
+                  style={{
+                    minHeight: '30px',
+                    padding: '0 11px',
+                    borderRadius: 'var(--r-pill)',
+                    border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                    background: active ? 'var(--accent-bg)' : 'var(--surface)',
+                    color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
+                    fontSize: '12px',
+                    fontWeight: active ? 700 : 500,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       {/* Generate CTA */}
@@ -835,7 +873,7 @@ export default function QuickBrewView({
             }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flex: '1 1 180px' }}>
                 <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-                <span>Cambiaste equipo o volumen. Recalcula para actualizar dial y vertidos.</span>
+                <span>Cambiaste equipo, volumen o perfil. Recalcula para actualizar dial y vertidos.</span>
               </span>
               <button
                 type="button"
@@ -900,6 +938,24 @@ export default function QuickBrewView({
               {aiRecipe.active_grinder_dial?.dial || syntheticRecipe.grind}
             </div>
           </div>
+
+          {/* Estrategia del Barista IA + Perfil de Agua */}
+          {(aiRecipe.notes || aiRecipe.water_profile) && (
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {aiRecipe.notes && (
+                <div style={{ fontSize: '12.5px', color: 'var(--ink-2)', lineHeight: 1.45 }}>
+                  <strong style={{ color: 'var(--ink)', fontWeight: 700 }}>Estrategia: </strong>
+                  {aiRecipe.notes}
+                </div>
+              )}
+              {aiRecipe.water_profile && (
+                <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', lineHeight: 1.35 }}>
+                  <strong style={{ color: 'var(--ink-2)', fontWeight: 600 }}>Agua: </strong>
+                  {aiRecipe.water_profile}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Preparación previa (antes de 0:00) */}
           <div style={{ padding: '10px 12px', borderRadius: 'var(--r-control)', background: 'var(--raised)', border: '1px dashed var(--line-strong)' }}>

@@ -1904,9 +1904,13 @@ app.post('/api/recommend-recipe', async (req, res) => {
   const isFrozen = isFrozenBatch({ freeze_date });
 
   const batchIdForHistory = body.batch_id || batchData.id || null;
+  const rawCupStyle = String(body.cup_style || 'balanced').toLowerCase().trim();
+  const cupStyle = ['clarity', 'balanced', 'body'].includes(rawCupStyle) ? rawCupStyle : 'balanced';
+
   let recentBrews = [];
   if (batchIdForHistory) {
     try {
+      const db = await getDb();
       recentBrews = await db.all(
         'SELECT method, grind, temperature, brew_time, sensory_extraction, notes FROM recipes WHERE batch_id = ? ORDER BY created_at DESC LIMIT 3',
         [batchIdForHistory]
@@ -1928,6 +1932,7 @@ app.post('/api/recommend-recipe', async (req, res) => {
     sca_score,
     method: targetMethod,
     dose_in_g: dose,
+    cup_style: cupStyle,
     optimize_min_dose: optimizeMinDose,
     target_water_g: targetWaterG,
     cups: cupsCount,
@@ -1935,6 +1940,11 @@ app.post('/api/recommend-recipe', async (req, res) => {
     bypass_water_g: parseFloat(body.bypass_water_g) || null,
     grinder: grinderType,
     recent_brews: recentBrews
+  };
+
+  const normOpts = {
+    exactWaterG: optimizeMinDose && targetWaterG ? targetWaterG : null,
+    bypassWaterG: parseFloat(body.bypass_water_g) || null
   };
 
   const hasKey = Boolean(groqKey || geminiKey);
@@ -1945,7 +1955,7 @@ app.post('/api/recommend-recipe', async (req, res) => {
     offlineRec.days_since_roast = daysSinceRoast;
     offlineRec._source = 'barista_fallback';
     offlineRec.notes = `${offlineRec.notes} (Modo Barista Offline - Configura tu API Key en Ajustes para activar IA)`;
-    const normalized = normalizeRecipe(offlineRec, targetMethod, dose, grinderType);
+    const normalized = normalizeRecipe(offlineRec, targetMethod, dose, grinderType, normOpts);
     return res.json(normalized);
   }
 
@@ -1957,6 +1967,7 @@ app.post('/api/recommend-recipe', async (req, res) => {
     if (recipeToNormalize) {
       recipeToNormalize.is_frozen = isFrozen;
       recipeToNormalize.days_since_roast = daysSinceRoast;
+      recipeToNormalize.cup_style = cupStyle;
       recipeToNormalize._source = recommendation ? (recommendation._source || (provider === 'groq' ? 'groq' : 'gemini_ai')) : 'barista_fallback';
     }
     const effectiveDose = (optimizeMinDose && recommendation && parseFloat(recommendation.dose_in_g) > 0)
@@ -1965,14 +1976,18 @@ app.post('/api/recommend-recipe', async (req, res) => {
     if (optimizeMinDose && targetWaterG && recipeToNormalize && !recipeToNormalize.water_total_g) {
       recipeToNormalize.water_total_g = targetWaterG;
     }
-    const normalized = normalizeRecipe(recipeToNormalize, targetMethod, effectiveDose, grinderType);
-    if (normalized) normalized.dose_in_g = effectiveDose;
+    const normalized = normalizeRecipe(recipeToNormalize, targetMethod, effectiveDose, grinderType, normOpts);
+    if (normalized) {
+      normalized.dose_in_g = effectiveDose;
+      normalized.cup_style = cupStyle;
+    }
     return res.json(normalized);
   } catch (err) {
     console.warn(`[AI Recommend Fallback] Error with ${provider} (${model}): ${err.message}. Serving deterministic barista recipe.`);
     const fallbackRec = computeOfflineRecipe(recipeParams);
     fallbackRec.is_frozen = isFrozen;
     fallbackRec.days_since_roast = daysSinceRoast;
+    fallbackRec.cup_style = cupStyle;
     fallbackRec._source = 'barista_fallback';
     fallbackRec._error = err.message;
     if (provider === 'groq') {
@@ -1981,7 +1996,7 @@ app.post('/api/recommend-recipe', async (req, res) => {
       fallbackRec._gemini_error = err.message;
     }
     fallbackRec.notes = `${fallbackRec.notes} (Receta calculada localmente: servidores de ${provider === 'groq' ? 'Groq' : 'Google'} no disponibles o saturados)`;
-    const normalized = normalizeRecipe(fallbackRec, targetMethod, dose, grinderType);
+    const normalized = normalizeRecipe(fallbackRec, targetMethod, dose, grinderType, normOpts);
     return res.json(fallbackRec ? normalized : fallbackRec);
   }
 });
