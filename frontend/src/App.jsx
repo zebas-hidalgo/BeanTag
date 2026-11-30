@@ -362,15 +362,19 @@ export default function App() {
     fetchBatches();
   };
 
-  const handleSubtractDose = (id, callback) => {
+  const handleSubtractDose = (id, callback, options = {}) => {
     const headers = {
       'Content-Type': 'application/json',
       ...(token ? { 'Authorization': `Bearer ${token}` } : {})
     };
+    const payload = { change: -1 };
+    if (options && options.preferredRackId) {
+      payload.preferred_rack_id = options.preferredRackId;
+    }
     fetch(apiUrl(`api/batches/${id}/doses`), {
       method: 'PATCH',
       headers,
-      body: JSON.stringify({ change: -1 })
+      body: JSON.stringify(payload)
     })
     .then(async res => {
       const data = await res.json();
@@ -383,11 +387,18 @@ export default function App() {
       if (data.success) {
         if (callback) callback(data);
         fetchBatches();
+        const freedSlot = Array.isArray(data.freed_slots) && data.freed_slots.length > 0
+          ? data.freed_slots[0]
+          : null;
         setLastSubtractedBatch({
           id,
-          actualWeightDelta: data.actual_weight_delta
+          actualWeightDelta: data.actual_weight_delta,
+          freedSlot
         });
-        showToast('Dosis restada con éxito.', { type: 'success', duration: 5000, showUndo: true });
+        const toastMsg = freedSlot
+          ? `Tubo #${String(freedSlot.position).padStart(2, '0')} de ${freedSlot.rack_name} descontado.`
+          : 'Dosis restada con éxito.';
+        showToast(toastMsg, { type: 'success', duration: 5500, showUndo: true });
         
         const badge = document.getElementById('doses-detail-badge');
         if (badge) {
@@ -407,13 +418,16 @@ export default function App() {
     if (!lastSubtractedBatch) return;
     const targetId = typeof lastSubtractedBatch === 'object' ? lastSubtractedBatch.id : lastSubtractedBatch;
     const weightDelta = typeof lastSubtractedBatch === 'object' ? lastSubtractedBatch.actualWeightDelta : undefined;
+    const freedSlot = typeof lastSubtractedBatch === 'object' ? lastSubtractedBatch.freedSlot : null;
     const headers = {
       'Content-Type': 'application/json',
       ...(token ? { 'Authorization': `Bearer ${token}` } : {})
     };
-    const body = (weightDelta !== undefined && weightDelta < 0)
-      ? { weight_change: Math.abs(weightDelta) }
-      : { change: 1 };
+    const body = freedSlot
+      ? { change: 1, restore_slot: { rack_id: freedSlot.rack_id, position: freedSlot.position } }
+      : (weightDelta !== undefined && weightDelta < 0
+          ? { weight_change: Math.abs(weightDelta) }
+          : { change: 1 });
     fetch(apiUrl(`api/batches/${targetId}/doses`), {
       method: 'PATCH',
       headers,
@@ -429,7 +443,12 @@ export default function App() {
     .then(data => {
       if (data.success) {
         dismissToast();
-        showToast('Dosis restaurada.', { type: 'info', duration: 2000 });
+        showToast(
+          freedSlot
+            ? `Tubo #${String(freedSlot.position).padStart(2, '0')} de ${freedSlot.rack_name} restaurado.`
+            : 'Dosis restaurada.',
+          { type: 'info', duration: 2400 }
+        );
         // R4: Instead of window.location.reload(), re-fetch batches
         fetchBatches();
         // If in detail view, trigger a re-fetch via key change
@@ -467,10 +486,13 @@ export default function App() {
       if (data.success) {
         fetchBatches();
         if (!opts.stay) {
+          const freed = Array.isArray(data.freed_slots) && data.freed_slots.length > 0 ? data.freed_slots[0] : null;
           const msg = recipePayload.skip_deduction
             ? 'Receta guardada en bitácora (el tubo ya había sido descontado).'
-            : 'Receta guardada y stock descontado del inventario.';
-          showToast(msg, { type: 'success', duration: 2500 });
+            : freed
+              ? `Receta guardada y Tubo #${String(freed.position).padStart(2, '0')} de ${freed.rack_name} descontado.`
+              : 'Receta guardada y stock descontado del inventario.';
+          showToast(msg, { type: 'success', duration: 2800 });
           setTimeout(() => {
             handleBack();
           }, 1500);
@@ -726,6 +748,7 @@ export default function App() {
               onSaveRecipe={handleSaveRecipe}
               onDeleteBatch={handleDeleteBatch}
               onEditBatch={(batch) => { setBatchToEdit(batch); setCurrentView('creator'); }}
+              onRefreshBatches={fetchBatches}
               showToast={showToast}
             />
           )}
@@ -733,6 +756,7 @@ export default function App() {
           {currentView === 'creator' && (
             <BatchCreator 
               batchToEdit={batchToEdit}
+              onRefreshBatches={fetchBatches}
               onBatchCreated={() => {
                 fetchBatches();
                 if (batchToEdit) {

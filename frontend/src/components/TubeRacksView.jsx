@@ -166,6 +166,7 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
         };
       }));
       setOpenRackMenuId(null);
+      if (onRefreshBatches) onRefreshBatches();
       if (showToast) showToast('Portatubos vaciado', { type: 'info' });
     } catch (err) {
       if (showToast) showToast(err.message, { type: 'error' });
@@ -193,16 +194,22 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
         slots: r.slots.map(s => s.position === position ? data.slot : s)
       };
     }));
+    if (onRefreshBatches) onRefreshBatches();
   };
 
-  // Handle filling all empty slots in rack
-  const handleFillRack = async (batchId) => {
+  // Handle filling exact number of empty slots in rack (starting at startPosition if provided)
+  const handleFillRack = async (batchId, count = null, startPosition = null) => {
     if (!assignTarget) return;
     const { rack } = assignTarget;
     const res = await fetch(apiUrl(`api/racks/${rack.id}/fill`), {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ batch_id: batchId, only_empty: true })
+      body: JSON.stringify({
+        batch_id: batchId,
+        only_empty: true,
+        ...(count ? { count } : {}),
+        ...(startPosition ? { start_position: startPosition } : {})
+      })
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
@@ -210,6 +217,7 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
     }
     const data = await res.json();
     setRacks(prev => prev.map(r => r.id === rack.id ? { ...r, slots: data.slots } : r));
+    if (onRefreshBatches) onRefreshBatches();
   };
 
   // Handle clearing single slot
@@ -231,6 +239,7 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
         slots: r.slots.map(s => s.position === position ? data.slot : s)
       };
     }));
+    if (onRefreshBatches) onRefreshBatches();
     if (showToast) showToast(`Tubo #${position} vaciado`, { type: 'info' });
   };
 

@@ -1,12 +1,15 @@
 import React, { useState, lazy, Suspense } from 'react';
-import { Plus, Zap, Play, Snowflake, CheckCircle2, Mountain, X, MoreHorizontal, MapPin, Flag, ClipboardList, Coffee, Flame, Search as SearchIcon, Package, Share2, AlertTriangle } from 'lucide-react';
+import { Plus, Zap, Play, Snowflake, CheckCircle2, Mountain, X, MoreHorizontal, MapPin, Flag, ClipboardList, Coffee, Flame, Search as SearchIcon, Package, Share2, AlertTriangle, FlaskConical } from 'lucide-react';
 import { getRoast, getDegassing, roastStyle } from '../utils/roast';
+import { groupRackSlots, formatRackPositions } from '../utils/rackLocation';
 import { MethodIcon } from './icons/CoffeeIcons';
 
 const TubeRacksView = lazy(() => import('./TubeRacksView'));
+const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
 
 export default function Inventory({ batches, currentUser, onRequireAuth, onSelectBatch, onCreateTrigger, onSubtractDose, onRefreshBatches, showToast }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [rackAssignBatch, setRackAssignBatch] = useState(null);
   const [inventorySubView, setInventorySubView] = useState(() => {
     try {
       const hash = window.location.hash;
@@ -414,11 +417,43 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
                   </button>
 
                   <div className="bt-batch-foot">
-                    {isLowStock ? (
-                      <span className="bt-status is-warn">{isBag ? 'Queda poco' : 'Quedan pocos'}</span>
-                    ) : rest ? (
-                      <span className={`bt-status${rest.tone ? ` is-${rest.tone}` : ''}`}>{rest.word}</span>
-                    ) : <span />}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
+                      {isLowStock ? (
+                        <span className="bt-status is-warn">{isBag ? 'Queda poco' : 'Quedan pocos'}</span>
+                      ) : rest ? (
+                        <span className={`bt-status${rest.tone ? ` is-${rest.tone}` : ''}`}>{rest.word}</span>
+                      ) : null}
+
+                      {!isBag && batch.remaining_doses > 0 && currentUser && (() => {
+                        const groups = groupRackSlots(batch.rack_slots);
+                        const firstGroup = groups[0];
+                        const extraRacks = groups.length - 1;
+                        return (
+                          <button
+                            type="button"
+                            className={`bt-loc-chip${firstGroup ? (firstGroup.frozen ? ' is-frozen' : ' is-assigned') : ''}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRackAssignBatch(batch);
+                            }}
+                            title="Ubicar o editar tubos en portatubos"
+                          >
+                            {firstGroup?.frozen ? <Snowflake size={11} aria-hidden="true" /> : <FlaskConical size={11} aria-hidden="true" />}
+                            {firstGroup ? (
+                              <>
+                                <span>{firstGroup.rack_name}</span>
+                                <span className="bt-loc-chip-pos">
+                                  {formatRackPositions(firstGroup.positions, 2)}
+                                  {extraRacks > 0 ? ` +${extraRacks}` : ''}
+                                </span>
+                              </>
+                            ) : (
+                              <span>Sin ubicar</span>
+                            )}
+                          </button>
+                        );
+                      })()}
+                    </div>
                     <div style={{ display: 'flex', gap: '6px', marginLeft: 'auto' }}>
                       {firstRecipe && (
                         <button
@@ -455,6 +490,21 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
         </>
       )}
 
+      {/* Quick Rack Assignment Modal straight from Inventory */}
+      {rackAssignBatch && (
+        <Suspense fallback={null}>
+          <BatchRackAssignModal
+            isOpen={Boolean(rackAssignBatch)}
+            onClose={() => setRackAssignBatch(null)}
+            batch={rackAssignBatch}
+            onSaved={() => {
+              if (onRefreshBatches) onRefreshBatches();
+            }}
+            showToast={showToast}
+          />
+        </Suspense>
+      )}
+
       {/* 🍎 CUPERTINO HAPTIC TOUCH CONTEXT MENU */}
       {contextBatch && (
         <div className="cupertino-context-overlay" onClick={() => setContextBatch(null)} role="dialog" aria-modal="true" aria-label={`Acciones rápidas para ${contextBatch.name}`} onKeyDown={(e) => { if (e.key === 'Escape') setContextBatch(null); }} tabIndex={-1}>
@@ -489,6 +539,21 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
               <span><Coffee size={14} style={{marginRight:'6px',verticalAlign:'middle'}} /> Preparar / Dial-In</span>
               <Zap size={15} color="var(--color-crimson)" />
             </button>
+
+            {contextBatch.storage_type !== 'bag' && isBatchAvailable(contextBatch) && currentUser && (
+              <button
+                type="button"
+                className="cupertino-context-item"
+                onClick={() => {
+                  const b = contextBatch;
+                  setContextBatch(null);
+                  setRackAssignBatch(b);
+                }}
+              >
+                <span><FlaskConical size={14} style={{marginRight:'6px',verticalAlign:'middle'}} /> Ubicar en portatubos</span>
+                <FlaskConical size={15} color="var(--color-crimson)" />
+              </button>
+            )}
 
             {isBatchAvailable(contextBatch) && onSubtractDose && (
               <button

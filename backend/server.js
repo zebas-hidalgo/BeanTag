@@ -344,6 +344,48 @@ app.get('/api/auth/config', (req, res) => {
 
 // --- API ROUTES ---
 
+// Helper: Fetch rack locations for one or more batches
+async function getRackSlotsForBatch(db, batchId) {
+  if (!batchId) return [];
+  return db.all(
+    `SELECT s.rack_id, r.name as rack_name, s.position
+     FROM tube_rack_slots s
+     JOIN tube_racks r ON s.rack_id = r.id
+     WHERE s.batch_id = ?
+     ORDER BY r.order_index ASC, r.created_at ASC, s.position ASC`,
+    [batchId]
+  );
+}
+
+async function attachRackSlotsToBatches(db, batches) {
+  if (!Array.isArray(batches) || batches.length === 0) return batches || [];
+  const ids = batches.map(b => b.id).filter(Boolean);
+  if (ids.length === 0) return batches.map(b => ({ ...b, rack_slots: [] }));
+  const placeholders = ids.map(() => '?').join(',');
+  const rows = await db.all(
+    `SELECT s.batch_id, s.rack_id, r.name as rack_name, s.position
+     FROM tube_rack_slots s
+     JOIN tube_racks r ON s.rack_id = r.id
+     WHERE s.batch_id IN (${placeholders})
+     ORDER BY r.order_index ASC, r.created_at ASC, s.position ASC`,
+    ids
+  );
+  const byBatch = new Map();
+  for (const row of rows) {
+    if (!byBatch.has(row.batch_id)) byBatch.set(row.batch_id, []);
+    byBatch.get(row.batch_id).push({
+      rack_id: row.rack_id,
+      rack_name: row.rack_name,
+      position: row.position
+    });
+  }
+  return batches.map(b => ({ ...b, rack_slots: byBatch.get(b.id) || [] }));
+}
+
+function isFrozenRackName(name) {
+  return /cava|congelador|freezer/i.test(String(name || ''));
+}
+
 // Get all active batches (Scoped strictly to the authenticated user)
 app.get('/api/batches', async (req, res) => {
   try {
@@ -366,7 +408,8 @@ app.get('/api/batches', async (req, res) => {
         [req.user.id]
       );
     }
-    res.json(batches);
+    const enriched = await attachRackSlotsToBatches(db, batches);
+    res.json(enriched);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -381,37 +424,63 @@ app.get('/api/batches/:id', async (req, res) => {
       return res.status(404).json({ error: 'Lote no encontrado' });
     }
     const recipes = await db.all('SELECT * FROM recipes WHERE batch_id = ? ORDER BY created_at DESC', req.params.id);
-    res.json({ ...batch, recipes });
+    const rack_slots = await getRackSlotsForBatch(db, req.params.id);
+    res.json({ ...batch, recipes, rack_slots });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Helper: Reconcile tube_rack_slots when a batch's remaining_doses or storage_type changes
-async function reconcileRackSlotsForBatch(db, batchId, newRemainingDoses, storageType = 'tubes') {
-  if (!batchId) return;
+// Helper: Reconcile tube_rack_slots when a batch's remaining_doses or storage_type changes.
+// Prioritizes preferredRackId -> non-frozen racks -> front row (#01-#03) before back row (#04-#06).
+async function reconcileRackSlotsForBatch(db, batchId, newRemainingDoses, storageType = 'tubes', opts = {}) {
+  if (!batchId) return [];
+  const { preferredRackId = null, releaseAtLeast = 0 } = opts || {};
   const maxAllowed = storageType === 'bag' ? 0 : Math.max(0, parseInt(newRemainingDoses, 10) || 0);
-  if (maxAllowed <= 0) {
-    await db.run(
-      'UPDATE tube_rack_slots SET batch_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE batch_id = ?',
-      [batchId]
-    );
-    return;
-  }
+
   const assignedSlots = await db.all(
-    'SELECT id FROM tube_rack_slots WHERE batch_id = ? ORDER BY updated_at DESC, id DESC',
+    `SELECT s.id, s.rack_id, s.position, r.name as rack_name, r.order_index
+     FROM tube_rack_slots s
+     JOIN tube_racks r ON s.rack_id = r.id
+     WHERE s.batch_id = ?`,
     [batchId]
   );
-  if (assignedSlots.length > maxAllowed) {
-    const excessCount = assignedSlots.length - maxAllowed;
-    const slotsToFree = assignedSlots.slice(0, excessCount);
-    for (const s of slotsToFree) {
-      await db.run(
-        'UPDATE tube_rack_slots SET batch_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-        [s.id]
-      );
+
+  if (assignedSlots.length === 0) return [];
+
+  // Sort physically: preferred rack first, then non-frozen racks first, then front row (1..3) before back (4..6)
+  assignedSlots.sort((a, b) => {
+    if (preferredRackId) {
+      const aPref = a.rack_id === preferredRackId ? 0 : 1;
+      const bPref = b.rack_id === preferredRackId ? 0 : 1;
+      if (aPref !== bPref) return aPref - bPref;
     }
+    const aFrozen = isFrozenRackName(a.rack_name) ? 1 : 0;
+    const bFrozen = isFrozenRackName(b.rack_name) ? 1 : 0;
+    if (aFrozen !== bFrozen) return aFrozen - bFrozen;
+    if ((a.order_index || 0) !== (b.order_index || 0)) return (a.order_index || 0) - (b.order_index || 0);
+    return (a.position || 0) - (b.position || 0);
+  });
+
+  const excessCount = Math.max(0, assignedSlots.length - maxAllowed);
+  const toFreeCount = maxAllowed <= 0
+    ? assignedSlots.length
+    : Math.min(assignedSlots.length, Math.max(excessCount, releaseAtLeast));
+
+  if (toFreeCount <= 0) return [];
+
+  const slotsToFree = assignedSlots.slice(0, toFreeCount);
+  for (const s of slotsToFree) {
+    await db.run(
+      'UPDATE tube_rack_slots SET batch_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [s.id]
+    );
   }
+  return slotsToFree.map(s => ({
+    rack_id: s.rack_id,
+    rack_name: s.rack_name,
+    position: s.position
+  }));
 }
 
 // Create new batch
@@ -469,7 +538,7 @@ app.post('/api/batches', async (req, res) => {
 
 // Update doses or weight remaining (Subtract or Add/Undo)
 app.patch('/api/batches/:id/doses', async (req, res) => {
-  const { change, weight_change } = req.body; // change: -1 / 1, or weight_change: e.g. -18.0
+  const { change, weight_change, preferred_rack_id, restore_slot } = req.body; // change: -1 / 1, or weight_change: e.g. -18.0
   if (change !== -1 && change !== 1 && (weight_change === undefined || isNaN(parseFloat(weight_change)))) {
     return res.status(400).json({ error: 'Cambio inválido' });
   }
@@ -509,14 +578,42 @@ app.patch('/api/batches/:id/doses', async (req, res) => {
     }
 
     await db.run('UPDATE batches SET remaining_doses = ?, remaining_weight_g = ? WHERE id = ?', [newDoses, newWeight, req.params.id]);
-    await reconcileRackSlotsForBatch(db, req.params.id, newDoses, batch.storage_type);
+
+    let freedSlots = [];
+    if (!isBag && change === -1) {
+      freedSlots = await reconcileRackSlotsForBatch(db, req.params.id, newDoses, batch.storage_type, {
+        preferredRackId: preferred_rack_id || null,
+        releaseAtLeast: 1
+      });
+    } else if (!isBag && change === 1 && restore_slot && restore_slot.rack_id && restore_slot.position) {
+      const rack = await db.get('SELECT id, user_id FROM tube_racks WHERE id = ?', restore_slot.rack_id);
+      const pos = parseInt(restore_slot.position, 10);
+      if (rack && isResourceOwner(req.user, rack.user_id) && pos >= 1 && pos <= 6) {
+        const existingSlot = await db.get(
+          'SELECT id, batch_id FROM tube_rack_slots WHERE rack_id = ? AND position = ?',
+          [rack.id, pos]
+        );
+        if (existingSlot && !existingSlot.batch_id) {
+          await db.run(
+            'UPDATE tube_rack_slots SET batch_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+            [req.params.id, existingSlot.id]
+          );
+        }
+      }
+    } else {
+      freedSlots = await reconcileRackSlotsForBatch(db, req.params.id, newDoses, batch.storage_type);
+    }
+
+    const rack_slots = await getRackSlotsForBatch(db, req.params.id);
     res.json({
       success: true,
       remaining_doses: newDoses,
       remaining_weight_g: newWeight,
       previous_doses: prevDoses,
       previous_weight_g: prevWeight,
-      actual_weight_delta: Math.round((newWeight - prevWeight) * 10) / 10
+      actual_weight_delta: Math.round((newWeight - prevWeight) * 10) / 10,
+      freed_slots: freedSlots,
+      rack_slots
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -529,7 +626,7 @@ app.post('/api/recipes', async (req, res) => {
     batch_id, method, ratio, grind, temperature, brew_time, rating, notes, 
     sensory_balance, sensory_body, sensory_extraction,
     dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion,
-    skip_deduction
+    skip_deduction, preferred_rack_id
   } = req.body;
   if (!batch_id || !method) {
     return res.status(400).json({ error: 'Faltan campos obligatorios' });
@@ -565,6 +662,7 @@ app.post('/api/recipes', async (req, res) => {
           : Math.max(0, (batch.remaining_doses || 0) - 1));
 
     let insertedRecipeId = null;
+    let freedSlots = [];
     await db.run('BEGIN TRANSACTION;');
     try {
       const insertResult = await db.run(
@@ -580,7 +678,10 @@ app.post('/api/recipes', async (req, res) => {
           'UPDATE batches SET remaining_doses = ?, remaining_weight_g = ? WHERE id = ?',
           [newDoses, newWeight, batch_id]
         );
-        await reconcileRackSlotsForBatch(db, batch_id, newDoses, batch.storage_type);
+        freedSlots = await reconcileRackSlotsForBatch(db, batch_id, newDoses, batch.storage_type, {
+          preferredRackId: preferred_rack_id || null,
+          releaseAtLeast: isBag ? 0 : 1
+        });
       }
 
       await db.run('COMMIT;');
@@ -590,12 +691,15 @@ app.post('/api/recipes', async (req, res) => {
     }
 
     const updatedBatch = await db.get('SELECT remaining_doses, remaining_weight_g FROM batches WHERE id = ?', batch_id);
+    const rack_slots = await getRackSlotsForBatch(db, batch_id);
     res.status(201).json({ 
       success: true, 
       recipe_id: insertedRecipeId,
       deducted: !skip_deduction,
       remaining_doses: updatedBatch ? updatedBatch.remaining_doses : 0, 
-      remaining_weight_g: updatedBatch ? updatedBatch.remaining_weight_g : 0 
+      remaining_weight_g: updatedBatch ? updatedBatch.remaining_weight_g : 0,
+      freed_slots: freedSlots,
+      rack_slots
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1169,9 +1273,101 @@ app.put('/api/racks/:id/slots/:position', async (req, res) => {
   }
 });
 
-// Bulk fill rack slots with a batch
+// Sync a batch's assigned tube rack slots across all user racks in a single transaction
+app.put('/api/batches/:id/rack-slots', async (req, res) => {
+  if (!req.user || !req.user.id) {
+    return res.status(401).json({ error: 'Debes iniciar sesión para asignar tubos.' });
+  }
+  const rawSlots = Array.isArray(req.body?.slots) ? req.body.slots : null;
+  if (!rawSlots) {
+    return res.status(400).json({ error: 'Formato inválido: se esperaba una lista de ranuras.' });
+  }
+  try {
+    const db = await getDb();
+    const batch = await db.get('SELECT * FROM batches WHERE id = ?', req.params.id);
+    if (!batch) {
+      return res.status(404).json({ error: 'Lote no encontrado.' });
+    }
+    if (!isResourceOwner(req.user, batch.user_id)) {
+      return res.status(403).json({ error: 'Solo el propietario puede ubicar este café en portatubos.' });
+    }
+    if (batch.storage_type === 'bag') {
+      return res.status(400).json({ error: 'Los cafés en bolsa no se asignan a portatubos.' });
+    }
+
+    // Deduplicate and validate requested slots
+    const uniqueMap = new Map();
+    for (const item of rawSlots) {
+      const rackId = item && item.rack_id ? String(item.rack_id) : '';
+      const pos = parseInt(item && item.position, 10);
+      if (!rackId || isNaN(pos) || pos < 1 || pos > 6) {
+        return res.status(400).json({ error: 'Posición de tubo inválida (debe ser entre 1 y 6).' });
+      }
+      uniqueMap.set(`${rackId}::${pos}`, { rack_id: rackId, position: pos });
+    }
+    const desiredSlots = Array.from(uniqueMap.values());
+    const maxDoses = Math.max(0, parseInt(batch.remaining_doses, 10) || 0);
+    if (desiredSlots.length > maxDoses) {
+      return res.status(400).json({
+        error: `Solo tienes ${maxDoses} ${maxDoses === 1 ? 'tubo disponible' : 'tubos disponibles'} en inventario para este lote.`
+      });
+    }
+
+    // Verify ownership of all referenced racks and check for conflicts with other batches
+    const rackIds = [...new Set(desiredSlots.map(s => s.rack_id))];
+    for (const rackId of rackIds) {
+      const rack = await db.get('SELECT id, user_id, name FROM tube_racks WHERE id = ?', rackId);
+      if (!rack) {
+        return res.status(404).json({ error: 'Uno de los portatubos seleccionados no existe.' });
+      }
+      if (!isResourceOwner(req.user, rack.user_id)) {
+        return res.status(403).json({ error: `No tienes permiso para modificar "${rack.name}".` });
+      }
+      await ensureRackSlots(db, rack.id);
+    }
+
+    for (const s of desiredSlots) {
+      const existing = await db.get(
+        'SELECT batch_id FROM tube_rack_slots WHERE rack_id = ? AND position = ?',
+        [s.rack_id, s.position]
+      );
+      if (existing && existing.batch_id && existing.batch_id !== req.params.id) {
+        return res.status(409).json({
+          error: `La ranura #${String(s.position).padStart(2, '0')} ya está ocupada por otro café.`
+        });
+      }
+    }
+
+    await db.run('BEGIN TRANSACTION;');
+    try {
+      // Clear current assignments for this batch
+      await db.run(
+        'UPDATE tube_rack_slots SET batch_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE batch_id = ?',
+        [req.params.id]
+      );
+      // Apply desired assignments
+      for (const s of desiredSlots) {
+        await db.run(
+          'UPDATE tube_rack_slots SET batch_id = ?, updated_at = CURRENT_TIMESTAMP WHERE rack_id = ? AND position = ?',
+          [req.params.id, s.rack_id, s.position]
+        );
+      }
+      await db.run('COMMIT;');
+    } catch (txErr) {
+      await db.run('ROLLBACK;');
+      throw txErr;
+    }
+
+    const rack_slots = await getRackSlotsForBatch(db, req.params.id);
+    res.json({ success: true, rack_slots });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Bulk fill rack slots with a batch (supports optional exact `count` & preferred `start_position`)
 app.post('/api/racks/:id/fill', async (req, res) => {
-  const { batch_id, only_empty } = req.body;
+  const { batch_id, only_empty, count, start_position } = req.body;
   if (!batch_id) {
     return res.status(400).json({ error: 'Debe especificar el lote para llenar el rack.' });
   }
@@ -1220,7 +1416,21 @@ app.post('/api/racks/:id/fill', async (req, res) => {
       [req.params.id]
     );
 
-    const slotsToFill = targetSlots.slice(0, availableDoses);
+    const startPos = parseInt(start_position, 10);
+    if (!isNaN(startPos) && startPos >= 1 && startPos <= 6) {
+      const idx = targetSlots.findIndex(s => s.position === startPos);
+      if (idx > 0) {
+        const [picked] = targetSlots.splice(idx, 1);
+        targetSlots.unshift(picked);
+      }
+    }
+
+    const requestedCount = count !== undefined && count !== null ? parseInt(count, 10) : null;
+    const maxToFill = (requestedCount && requestedCount > 0)
+      ? Math.min(availableDoses, requestedCount)
+      : availableDoses;
+
+    const slotsToFill = targetSlots.slice(0, maxToFill);
     for (const s of slotsToFill) {
       await db.run(
         'UPDATE tube_rack_slots SET batch_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
@@ -1239,7 +1449,7 @@ app.post('/api/racks/:id/fill', async (req, res) => {
       ORDER BY s.position ASC
     `, [req.params.id]);
 
-    res.json({ success: true, slots });
+    res.json({ success: true, slots, filled_count: slotsToFill.length });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

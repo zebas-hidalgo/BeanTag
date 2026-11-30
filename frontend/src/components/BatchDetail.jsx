@@ -2,12 +2,13 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { formatLocalDateStr } from '../utils/date';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
-import { Calculator, Scale, Droplet, Thermometer, Gauge, Timer, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, Zap, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, SlidersHorizontal, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye } from 'lucide-react';
+import { Calculator, Scale, Droplet, Thermometer, Gauge, Timer, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, Zap, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, SlidersHorizontal, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake } from 'lucide-react';
 import { copyToClipboard, copyOrShareImage, STICKER_HINTS } from '../utils/clipboard';
 import { apiUrl } from '../utils/api';
 import { generateRecipeCardImage, generateCoffeeMenuCardImage, generateCoffeeMenuText, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
 import { GRINDERS, getGrinderConfig, scaleGrinderSettingForDose, calculateDoseDeltaMicrons } from '../utils/grinders';
+import { groupRackSlots, formatRackPositions, pickNextPullSlot } from '../utils/rackLocation';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 
 import BatchHeaderCard from './batch/BatchHeaderCard';
@@ -16,6 +17,7 @@ import RecipeParamsGrid from './batch/RecipeParamsGrid';
 import GrinderSyncMatrix from './batch/GrinderSyncMatrix';
 
 const BrewGuideModal = lazy(() => import('./BrewGuideModal'));
+const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
 
 const getRoastDotColor = (roast) => {
   const r = String(roast || '').toLowerCase();
@@ -37,9 +39,11 @@ const calculateMicrons = (rot, num, click) => {
 };
 
 
-export default function BatchDetail({ batchId, batches = [], currentUser, onRequireAuth, prefillRecipe, autoStartBrew = false, onAutoStartHandled, consumedFromRack = null, onConsumeHandled, onUndoRecipe, onBack, onSubtractDose, onSaveRecipe, onDeleteBatch, onEditBatch, showToast }) {
+export default function BatchDetail({ batchId, batches = [], currentUser, onRequireAuth, prefillRecipe, autoStartBrew = false, onAutoStartHandled, consumedFromRack = null, onConsumeHandled, onUndoRecipe, onBack, onSubtractDose, onSaveRecipe, onDeleteBatch, onEditBatch, onRefreshBatches, showToast }) {
   const [batch, setBatch] = useState(null);
   const [doseAlreadyConsumed, setDoseAlreadyConsumed] = useState(() => Boolean(consumedFromRack));
+  const [showRackAssignModal, setShowRackAssignModal] = useState(false);
+  const [selectedPullRackId, setSelectedPullRackId] = useState(null);
   const brewFormRef = useRef(null);
   const scale = useSharedTimemoreScale();
 
@@ -858,9 +862,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       setBatch(prev => ({
         ...prev,
         remaining_doses: data && data.remaining_doses !== undefined ? data.remaining_doses : Math.max(0, prev.remaining_doses - 1),
-        remaining_weight_g: data && data.remaining_weight_g !== undefined ? data.remaining_weight_g : prev.remaining_weight_g
+        remaining_weight_g: data && data.remaining_weight_g !== undefined ? data.remaining_weight_g : prev.remaining_weight_g,
+        rack_slots: Array.isArray(data?.rack_slots) ? data.rack_slots : prev.rack_slots
       }));
-    });
+    }, { preferredRackId: selectedPullRackId });
   };
 
   // 1-Click logging of last recipe
@@ -1108,7 +1113,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       dose_out_g: method === 'Espresso' ? safeOut : null,
       espresso_pressure: method === 'Espresso' ? (parseFloat(espressoPressure) || 9) : null,
       espresso_preinfusion: method === 'Espresso' ? (parseInt(espressoPreinfusion, 10) || 0) : null,
-      skip_deduction: skipDeduct
+      skip_deduction: skipDeduct,
+      preferred_rack_id: selectedPullRackId || null
     });
 
     if (skipDeduct) {
@@ -1155,7 +1161,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         rating: tunedData.rating || 5,
         dose_in_g: tunedData.dose_in_g || doseInG,
         dose_out_g: tunedData.water_total_g || waterTotalG,
-        skip_deduction: skipDeduct
+        skip_deduction: skipDeduct,
+        preferred_rack_id: selectedPullRackId || null
       };
 
       let result = null;
@@ -1583,6 +1590,98 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         roastDotColor={getRoastDotColor(batch.roast_level)}
         lastRecipe={lastRecipe}
       />
+
+      {/* Ubicación en Portatubos (solo lotes en tubos) */}
+      {batch.storage_type !== 'bag' && (isOwner || (Array.isArray(batch.rack_slots) && batch.rack_slots.length > 0)) && (() => {
+        const rackGroups = groupRackSlots(batch.rack_slots);
+        const placedCount = Array.isArray(batch.rack_slots) ? batch.rack_slots.length : 0;
+        const unplacedCount = Math.max(0, (batch.remaining_doses || 0) - placedCount);
+        const multiRack = rackGroups.length > 1;
+        const nextPull = pickNextPullSlot(batch.rack_slots, selectedPullRackId);
+
+        return (
+          <div className="bt-rack-strip" aria-label="Ubicación en portatubos">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0, flex: '1 1 200px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span className="bt-spec-k" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <FlaskConical size={11} aria-hidden="true" />
+                  Portatubos
+                </span>
+                {nextPull && !doseAlreadyConsumed && (
+                  <span style={{ fontSize: '11px', color: 'var(--ink-muted)', fontFamily: 'var(--font-data)' }}>
+                    · Próx: #{String(nextPull.position).padStart(2, '0')} {nextPull.rack_name}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                {rackGroups.length > 0 ? (
+                  rackGroups.map((g) => {
+                    const isActivePull = multiRack && (selectedPullRackId ? selectedPullRackId === g.rack_id : nextPull?.rack_id === g.rack_id);
+                    return (
+                      <button
+                        key={g.rack_id}
+                        type="button"
+                        className={`bt-loc-chip${isActivePull ? ' is-selected' : (g.frozen ? ' is-frozen' : ' is-assigned')}`}
+                        onClick={() => {
+                          if (multiRack) {
+                            setSelectedPullRackId(g.rack_id);
+                            if (showToast) showToast(`Próximo descuento tomará tubo de ${g.rack_name}.`, { type: 'info', duration: 2200 });
+                          } else if (isOwner) {
+                            setShowRackAssignModal(true);
+                          }
+                        }}
+                        title={multiRack ? `Elegir ${g.rack_name} para el próximo tubo` : 'Editar ubicación en portatubos'}
+                      >
+                        {g.frozen && <Snowflake size={11} aria-hidden="true" />}
+                        <span>{g.rack_name}</span>
+                        <span className="bt-loc-chip-pos">{formatRackPositions(g.positions, 4)}</span>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                    Sin ubicar en ningún soporte
+                  </span>
+                )}
+
+                {unplacedCount > 0 && rackGroups.length > 0 && (
+                  <span style={{ fontSize: '11px', color: 'var(--ink-muted)', fontFamily: 'var(--font-data)' }}>
+                    +{unplacedCount} sin ubicar
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {isOwner && (batch.remaining_doses > 0 || placedCount > 0) && (
+              <button
+                type="button"
+                className="barista-btn-secondary"
+                onClick={() => setShowRackAssignModal(true)}
+                style={{ minHeight: '36px', padding: '0 13px', fontSize: '12px', margin: 0, flexShrink: 0 }}
+              >
+                {placedCount > 0 ? 'Editar' : 'Ubicar'}
+              </button>
+            )}
+          </div>
+        );
+      })()}
+
+      {showRackAssignModal && batch && (
+        <Suspense fallback={null}>
+          <BatchRackAssignModal
+            isOpen={showRackAssignModal}
+            onClose={() => setShowRackAssignModal(false)}
+            batch={batch}
+            onSaved={(updatedSlots) => {
+              setBatch(prev => (prev ? { ...prev, rack_slots: updatedSlots } : prev));
+              setSelectedPullRackId(null);
+              if (onRefreshBatches) onRefreshBatches();
+            }}
+            showToast={showToast}
+          />
+        </Suspense>
+      )}
 
       {/* Preparar (KISS: una sola pantalla, sin pestañas) */}
       {(

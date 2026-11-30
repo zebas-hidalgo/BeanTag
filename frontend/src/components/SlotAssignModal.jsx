@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Search, Check, Coffee, Layers, Trash2 } from 'lucide-react';
+import { X, Search, Check, Coffee, Trash2 } from 'lucide-react';
 import { getRoast, roastStyle } from '../utils/roast';
 
 export default function SlotAssignModal({
@@ -17,6 +17,7 @@ export default function SlotAssignModal({
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedBatchId, setSelectedBatchId] = useState(null);
+  const [assignCount, setAssignCount] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -78,30 +79,20 @@ export default function SlotAssignModal({
   const selectedBatch = (batches || []).find(b => b.id === selectedBatchId) || null;
   const selectedAvailable = selectedBatch ? getAvailableForAssignment(selectedBatch) : 0;
   const fillableCount = Math.min(emptySlotsCount, selectedAvailable);
+  const effectiveCount = Math.max(1, Math.min(assignCount, Math.max(1, fillableCount)));
 
-  const handleAssignSingle = async (batchId) => {
-    const targetId = batchId || selectedBatchId;
-    if (!targetId) return;
+  const handleConfirmAssign = async () => {
+    if (!selectedBatchId) return;
     setIsSubmitting(true);
     try {
-      await onAssignSlot(targetId);
+      if (effectiveCount > 1 && onFillRack) {
+        await onFillRack(selectedBatchId, effectiveCount, position);
+      } else {
+        await onAssignSlot(selectedBatchId);
+      }
       onClose();
     } catch (err) {
       if (showToast) showToast('Error al asignar el tubo: ' + err.message, { type: 'error' });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleFillAll = async (batchId) => {
-    const targetId = batchId || selectedBatchId;
-    if (!targetId) return;
-    setIsSubmitting(true);
-    try {
-      await onFillRack(targetId);
-      onClose();
-    } catch (err) {
-      if (showToast) showToast('Error al llenar el portatubos: ' + err.message, { type: 'error' });
     } finally {
       setIsSubmitting(false);
     }
@@ -145,7 +136,7 @@ export default function SlotAssignModal({
             <p className="bt-modal-sub">
               {isCurrentlyOccupied
                 ? `Contiene: ${currentSlot.batch_name || 'Lote de café'}`
-                : 'Elige un lote de tubos para asignar a esta posición.'}
+                : 'Elige un lote y cuántos tubos quieres ubicar en este soporte.'}
             </p>
           </div>
 
@@ -220,7 +211,7 @@ export default function SlotAssignModal({
         </div>
 
         {/* Coffee List */}
-        <div className="bt-modal-body" style={{ maxHeight: '360px', gap: '8px', paddingTop: '12px' }}>
+        <div className="bt-modal-body" style={{ maxHeight: '340px', gap: '8px', paddingTop: '12px' }}>
           {filteredBatches.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '28px 12px', color: 'var(--ink-muted)' }}>
               <Coffee size={28} style={{ margin: '0 auto 8px', opacity: 0.45 }} />
@@ -243,6 +234,18 @@ export default function SlotAssignModal({
               const isOutOfStock = availableToAssign <= 0;
               const roast = getRoast(batch.roast_level);
 
+              const selectThisBatch = () => {
+                if (isSubmitting) return;
+                if (isOutOfStock) {
+                  if (showToast) {
+                    showToast(`Todas las dosis de "${batch.name}" (${assignedInRacks}) ya están en tus portatubos.`, { type: 'info' });
+                  }
+                  return;
+                }
+                setSelectedBatchId(batch.id);
+                setAssignCount(1);
+              };
+
               return (
                 <div
                   key={batch.id}
@@ -250,20 +253,11 @@ export default function SlotAssignModal({
                   tabIndex={0}
                   className={`bt-assign-row${isSelected ? ' is-selected' : ''}${isOutOfStock ? ' is-disabled' : ''}`}
                   style={roastStyle(batch.roast_level)}
-                  onClick={() => {
-                    if (isSubmitting) return;
-                    if (isOutOfStock) {
-                      if (showToast) {
-                        showToast(`Todas las dosis de "${batch.name}" (${assignedInRacks}) ya están en tus portatubos.`, { type: 'info' });
-                      }
-                      return;
-                    }
-                    setSelectedBatchId(batch.id);
-                  }}
+                  onClick={selectThisBatch}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      if (!isSubmitting && !isOutOfStock) setSelectedBatchId(batch.id);
+                      selectThisBatch();
                     }
                   }}
                 >
@@ -316,35 +310,46 @@ export default function SlotAssignModal({
           )}
         </div>
 
-        {/* Footer Actions */}
+        {/* Footer Actions with Exact Quantity Picker */}
         <div className="bt-modal-foot">
           {selectedBatchId ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {fillableCount > 1 && (
+                <div className="bt-qty-row">
+                  <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                    Cantidad de tubos
+                  </span>
+                  <div className="bt-qty-pills" role="radiogroup" aria-label="Cantidad de tubos a asignar">
+                    {Array.from({ length: fillableCount }, (_, i) => i + 1).map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        role="radio"
+                        aria-checked={effectiveCount === n}
+                        className={`bt-qty-pill${effectiveCount === n ? ' is-active' : ''}`}
+                        onClick={() => setAssignCount(n)}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <button
                 type="button"
                 className="barista-btn-primary"
                 disabled={isSubmitting || selectedAvailable <= 0}
-                onClick={() => handleAssignSingle()}
+                onClick={handleConfirmAssign}
                 style={{ width: '100%', minHeight: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0 }}
               >
                 <Check size={16} />
-                <span>Asignar al Tubo #{String(position).padStart(2, '0')}</span>
+                <span>
+                  {effectiveCount > 1
+                    ? `Asignar ${effectiveCount} tubos (desde #${String(position).padStart(2, '0')})`
+                    : `Asignar al Tubo #${String(position).padStart(2, '0')}`}
+                </span>
               </button>
-
-              {emptySlotsCount > 1 && fillableCount > 1 && (
-                <button
-                  type="button"
-                  className="barista-btn-secondary"
-                  disabled={isSubmitting}
-                  onClick={() => handleFillAll()}
-                  style={{ width: '100%', minHeight: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0, fontSize: '13px' }}
-                >
-                  <Layers size={15} />
-                  <span>
-                    Llenar {fillableCount} ranuras vacías{fillableCount < emptySlotsCount ? ` (de ${emptySlotsCount})` : ''}
-                  </span>
-                </button>
-              )}
             </div>
           ) : (
             <p style={{ margin: 0, fontSize: '12px', textAlign: 'center', color: 'var(--ink-muted)' }}>

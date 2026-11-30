@@ -1,13 +1,16 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, lazy, Suspense } from 'react';
 import { Save, X, ClipboardCopy, Camera, Sparkles, Loader2, Key, Scale } from 'lucide-react';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
 import { apiUrl } from '../utils/api';
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { useTimemoreScale } from '../utils/timemoreScale';
 
-export default function BatchCreator({ batchToEdit, onBatchCreated, onBack, onCancel, showToast }) {
+const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
+
+export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBatches, onBack, onCancel, showToast }) {
   const handleCancel = onBack || onCancel;
   const scale = useTimemoreScale();
+  const [createdTubeBatch, setCreatedTubeBatch] = useState(null);
   // Parse initial flavor tags and custom notes if editing
   const getInitialFlavorTags = () => {
     if (!batchToEdit || !batchToEdit.roaster_notes) return [];
@@ -298,13 +301,25 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onBack, onCa
       if (data.success) {
         if (batchToEdit) {
           showToast('Lote actualizado con éxito.', { type: 'success', duration: 2500 });
+          if (onBatchCreated) onBatchCreated();
         } else {
           const host = window.location.origin;
           const createdId = data.id || id;
           setGeneratedUrl(`${host}/beantag/?batch=${encodeURIComponent(createdId)}&action=new_brew`);
-          showToast('Lote creado con éxito.', { type: 'success', duration: 2500 });
+          if (storageType === 'tubes') {
+            showToast('Lote creado. Ahora puedes ubicar tus tubos en un portatubos.', { type: 'success', duration: 3000 });
+            if (onRefreshBatches) onRefreshBatches();
+            setCreatedTubeBatch({
+              id: createdId,
+              name: name.trim(),
+              roast_level: roastLevel,
+              remaining_doses: parseInt(totalDoses, 10) || 1
+            });
+          } else {
+            showToast('Lote creado con éxito.', { type: 'success', duration: 2500 });
+            if (onBatchCreated) onBatchCreated();
+          }
         }
-        if (onBatchCreated) onBatchCreated();
       }
     })
     .catch(err => {
@@ -1060,6 +1075,22 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onBack, onCa
           </div>
         );
       })()}
+      {createdTubeBatch && (
+        <Suspense fallback={null}>
+          <BatchRackAssignModal
+            isOpen={Boolean(createdTubeBatch)}
+            onClose={() => {
+              setCreatedTubeBatch(null);
+              if (onBatchCreated) onBatchCreated();
+            }}
+            batch={createdTubeBatch}
+            onSaved={() => {
+              if (onRefreshBatches) onRefreshBatches();
+            }}
+            showToast={showToast}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

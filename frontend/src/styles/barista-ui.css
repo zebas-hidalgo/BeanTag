@@ -1524,3 +1524,165 @@ body.keyboard-open .bt-sticky-cta {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* Interactive 2x3 Mini-Map inside BatchRackAssignModal */
+.bt-map-slot {
+  min-height: 76px;
+  min-width: 0;
+  width: 100%;
+  padding: 8px 5px;
+  border-radius: 13px;
+  border: 1px dashed var(--line-strong);
+  background: color-mix(in oklab, var(--surface) 65%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  position: relative;
+  box-sizing: border-box;
+  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+.bt-map-slot:active:not(:disabled) { transform: scale(0.95); }
+.bt-map-slot.is-picked {
+  border: 1.5px solid var(--roast, var(--accent));
+  background: color-mix(in oklab, var(--roast, var(--accent)) 14%, var(--surface));
+  box-shadow: var(--shadow-1);
+}
+.bt-map-slot.is-picked.is-frozen {
+  border-color: var(--cryo);
+  background: color-mix(in oklab, var(--cryo) 16%, var(--surface));
+}
+.bt-map-slot.is-other {
+  border-style: solid;
+  border-color: var(--line);
+  background: var(--fill-strong);
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+.bt-map-slot-pos {
+  position: absolute;
+  top: 6px;
+  left: 7px;
+  font: 600 10px/1 var(--font-data);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+.bt-map-slot-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  margin-top: 6px;
+}
+.bt-map-slot-badge.is-picked {
+  background: var(--roast, var(--accent));
+  color: var(--roast-ink, #FFFFFF);
+}
+.bt-map-slot.is-frozen .bt-map-slot-badge.is-picked {
+  background: var(--cryo);
+  color: #FFFFFF;
+}
+.bt-map-slot-badge.is-free {
+  border: 1px dashed var(--line-strong);
+  color: var(--ink-muted);
+}
+.bt-map-slot-other {
+  margin-top: 10px;
+  width: 100%;
+  font: 600 10px/1.15 var(--font-body);
+  color: var(--ink-muted);
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* Batch location chip (Inventory & BatchDetail) */
+.bt-loc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--fill);
+  color: var(--ink-2);
+  font: 600 11.5px/1 var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 100%;
+  transition: var(--transition-ui);
+}
+.bt-loc-chip:active { transform: scale(0.96); }
+.bt-loc-chip.is-assigned {
+  background: color-mix(in oklab, var(--accent) 10%, var(--surface));
+  border-color: color-mix(in oklab, var(--accent) 32%, var(--line));
+  color: var(--ink);
+}
+.bt-loc-chip.is-frozen {
+  background: var(--cryo-bg);
+  border-color: color-mix(in oklab, var(--cryo) 38%, transparent);
+  color: var(--cryo-text, var(--cryo));
+}
+.bt-loc-chip.is-selected {
+  background: var(--action);
+  border-color: transparent;
+  color: var(--on-action);
+}
+.bt-loc-chip-pos {
+  font-family: var(--font-data);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.bt-rack-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--r-tile);
+  background: var(--surface);
+  border: 1px solid color-mix(in oklab, var(--line) 60%, transparent);
+  box-shadow: var(--shadow-1);
+}
+
+.bt-qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+.bt-qty-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bt-qty-pill {
+  min-width: 34px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 700 12px/1 var(--font-data);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: var(--transition-ui);
+}
+.bt-qty-pill.is-active {
+  background: var(--action);
+  color: var(--on-action);
+  border-color: transparent;
+}
