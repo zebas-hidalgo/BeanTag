@@ -1,7 +1,7 @@
 import React from 'react';
-import { Snowflake, MinusCircle, Edit, Trash2, Share2 } from 'lucide-react';
+import { MinusCircle, Edit, Trash2, Share2 } from 'lucide-react';
 import { getScaIcon, getScaColorForNote, stripEmojis } from '../../utils/scaIcons';
-import { getRoast, getDegassing, roastStyle } from '../../utils/roast';
+import { getRoast, roastStyle } from '../../utils/roast';
 
 // V6 Editorial Roaster Label Card: theme-integrated card with roast accent bar,
 // technical spec grid, colored SCA tasting notes, visual stock bar, and compact actions.
@@ -11,8 +11,7 @@ export default function BatchHeaderCard({
   onSubtractDose,
   onOpenCardModal,
   onEditBatch,
-  onDeleteBatch,
-  isFrozen
+  onDeleteBatch
 }) {
   if (!batch) return null;
 
@@ -41,10 +40,6 @@ export default function BatchHeaderCard({
   const isLowStock = stockRatio > 0 && stockRatio <= 0.22;
 
   const roast = getRoast(batch.roast_level);
-  const isBatchFrozen = isFrozen !== undefined
-    ? isFrozen
-    : Boolean(batch.freeze_date && String(batch.freeze_date).trim() !== '');
-  const rest = getDegassing({ ...batch, freeze_date: isBatchFrozen ? batch.freeze_date : null });
 
   const specs = [
     batch.origin ? { k: 'Origen', v: batch.origin } : null,
@@ -64,7 +59,7 @@ export default function BatchHeaderCard({
       <div className="bt-label-accent" aria-hidden="true" />
 
       <div className="bt-label-body">
-        {/* Eyebrow: Roaster + Roast level + SCA / Rest badges */}
+        {/* Eyebrow: Roaster + Roast level + SCA badge */}
         <div className="bt-label-eyebrow">
           <div className="bt-label-roaster-wrap">
             <span className="bt-label-roaster">{batch.roaster || 'Tostador de especialidad'}</span>
@@ -74,19 +69,13 @@ export default function BatchHeaderCard({
             </span>
           </div>
 
-          <div className="bt-label-badges">
-            {rest && (
-              <span className={`bt-label-pill${rest.tone ? ` is-${rest.tone}` : ''}`}>
-                {rest.frozen && <Snowflake size={11} aria-hidden="true" />}
-                {rest.word}
-              </span>
-            )}
-            {batch.sca_score && (
+          {batch.sca_score && (
+            <div className="bt-label-badges">
               <span className="bt-label-sca" aria-label={`Puntaje SCA ${parseFloat(batch.sca_score).toFixed(1)}`}>
                 {parseFloat(batch.sca_score).toFixed(1)} <small>SCA</small>
               </span>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Hero Title */}

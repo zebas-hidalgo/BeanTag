@@ -1,11 +1,29 @@
 import React, { useState, lazy, Suspense } from 'react';
 import { Plus, Zap, Play, Snowflake, CheckCircle2, Mountain, X, MoreHorizontal, MapPin, Flag, ClipboardList, Coffee, Flame, Search as SearchIcon, Package, Share2, AlertTriangle, FlaskConical } from 'lucide-react';
-import { getRoast, getDegassing, roastStyle } from '../utils/roast';
+import { getRoast, roastStyle } from '../utils/roast';
+import { getScaIcon, getScaColorForNote, stripEmojis, cleanNotesString } from '../utils/scaIcons';
 import { groupRackSlots, formatRackPositions } from '../utils/rackLocation';
 import { MethodIcon } from './icons/CoffeeIcons';
 
 const TubeRacksView = lazy(() => import('./TubeRacksView'));
 const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
+
+function extractCardNotes(rawNotes, max = 3) {
+  if (!rawNotes || typeof rawNotes !== 'string') return [];
+  let source = rawNotes;
+  const bracketMatch = rawNotes.match(/\[\s*(?:notas?|notes?)\s*:\s*([^\]]+)\]/i);
+  if (bracketMatch) {
+    source = bracketMatch[1];
+  } else {
+    source = cleanNotesString(rawNotes);
+    if (source.includes(' | ')) source = source.split(' | ')[0];
+  }
+  return source
+    .split(/[,•·|/\n]+/)
+    .map((t) => stripEmojis(t).replace(/[\[\]]/g, '').trim())
+    .filter((t) => t.length > 1 && t.length <= 28 && !/^(?:notas?|notes?):?$/i.test(t))
+    .slice(0, max);
+}
 
 export default function Inventory({ batches, currentUser, onRequireAuth, onSelectBatch, onCreateTrigger, onSubtractDose, onRefreshBatches, showToast }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -46,31 +64,29 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
   const tubeBatches = availableBatches.filter(b => b.storage_type !== 'bag');
   const finishedBatches = safeBatches.filter(b => b && !isBatchAvailable(b));
 
-  // Cellar Intelligence: Peak today & Freeze/Past window
-  const peakBatches = availableBatches.filter(b => getDegassing(b)?.tone === 'ok');
-  const pastOrFreezeBatches = availableBatches.filter(b => getDegassing(b)?.tone === 'warn');
-
   const currentList = filterMode === 'finished'
     ? finishedBatches
     : filterMode === 'bags'
       ? bagBatches
       : filterMode === 'tubes'
         ? tubeBatches
-        : filterMode === 'peak'
-          ? peakBatches
-          : filterMode === 'freeze'
-            ? pastOrFreezeBatches
-            : availableBatches;
+        : availableBatches;
 
-  // Search filter
+  // Search filter (nombre, tostador, origen, productor, proceso, variedad y notas de cata)
   const filteredBatches = (Array.isArray(currentList) ? currentList : []).filter(batch => {
     if (!batch) return false;
-    const name = batch.name || '';
-    const producer = batch.producer || '';
-    const origin = batch.origin || '';
-    const roaster = batch.roaster || '';
-    const q = (searchQuery || '').toLowerCase();
-    return name.toLowerCase().includes(q) || producer.toLowerCase().includes(q) || origin.toLowerCase().includes(q) || roaster.toLowerCase().includes(q);
+    const q = (searchQuery || '').toLowerCase().trim();
+    if (!q) return true;
+    const fields = [
+      batch.name,
+      batch.producer,
+      batch.origin,
+      batch.roaster,
+      batch.process,
+      batch.variety,
+      batch.roaster_notes
+    ];
+    return fields.some(f => f && String(f).toLowerCase().includes(q));
   });
 
   return (
@@ -113,62 +129,6 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
         </Suspense>
       ) : (
         <>
-          {/* Cellar Intelligence Strip: En pico hoy / Congelar (filters list in-place) */}
-          {!searchQuery && (peakBatches.length > 0 || pastOrFreezeBatches.length > 0) && (
-            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px', marginBottom: '12px', scrollbarWidth: 'none' }}>
-              {peakBatches.length > 0 && (
-                <button
-                  type="button"
-                  aria-pressed={filterMode === 'peak'}
-                  onClick={() => setFilterMode(m => m === 'peak' ? 'all' : 'peak')}
-                  style={{
-                    flex: '0 0 auto',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    minHeight: '32px',
-                    padding: '0 12px',
-                    borderRadius: 'var(--r-pill)',
-                    border: filterMode === 'peak' ? '1.5px solid var(--ok)' : '1px solid transparent',
-                    background: 'var(--ok-bg)',
-                    color: 'var(--ok-text, var(--ok))',
-                    fontSize: '11.5px',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <CheckCircle2 size={12} aria-hidden="true" />
-                  <span>{peakBatches.length} en pico hoy{filterMode === 'peak' ? ' ×' : ''}</span>
-                </button>
-              )}
-              {pastOrFreezeBatches.length > 0 && (
-                <button
-                  type="button"
-                  aria-pressed={filterMode === 'freeze'}
-                  onClick={() => setFilterMode(m => m === 'freeze' ? 'all' : 'freeze')}
-                  style={{
-                    flex: '0 0 auto',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    minHeight: '32px',
-                    padding: '0 12px',
-                    borderRadius: 'var(--r-pill)',
-                    border: filterMode === 'freeze' ? '1.5px solid var(--warn)' : '1px solid transparent',
-                    background: 'var(--warn-bg)',
-                    color: 'var(--warn-text, var(--warn))',
-                    fontSize: '11.5px',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Snowflake size={12} aria-hidden="true" />
-                  <span>{pastOrFreezeBatches.length} para congelar{filterMode === 'freeze' ? ' ×' : ''}</span>
-                </button>
-              )}
-            </div>
-          )}
-
           {/* Progressive Disclosure: Compact Search & Filter Bar Toggle */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: showFilters || searchQuery || filterMode !== 'all' ? '10px' : '12px' }}>
             <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', letterSpacing: '0.04em', textTransform: 'uppercase', fontFamily: 'var(--font-data)' }}>
@@ -214,8 +174,8 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
             />
             <input 
               className="candy-input" 
-              placeholder="Buscar café, origen, productor o variedad..." 
-              aria-label="Buscar café por nombre, origen o variedad"
+              placeholder="Buscar café, notas, origen o proceso..." 
+              aria-label="Buscar café por nombre, notas de cata, origen o proceso"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
@@ -274,7 +234,7 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
                 className={`inventory-view-btn ${filterMode === 'all' ? 'active' : ''}`}
                 onClick={() => setFilterMode('all')}
               >
-                <Snowflake size={12} strokeWidth={2.3} />
+                <Coffee size={12} strokeWidth={2.3} />
                 <span>Disponibles ({availableBatches.length})</span>
               </button>
               {bagBatches.length > 0 && tubeBatches.length > 0 && (
@@ -286,7 +246,7 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
                     className={`inventory-view-btn ${filterMode === 'bags' ? 'active' : ''}`}
                     onClick={() => setFilterMode('bags')}
                   >
-                    <Coffee size={12} strokeWidth={2.3} />
+                    <Package size={12} strokeWidth={2.3} />
                     <span>Bolsas ({bagBatches.length})</span>
                   </button>
                   <button
@@ -296,7 +256,7 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
                     className={`inventory-view-btn ${filterMode === 'tubes' ? 'active' : ''}`}
                     onClick={() => setFilterMode('tubes')}
                   >
-                    <Package size={12} strokeWidth={2.3} />
+                    <FlaskConical size={12} strokeWidth={2.3} />
                     <span>Tubos ({tubeBatches.length})</span>
                   </button>
                 </>
@@ -380,8 +340,10 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
               const grams = Math.round(parseFloat(batch.remaining_weight_g || 0));
               const firstRecipe = batch.recipes && batch.recipes.length > 0 ? batch.recipes[0] : null;
               const roast = getRoast(batch.roast_level);
-              const rest = getDegassing(batch);
               const place = batch.origin || batch.producer || batch.roaster || '';
+              const methodOrVar = batch.process || batch.variety || '';
+              const metaLine = [roast.label, place, methodOrVar].filter(Boolean).join(' · ');
+              const flavorNotes = extractCardNotes(batch.roaster_notes, 3);
               const stockLabel = isBag
                 ? `bolsa con ${grams} g`
                 : `${batch.remaining_doses} ${batch.remaining_doses === 1 ? 'tubo' : 'tubos'}`;
@@ -401,28 +363,46 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
                     type="button"
                     className="bt-batch-main"
                     onClick={() => onSelectBatch(batch.id)}
-                    aria-label={`${batch.name}, tueste ${roast.label.toLowerCase()}, ${stockLabel}`}
+                    aria-label={`${batch.name}, ${metaLine}, ${stockLabel}`}
                   >
-                    <span className="bt-batch-text">
-                      <span className="bt-batch-name">{batch.name}</span>
-                      <span className="bt-batch-meta">
-                        <span className="bt-roast-dot" aria-hidden="true" />
-                        <span>{roast.label}{place ? ` · ${place}` : ''}</span>
+                    <span className="bt-batch-top">
+                      <span className="bt-batch-text">
+                        <span className="bt-batch-name">{batch.name}</span>
+                        <span className="bt-batch-meta">
+                          <span className="bt-roast-dot" aria-hidden="true" />
+                          <span>{metaLine}</span>
+                        </span>
+                      </span>
+                      <span className="bt-doses" aria-hidden="true">
+                        {isBag ? <b>{grams}<small> g</small></b> : <b>{batch.remaining_doses}</b>}
+                        <small>{isBag ? 'en bolsa' : (batch.remaining_doses === 1 ? 'tubo' : 'tubos')}</small>
                       </span>
                     </span>
-                    <span className="bt-doses" aria-hidden="true">
-                      {isBag ? <b>{grams}<small> g</small></b> : <b>{batch.remaining_doses}</b>}
-                      <small>{isBag ? 'en bolsa' : (batch.remaining_doses === 1 ? 'tubo' : 'tubos')}</small>
-                    </span>
+
+                    {flavorNotes.length > 0 && (
+                      <span className="bt-notes bt-notes-card" aria-label="Notas de cata">
+                        {flavorNotes.map((label, i) => {
+                          const colors = getScaColorForNote(label);
+                          return (
+                            <span
+                              key={i}
+                              className="bt-note bt-note-sca"
+                              style={{ '--note-icon': colors.border }}
+                            >
+                              {getScaIcon(label, 11, 2.2)}
+                              <span>{label}</span>
+                            </span>
+                          );
+                        })}
+                      </span>
+                    )}
                   </button>
 
                   <div className="bt-batch-foot">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
-                      {isLowStock ? (
+                      {isLowStock && (
                         <span className="bt-status is-warn">{isBag ? 'Queda poco' : 'Quedan pocos'}</span>
-                      ) : rest ? (
-                        <span className={`bt-status${rest.tone ? ` is-${rest.tone}` : ''}`}>{rest.word}</span>
-                      ) : null}
+                      )}
 
                       {!isBag && batch.remaining_doses > 0 && currentUser && (() => {
                         const groups = groupRackSlots(batch.rack_slots);

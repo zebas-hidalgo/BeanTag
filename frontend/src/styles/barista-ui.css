@@ -345,7 +345,7 @@
 }
 .bt-batch.is-low { border-color: var(--warn); }
 .bt-batch-main {
-  display: flex; align-items: center; gap: var(--space-3);
+  display: flex; flex-direction: column; align-items: stretch; gap: 9px;
   width: 100%; min-width: 0;
   background: none; border: 0; padding: 0; margin: 0;
   text-align: left; color: inherit; font: inherit; cursor: pointer;
@@ -471,7 +471,7 @@
 }
 .bt-section-title { font-size: var(--fs-16); text-transform: none; letter-spacing: -0.01em; }
 .bt-batch-list-end { height: calc(150px + env(safe-area-inset-bottom, 0px)); }
-.bt-batch-top { display: flex; align-items: flex-start; gap: var(--space-3); }
+.bt-batch-top { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; min-width: 0; }
 .bt-batch-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .bt-batch-meta { white-space: normal; }
 .bt-notes { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
@@ -484,6 +484,13 @@
   color: var(--note-ink, var(--ink-2));
 }
 .bt-note svg { color: var(--note-icon, currentColor); }
+.bt-notes-card { gap: 5px; }
+.bt-notes-card .bt-note {
+  min-height: 24px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  gap: 4px;
+}
 
 /* ── cycle 2 ── */
 /* iOS zooms the page when a focused field is under 16px: keep form text at 16px on touch screens */
