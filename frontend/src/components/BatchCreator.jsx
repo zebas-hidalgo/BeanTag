@@ -336,52 +336,31 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
   const [pendingScanFile, setPendingScanFile] = useState(null);
 
   const handleTriggerScan = () => {
-    const aiProvider = localStorage.getItem('beantag-ai-provider') || 'groq';
-    const groqKey = localStorage.getItem('groq-key') || '';
-    const geminiKey = localStorage.getItem('gemini-api-key') || '';
-    const activeKey = aiProvider === 'groq' ? groqKey : geminiKey;
-    if (!activeKey) {
-      setShowApiKeyModal(true);
-      return;
-    }
     if (fileInputRef.current) {
       fileInputRef.current.click();
     }
   };
 
-  const processBagScan = async (file, currentApiKey) => {
-    const aiProvider = localStorage.getItem('beantag-ai-provider') || 'groq';
-    const groqKey = (aiProvider === 'groq' && currentApiKey) ? currentApiKey : (localStorage.getItem('groq-key') || '');
-    const geminiKey = (aiProvider === 'gemini' && currentApiKey) ? currentApiKey : (localStorage.getItem('gemini-api-key') || '');
-    const activeKey = aiProvider === 'groq' ? groqKey : geminiKey;
-    if (!activeKey) {
-      setPendingScanFile(file);
-      setShowApiKeyModal(true);
-      return;
-    }
-
-    const geminiModel = localStorage.getItem('gemini-model') || 'gemini-3.8-flash';
-    const isThinking = localStorage.getItem('gemini-thinking') === 'true';
+  const processBagScan = async (file, currentApiKey = '') => {
+    const groqKey = (currentApiKey || localStorage.getItem('groq-key') || '').trim();
 
     setIsScanning(true);
-    if (showToast) showToast(`Optimizando imagen y analizando bolsa con ${aiProvider === 'groq' ? 'Groq Vision (Qwen 3.8)' : 'Gemini Vision'}...`, { type: 'info', duration: 3000 });
+    if (showToast) showToast('Optimizando imagen y analizando bolsa con Groq Vision...', { type: 'info', duration: 3000 });
 
     try {
       // 1. High-speed client-side canvas compression (~250KB JPEG, keeping text razor sharp)
       const compressed = await compressImageForOcr(file, 1600, 0.85);
 
-      // 2. Multimodal OCR API Call
+      // 2. Multimodal OCR API Call (uses system-wide Groq key on server; optional user override)
+      const headers = {
+        'Content-Type': 'application/json',
+        'x-ai-provider': 'groq',
+        'x-ai-model': 'qwen/qwen3.8-27b',
+        ...(groqKey ? { 'x-groq-key': groqKey } : {})
+      };
       const res = await fetch(apiUrl('api/ai/scan-bag'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-ai-provider': aiProvider,
-          'x-groq-key': groqKey,
-          'x-gemini-key': geminiKey,
-          'x-ai-model': aiProvider === 'groq' ? 'qwen/qwen3.8-27b' : geminiModel,
-          'x-gemini-model': geminiModel,
-          'x-gemini-thinking': isThinking ? 'true' : 'false'
-        },
+        headers,
         body: JSON.stringify({
           imageBase64: compressed.base64Data,
           mimeType: compressed.mimeType || 'image/jpeg'
@@ -390,6 +369,11 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
 
       const data = await res.json();
       if (!res.ok || data.error) {
+        if (res.status === 400 && /clave API/i.test(data.error || '')) {
+          setPendingScanFile(file);
+          setShowApiKeyModal(true);
+          return;
+        }
         const errorMsg = data.error || `Error ${res.status}: no fue posible analizar la imagen`;
         if (showToast) showToast(`Error al escanear: ${errorMsg}`, { type: 'error', duration: 4000 });
         return;
@@ -411,7 +395,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
         setSelectedFlavorTags(data.sca_flavor_tags);
       }
 
-      if (showToast) showToast('¡Bolsa escaneada y datos extraídos con éxito! ', { type: 'success', duration: 3500 });
+      if (showToast) showToast('¡Bolsa escaneada y datos extraídos con éxito!', { type: 'success', duration: 3500 });
     } catch (err) {
       console.error('OCR Error:', err);
       if (showToast) showToast(`Error al procesar: ${err.message || 'Error de conexión'}`, { type: 'error', duration: 3500 });
@@ -424,18 +408,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
   const handleImageSelected = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const aiProvider = localStorage.getItem('beantag-ai-provider') || 'groq';
-    const groqKey = localStorage.getItem('groq-key') || '';
-    const geminiKey = localStorage.getItem('gemini-api-key') || '';
-    const activeKey = aiProvider === 'groq' ? groqKey : geminiKey;
-    if (!activeKey) {
-      setPendingScanFile(file);
-      setShowApiKeyModal(true);
-      return;
-    }
-
-    await processBagScan(file, activeKey);
+    await processBagScan(file);
   };
 
   const copyUrl = () => {

@@ -1712,14 +1712,25 @@ app.get('/beantag/manifest.json', sendManifest);
 
 // --- UNIFIED MULTI-PROVIDER AI DISPATCHER (GROQ & GEMINI) ---
 
+function cleanKeyValue(val) {
+  if (!val || typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (!trimmed || trimmed === 'undefined' || trimmed === 'null') return '';
+  return trimmed;
+}
+
 function getAiConfig(req) {
-  const rawProvider = req.headers['x-ai-provider'] || req.body?.provider || ((req.headers['x-groq-key'] || req.body?.groqKey) ? 'groq' : 'gemini');
-  const provider = String(rawProvider || 'gemini').toLowerCase().trim();
-  const groqKey = req.headers['x-groq-key'] || req.body?.groqKey || process.env.GROQ_API_KEY || '';
-  const geminiKey = req.headers['x-gemini-key'] || req.body?.apiKey || process.env.GEMINI_API_KEY || '';
+  const clientGroqKey = cleanKeyValue(req.headers['x-groq-key']) || cleanKeyValue(req.body?.groqKey);
+  const clientGeminiKey = cleanKeyValue(req.headers['x-gemini-key']) || cleanKeyValue(req.body?.apiKey);
+  const groqKey = clientGroqKey || cleanKeyValue(process.env.GROQ_API_KEY);
+  const geminiKey = clientGeminiKey || cleanKeyValue(process.env.GEMINI_API_KEY);
+
+  // System-wide default: prefer Groq whenever the server (or user) has a Groq API key configured
+  const rawProvider = cleanKeyValue(req.headers['x-ai-provider']) || cleanKeyValue(req.body?.provider) || (groqKey ? 'groq' : 'gemini');
+  const provider = String(rawProvider || (groqKey ? 'groq' : 'gemini')).toLowerCase().trim();
 
   // Prevent model bleed between providers
-  let rawModel = req.headers['x-ai-model'] || (provider === 'groq' ? req.headers['x-groq-model'] : req.headers['x-gemini-model']) || req.body?.model;
+  let rawModel = cleanKeyValue(req.headers['x-ai-model']) || cleanKeyValue(provider === 'groq' ? req.headers['x-groq-model'] : req.headers['x-gemini-model']) || cleanKeyValue(req.body?.model);
   let model;
   if (provider === 'groq') {
     if (!rawModel || String(rawModel).toLowerCase().includes('gemini') || String(rawModel).toLowerCase().includes('llama')) {
@@ -1745,6 +1756,19 @@ function getAiConfig(req) {
     enableThinking
   };
 }
+
+// Public AI capability status (never exposes keys)
+app.get('/api/ai/status', (req, res) => {
+  const groqConfigured = Boolean(cleanKeyValue(process.env.GROQ_API_KEY));
+  const geminiConfigured = Boolean(cleanKeyValue(process.env.GEMINI_API_KEY));
+  res.json({
+    provider: groqConfigured ? 'groq' : (geminiConfigured ? 'gemini' : 'offline'),
+    groq_configured: groqConfigured,
+    gemini_configured: geminiConfigured,
+    default_model: 'openai/gpt-oss-120b',
+    vision_model: 'qwen/qwen3.8-27b'
+  });
+});
 
 /**
  * Resilient multi-provider AI call: tries primary provider, then automatically fails over
@@ -2051,12 +2075,7 @@ Genera un JSON con esta estructura exacta (calcula valores específicos para cor
 }`;
 
   try {
-    let tunedRecommendation = null;
-    if (provider === 'groq' && groqKey) {
-      tunedRecommendation = await callGroqWithRetry(prompt, groqKey, model);
-    } else if (provider === 'gemini' && geminiKey) {
-      tunedRecommendation = await callGeminiWithRetry(prompt, geminiKey, model, enableThinking);
-    }
+    const tunedRecommendation = await callAiWithCascade(prompt, { provider, groqKey, geminiKey, model, enableThinking });
     if (tunedRecommendation) {
       return res.json(tunedRecommendation);
     }
@@ -2080,9 +2099,9 @@ Genera un JSON con esta estructura exacta (calcula valores específicos para cor
 // 3. AI Multimodal Coffee Bag / Receipt Scanner (Gemini Multimodal Vision OCR / Groq Vision OCR)
 app.post('/api/ai/scan-bag', async (req, res) => {
   const { provider, groqKey, geminiKey, model, enableThinking } = getAiConfig(req);
-  const hasKey = (provider === 'groq' && groqKey) || (provider === 'gemini' && geminiKey) || geminiKey;
+  const hasKey = Boolean(groqKey || geminiKey);
   if (!hasKey) {
-    return res.status(400).json({ error: provider === 'groq' ? 'Falta la clave API de Groq en las cabeceras' : 'Falta la clave API de Gemini en las cabeceras' });
+    return res.status(400).json({ error: 'Falta la clave API de Groq en el servidor o en Ajustes' });
   }
 
   const { imageBase64, mimeType = 'image/jpeg' } = req.body || {};

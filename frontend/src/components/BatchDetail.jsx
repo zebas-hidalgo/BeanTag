@@ -405,10 +405,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   const [aiError, setAiError] = useState('');
 
   const handleAiRecommend = () => {
-    const groqKey = localStorage.getItem('groq-key') || '';
+    const groqKey = (localStorage.getItem('groq-key') || '').trim();
     const rawGroqModel = localStorage.getItem('groq-model');
     const groqModel = (!rawGroqModel || rawGroqModel.includes('llama')) ? 'openai/gpt-oss-120b' : rawGroqModel;
-    const useGroq = Boolean(groqKey && groqKey.trim());
 
     setAiLoading(true);
     setAiError('');
@@ -417,8 +416,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     const token = localStorage.getItem('beantag-token');
     const headers = {
       'Content-Type': 'application/json',
-      'x-ai-provider': useGroq ? 'groq' : 'gemini',
-      ...(useGroq ? { 'x-groq-key': groqKey, 'x-ai-model': groqModel } : { 'x-ai-model': 'gemini-2.5-flash' }),
+      'x-ai-provider': 'groq',
+      'x-ai-model': groqModel,
+      ...(groqKey ? { 'x-groq-key': groqKey } : {}),
       ...(token ? { 'Authorization': `Bearer ${token}` } : {})
     };
 

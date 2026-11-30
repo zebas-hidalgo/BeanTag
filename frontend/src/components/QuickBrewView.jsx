@@ -316,14 +316,14 @@ export default function QuickBrewView({
       setSavedToCava(false);
       setSavedRecipeId(null);
 
-      const groqKey = localStorage.getItem('groq-key') || '';
-      const useGroq = Boolean(groqKey && groqKey.trim());
+      const groqKey = (localStorage.getItem('groq-key') || '').trim();
       const res = await fetch(apiUrl('api/ai/scan-bag'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-ai-provider': useGroq ? 'groq' : 'gemini',
-          ...(useGroq ? { 'x-groq-key': groqKey } : { 'x-ai-model': 'gemini-2.5-flash' })
+          'x-ai-provider': 'groq',
+          'x-ai-model': 'qwen/qwen3.8-27b',
+          ...(groqKey ? { 'x-groq-key': groqKey } : {})
         },
         body: JSON.stringify({ imageBase64: base64Data, mimeType: mimeType || 'image/jpeg' })
       });
@@ -354,16 +354,18 @@ export default function QuickBrewView({
   };
 
   const handleGenerateRecipe = async () => {
-    const groqKey = localStorage.getItem('groq-key') || '';
-    const useGroq = Boolean(groqKey && groqKey.trim());
+    const groqKey = (localStorage.getItem('groq-key') || '').trim();
+    const rawGroqModel = localStorage.getItem('groq-model');
+    const groqModel = (!rawGroqModel || rawGroqModel.includes('llama')) ? 'openai/gpt-oss-120b' : rawGroqModel;
     setAiLoading(true);
     try {
       const res = await fetch(apiUrl('api/recommend-recipe'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-ai-provider': useGroq ? 'groq' : 'gemini',
-          ...(useGroq ? { 'x-groq-key': groqKey } : { 'x-ai-model': 'gemini-2.5-flash-lite' })
+          'x-ai-provider': 'groq',
+          'x-ai-model': groqModel,
+          ...(groqKey ? { 'x-groq-key': groqKey } : {})
         },
         body: JSON.stringify({
           batch_name: bean.name || 'Café de Especialidad',

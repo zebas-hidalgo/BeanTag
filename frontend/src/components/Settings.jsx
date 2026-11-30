@@ -173,11 +173,12 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
     const timeOfDay = hour < 12 ? 'mañana (buscando acidez brillante y claridad)' : (hour < 18 ? 'tarde (buscando dulzor y balance)' : 'noche (buscando cuerpo suave y relajante)');
 
     try {
+      const trimmedGroqKey = groqKey.trim();
       const headers = {
         'Content-Type': 'application/json',
         'x-ai-provider': aiProvider,
-        'x-groq-key': groqKey,
-        'x-ai-model': groqModel
+        'x-ai-model': groqModel,
+        ...(trimmedGroqKey ? { 'x-groq-key': trimmedGroqKey } : {})
       };
 
       const res = await fetch(apiUrl('api/ai/sommelier'), {
@@ -238,18 +239,19 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
   const handleTestGroq = async () => {
     setTestGroqLoading(true);
     setTestGroqResult(null);
+    const trimmedGroqKey = groqKey.trim();
     try {
       const res = await fetch(apiUrl('api/test-groq'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-ai-provider': 'groq',
-          'x-groq-key': groqKey.trim() || undefined,
-          'x-ai-model': groqModel || undefined
+          ...(trimmedGroqKey ? { 'x-groq-key': trimmedGroqKey } : {}),
+          ...(groqModel ? { 'x-ai-model': groqModel } : {})
         },
         body: JSON.stringify({
-          groqKey: groqKey.trim() || undefined,
-          model: groqModel || undefined
+          ...(trimmedGroqKey ? { groqKey: trimmedGroqKey } : {}),
+          ...(groqModel ? { model: groqModel } : {})
         })
       });
       const data = await res.json();
@@ -809,29 +811,29 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
             <h4 className="bt-section-title" style={{ margin: 0 }}>
               Configuración de Inteligencia Artificial
             </h4>
-            <span style={{ fontSize: '12px', background: 'var(--bg-header)', color: 'var(--color-crimson)', padding: '3px 8px', borderRadius: 'var(--r-control)', fontWeight: '700', border: '1px solid var(--border-color)' }}>
-              Groq
+            <span style={{ fontSize: '11.5px', background: 'var(--ok-bg)', color: 'var(--ok-text, var(--ok))', padding: '3px 9px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
+              Groq activo (global)
             </span>
           </div>
-          <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 0 14px 0', lineHeight: 1.4 }}>
-            Potencia el escaneo OCR de bolsas con cámara, el sommelier de inventario y la recomendación experta de recetas con fallback offline.
+          <p style={{ fontSize: '12px', color: 'var(--ink-muted)', margin: '0 0 14px 0', lineHeight: 1.45 }}>
+            La IA de Groq (escáner OCR de bolsas, recetas recomendadas y Sommelier) ya está activa para todos los usuarios desde el servidor. Solo ingresa una clave abajo si quieres usar tu propia cuenta.
           </p>
         </div>
 
-        {/* KISS: un solo proveedor (Groq); sin clave funciona el motor offline */}
+        {/* KISS: clave global en el servidor; campo opcional para clave personal */}
         {(
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {/* Groq API Key Input + Action Buttons */}
             <div>
-              <label htmlFor="bt-settings-1" className="barista-label" style={{ marginBottom: '6px' }}>Clave API de Groq Cloud</label>
+              <label htmlFor="bt-settings-1" className="barista-label" style={{ marginBottom: '6px' }}>Clave API personal de Groq (opcional)</label>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'stretch', flexWrap: 'wrap' }}>
                 <div style={{ position: 'relative', flex: 1, minWidth: '180px', display: 'flex', alignItems: 'center' }}>
-                  <input id="bt-settings-1" aria-label="Introduce tu clave API (gsk_...)" 
+                  <input id="bt-settings-1" aria-label="Clave personal opcional de Groq (gsk_...)" 
                     type={showGroqKey ? 'text' : 'password'} 
                     className="candy-input" 
                     value={groqKey} 
                     onChange={(e) => handleGroqKeyChange(e.target.value)} 
-                    placeholder="Introduce tu clave API (gsk_...)"
+                    placeholder="Vacío = usar clave global del servidor"
                     style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'var(--font-mono)', minHeight: '44px', fontSize: '13px', paddingRight: '48px' }}
                   />
                   <button
