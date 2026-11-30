@@ -53,12 +53,17 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     }
   }, [consumedFromRack]);
 
-  const isOwner = Boolean(
+  const isAdminOwner = Boolean(
     currentUser && (
-      !batch?.user_id ||
-      currentUser.id === batch.user_id ||
       currentUser.is_owner ||
       ['zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com'].includes(String(currentUser.email || '').toLowerCase().trim())
+    )
+  );
+
+  const isOwner = Boolean(
+    currentUser && (
+      isAdminOwner ||
+      (batch?.user_id != null && batch?.user_id !== '' && currentUser.id === batch.user_id)
     )
   );
 
@@ -107,16 +112,35 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       updateManualGrinder('jmax', { rot, num, click });
       return;
     }
+    if (grinderType === 'k_ultra') {
+      const kClean = str.replace(/^.*?(?:1Zpresso\s*)?K-Ultra:?\s*/i, '');
+      const kDot = kClean.match(/(\d+\.\d+)/);
+      const kClicks = kClean.match(/(\d+(?:\.\d+)?)\s*clics?/i);
+      const kInt = kClean.match(/(\d+)/);
+      const kVal = kDot ? parseFloat(kDot[1]) : (kClicks ? parseFloat(kClicks[1]) / 10 : (kInt ? (parseInt(kInt[1], 10) > 15 ? parseInt(kInt[1], 10) / 10 : parseInt(kInt[1], 10)) : NaN));
+      if (Number.isFinite(kVal)) { setKUltraDial(kVal); updateManualGrinder('k_ultra', kVal); }
+      return;
+    }
+    if (grinderType === 'ode_gen2') {
+      const odeClean = str.replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '');
+      const odeMatch = odeClean.match(/(\d+(?:\.\d+)?)/);
+      const odeVal = odeMatch ? parseFloat(odeMatch[1]) : NaN;
+      if (Number.isFinite(odeVal)) { setOdeDial(odeVal); updateManualGrinder('ode_gen2', odeVal); }
+      return;
+    }
+    if (grinderType === 'baratza') {
+      const barClean = str.replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '');
+      const barMatch = barClean.match(/(\d+)/) || str.match(/(\d+)/);
+      if (barMatch) { const c = Math.round(parseFloat(barMatch[1])); setBaratzaStep(c); updateManualGrinder('baratza', c); }
+      return;
+    }
     const numMatch = str.match(/(\d+(?:\.\d+)?)/);
     if (!numMatch) return;
     const val = parseFloat(numMatch[1]);
-    if (grinderType === 'k_ultra') { setKUltraDial(val); updateManualGrinder('k_ultra', val); }
-    else if (grinderType === 'ode_gen2') { setOdeDial(val); updateManualGrinder('ode_gen2', val); }
-    else if (grinderType === 'comandante') { const c = Math.round(val); setComandanteClicks(c); updateManualGrinder('comandante', c); }
+    if (grinderType === 'comandante') { const c = Math.round(val); setComandanteClicks(c); updateManualGrinder('comandante', c); }
     else if (grinderType === 'femobook') { const c = Math.round(val); setFemobookClicks(c); updateManualGrinder('femobook', c); }
     else if (grinderType === 'kingrinder') { const c = Math.round(val); setKingrinderClicks(c); updateManualGrinder('kingrinder', c); }
     else if (grinderType === 'timemore') { const c = Math.round(val); setTimemoreClicks(c); updateManualGrinder('timemore', c); }
-    else if (grinderType === 'baratza') { const c = Math.round(val); setBaratzaStep(c); updateManualGrinder('baratza', c); }
   };
 
   const dismissDialInBadge = () => {
@@ -523,7 +547,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
 
     // Extract Ode Gen 2 dial
     if (aiRecommendation.grinders?.ode_gen2) {
-      const match = String(aiRecommendation.grinders.ode_gen2).match(/(?:Ajuste\s*)?(\d+(?:\.\d+)?)/i);
+      const odeClean = String(aiRecommendation.grinders.ode_gen2).replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '');
+      const match = odeClean.match(/(\d+(?:\.\d+)?)/);
       if (match) setOdeDial(parseFloat(match[1]) || 5.0);
     }
 
@@ -555,8 +580,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
 
     // Extract Baratza step
     if (aiRecommendation.grinders?.baratza) {
-      const match = String(aiRecommendation.grinders.baratza).match(/(?:Ajuste\s*)?(\d+)/i) || String(aiRecommendation.grinders.baratza).match(/(\d+)/);
-      if (match) setBaratzaStep(parseInt(match[1]) || 15);
+      const barClean = String(aiRecommendation.grinders.baratza).replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '');
+      const match = barClean.match(/(\d+)/) || String(aiRecommendation.grinders.baratza).match(/(\d+)/);
+      if (match) setBaratzaStep(parseInt(match[1], 10) || 15);
     }
 
     // Switch active grinder view if recommended
@@ -590,13 +616,13 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         num: aiRecommendation.jmax_num !== undefined ? (parseInt(aiRecommendation.jmax_num) || 0) : jmaxNum,
         click: aiRecommendation.jmax_click !== undefined ? (parseInt(aiRecommendation.jmax_click) || 0) : jmaxClick
       },
-      k_ultra: aiRecommendation.grinders?.k_ultra ? (parseFloat(String(aiRecommendation.grinders.k_ultra).match(/(\d+(?:\.\d+)?)/)?.[1]) || kUltraDial) : kUltraDial,
-      ode_gen2: aiRecommendation.grinders?.ode_gen2 ? (parseFloat(String(aiRecommendation.grinders.ode_gen2).match(/(?:Ajuste\s*)?(\d+(?:\.\d+)?)/i)?.[1]) || odeDial) : odeDial,
+      k_ultra: aiRecommendation.grinders?.k_ultra ? (parseFloat(String(aiRecommendation.grinders.k_ultra).replace(/^.*?(?:1Zpresso\s*)?K-Ultra:?\s*/i, '').match(/(\d+(?:\.\d+)?)/)?.[1]) || kUltraDial) : kUltraDial,
+      ode_gen2: aiRecommendation.grinders?.ode_gen2 ? (parseFloat(String(aiRecommendation.grinders.ode_gen2).replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '').match(/(\d+(?:\.\d+)?)/)?.[1]) || odeDial) : odeDial,
       femobook: femoVal ? (parseInt(String(femoVal).match(/(\d+)/)?.[1]) || femobookClicks) : femobookClicks,
       comandante: aiRecommendation.grinders?.comandante ? (parseInt(String(aiRecommendation.grinders.comandante).match(/(\d+)/)?.[1]) || comandanteClicks) : comandanteClicks,
       kingrinder: kingVal ? (parseInt(String(kingVal).match(/(\d+)/)?.[1]) || kingrinderClicks) : kingrinderClicks,
       timemore: aiRecommendation.grinders?.timemore ? (parseInt(String(aiRecommendation.grinders.timemore).match(/(\d+)/)?.[1]) || timemoreClicks) : timemoreClicks,
-      baratza: aiRecommendation.grinders?.baratza ? (parseInt(String(aiRecommendation.grinders.baratza).match(/(?:Ajuste\s*)?(\d+)/i)?.[1]) || baratzaStep) : baratzaStep
+      baratza: aiRecommendation.grinders?.baratza ? (parseInt(String(aiRecommendation.grinders.baratza).replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '').match(/(\d+)/)?.[1]) || baratzaStep) : baratzaStep
     };
     setDoseAdjustmentFeedback(null);
 
@@ -778,7 +804,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                 loadedKUltra = parseFloat(kMatch[1]) || 9.0;
                 setKUltraDial(loadedKUltra);
               }
-              const odeMatch = gStr.match(/Fellow Ode(?:\s*Gen\s*2)?:\s*(?:Ajuste\s*)?(\d+(?:\.\d+)?)/i);
+              const odeMatch = gStr.match(/(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:\s*(?:Ajuste\s*)?(\d+(?:\.\d+)?)/i);
               if (odeMatch) {
                 loadedOde = parseFloat(odeMatch[1]) || 5.0;
                 setOdeDial(loadedOde);
@@ -793,9 +819,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                 loadedTimemore = parseInt(timeMatch[1]) || 18;
                 setTimemoreClicks(loadedTimemore);
               }
-              const barMatch = gStr.match(/Baratza:\s*(?:Ajuste\s*)?(\d+)/i);
-              if (barMatch) {
-                loadedBaratza = parseInt(barMatch[1]) || 15;
+              const barMatch = gStr.match(/(?:Baratza(?:\s*(?:Encore|ESP))?:\s*)?(?:ESP\s*)?Ajuste\s*(\d+)|Baratza:\s*(\d+)/i);
+              if (barMatch && !/Ode/i.test(gStr)) {
+                loadedBaratza = parseInt(barMatch[1] || barMatch[2], 10) || 15;
                 setBaratzaStep(loadedBaratza);
               }
             }
@@ -978,7 +1004,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         setGrinderType('kingrinder');
       } else if (/Timemore/i.test(gStr)) {
         setGrinderType('timemore');
-      } else if (/Baratza/i.test(gStr)) {
+      } else if (/Baratza|ESP\s*Ajuste|\(ESP:/i.test(gStr)) {
         setGrinderType('baratza');
       }
 
@@ -997,7 +1023,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         loadedKUltra = parseFloat(kMatch[1]) || 9.0;
         setKUltraDial(loadedKUltra);
       }
-      const odeMatch = gStr.match(/Fellow Ode(?:\s*Gen\s*2)?:\s*(?:Ajuste\s*)?(\d+(?:\.\d+)?)/i);
+      const odeMatch = gStr.match(/(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:\s*(?:Ajuste\s*)?(\d+(?:\.\d+)?)/i);
       if (odeMatch) {
         loadedOde = parseFloat(odeMatch[1]) || 5.0;
         setOdeDial(loadedOde);
@@ -1012,9 +1038,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         loadedTimemore = parseInt(timeMatch[1]) || 18;
         setTimemoreClicks(loadedTimemore);
       }
-      const barMatch = gStr.match(/Baratza:\s*(?:Ajuste\s*)?(\d+)/i);
-      if (barMatch) {
-        loadedBaratza = parseInt(barMatch[1]) || 15;
+      const barMatch = gStr.match(/(?:Baratza(?:\s*(?:Encore|ESP))?:\s*)?(?:ESP\s*)?Ajuste\s*(\d+)|Baratza:\s*(\d+)/i);
+      if (barMatch && !/Ode/i.test(gStr)) {
+        loadedBaratza = parseInt(barMatch[1] || barMatch[2], 10) || 15;
         setBaratzaStep(loadedBaratza);
       }
     }

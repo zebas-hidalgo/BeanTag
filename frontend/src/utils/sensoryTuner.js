@@ -4,7 +4,7 @@
  * based on post-extraction sensory feedback (Taste, Flow, Body).
  */
 
-import { getGrinderConfig } from './grinders.js';
+import { getGrinderConfig, odeDialToContinuous, parseBaratzaSetting } from './grinders.js';
 
 /**
  * Evaluates sensory feedback dimensions and produces a diagnosis and rating score.
@@ -45,7 +45,9 @@ export function evaluateDiagnosis(feedback = {}) {
   }
 
   let diagnosis = 'balanced';
-  if (score < 0) {
+  if (fb.taste === 'sour' && fb.flow === 'slow') {
+    diagnosis = 'channeling';
+  } else if (score < 0) {
     diagnosis = 'sub-extracted';
   } else if (score > 0) {
     diagnosis = 'over-extracted';
@@ -152,10 +154,20 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
     }
 
     case 'k_ultra': {
-      // Format: 8.0 or "K-Ultra: 8.0 (80 clics)"
+      // Format: 8.0, "K-Ultra: 8.0 (80 clics)", or "80 clics"
       const clean = dialStr.replace(/^.*?(?:1Zpresso\s*)?K-Ultra:?\s*/i, '');
-      const kMatch = clean.match(/(\d+(?:\.\d+)?)/);
-      const currentVal = kMatch ? parseFloat(kMatch[1]) : 8.0;
+      const dialDotMatch = clean.match(/(\d+\.\d+)/);
+      const clicksMatch = clean.match(/(\d+(?:\.\d+)?)\s*clics?/i);
+      const intMatch = clean.match(/(\d+)/);
+      let currentVal = 8.0;
+      if (dialDotMatch) {
+        currentVal = parseFloat(dialDotMatch[1]);
+      } else if (clicksMatch) {
+        currentVal = parseFloat(clicksMatch[1]) / 10;
+      } else if (intMatch) {
+        const n = parseInt(intMatch[1], 10);
+        currentVal = n > 15 ? n / 10 : n;
+      }
       const initialClicks = Math.round(currentVal * 10);
 
       let dialDelta = 0;
@@ -182,34 +194,35 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
     }
 
     case 'ode_gen2': {
-      // Format: 4.2 or "Ode Gen 2: Ajuste 4.2" or "Fellow Ode Gen 2: Ajuste 4.2"
+      // Format: 4.2 or "Ode Gen 2: Ajuste 4.2" or "Fellow Ode Gen 2: Ajuste 4.2" (thirds .0/.1/.2, idx 0..30)
       const clean = dialStr.replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '');
       const odeMatch = clean.match(/(\d+(?:\.\d+)?)/);
-      const currentVal = odeMatch ? parseFloat(odeMatch[1]) : 4.2;
-      const initialClicks = Math.round(currentVal * 10);
+      const rawVal = odeMatch ? parseFloat(odeMatch[1]) : 4.2;
+      const cont = odeDialToContinuous(rawVal);
+      const initialIdx = Math.max(0, Math.min(30, Math.round((cont - 1) * 3)));
 
-      let dialDelta = 0;
+      let deltaClicks = 0;
       if (diagnosis === 'sub-extracted') {
-        dialDelta = -0.2;
+        deltaClicks = -1;
       } else if (diagnosis === 'over-extracted') {
-        dialDelta = 0.2;
+        deltaClicks = 1;
       }
-      const newVal = parseFloat(Math.max(1.0, Math.min(11.0, currentVal + dialDelta)).toFixed(1));
-      const newClicks = Math.round(newVal * 10);
-      clickDelta = newClicks - initialClicks;
+      const newIdx = Math.max(0, Math.min(30, initialIdx + deltaClicks));
+      clickDelta = newIdx - initialIdx;
+      const formattedVal = `${Math.floor(newIdx / 3) + 1}.${newIdx % 3}`;
 
       if (dialStr.includes('Fellow Ode Gen 2: Ajuste')) {
-        newGrindText = `Fellow Ode Gen 2: Ajuste ${newVal.toFixed(1)}`;
+        newGrindText = `Fellow Ode Gen 2: Ajuste ${formattedVal}`;
       } else if (dialStr.includes('Fellow Ode Gen 2:')) {
-        newGrindText = `Fellow Ode Gen 2: ${newVal.toFixed(1)}`;
+        newGrindText = `Fellow Ode Gen 2: ${formattedVal}`;
       } else if (dialStr.includes('Ode Gen 2: Ajuste')) {
-        newGrindText = `Ode Gen 2: Ajuste ${newVal.toFixed(1)}`;
+        newGrindText = `Ode Gen 2: Ajuste ${formattedVal}`;
       } else if (dialStr.includes('Ode Gen 2:')) {
-        newGrindText = `Ode Gen 2: ${newVal.toFixed(1)}`;
+        newGrindText = `Ode Gen 2: ${formattedVal}`;
       } else if (dialStr.includes('Ajuste')) {
-        newGrindText = `Ajuste ${newVal.toFixed(1)}`;
+        newGrindText = `Ajuste ${formattedVal}`;
       } else {
-        newGrindText = `${newVal.toFixed(1)}`;
+        newGrindText = formattedVal;
       }
       break;
     }
@@ -321,23 +334,30 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
     }
 
     case 'baratza': {
-      // Format: "15" or "Baratza: Ajuste 15"
-      const clean = dialStr.replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '');
-      const barMatch = clean.match(/(\d+)/);
-      const currentStep = barMatch ? parseInt(barMatch[1], 10) : 15;
+      // Format: "15", "Baratza: Ajuste 15", "ESP Ajuste 11", or "Ajuste 15 (ESP: 25)"
+      const parsed = parseBaratzaSetting(dialStr);
+      const currentStep = parsed.step;
       let deltaStep = 0;
       if (diagnosis === 'sub-extracted') {
         deltaStep = -1;
       } else if (diagnosis === 'over-extracted') {
         deltaStep = 1;
       }
-      const newStep = Math.max(1, Math.min(40, currentStep + deltaStep));
+      const maxStep = parsed.isEspMicro ? 20 : 40;
+      const newStep = Math.max(1, Math.min(maxStep, currentStep + deltaStep));
       clickDelta = newStep - currentStep;
 
-      if (dialStr.includes('Baratza: Ajuste')) {
-        newGrindText = `Baratza: Ajuste ${newStep}`;
+      if (parsed.isEspMicro) {
+        newGrindText = dialStr.replace(/(ESP\s*Ajuste\s*)\d+/i, `$1${newStep}`);
+      } else if (parsed.hasEspMacro) {
+        const espMacro = Math.min(40, newStep + 10);
+        newGrindText = dialStr
+          .replace(/(Ajuste\s*)\d+/i, `$1${newStep}`)
+          .replace(/(\(\s*ESP\s*:\s*)\d+(\s*\))/i, `$1${espMacro}$2`);
       } else if (dialStr.includes('Baratza Encore: Ajuste')) {
         newGrindText = `Baratza Encore: Ajuste ${newStep}`;
+      } else if (dialStr.includes('Baratza: Ajuste')) {
+        newGrindText = `Baratza: Ajuste ${newStep}`;
       } else if (dialStr.includes('Baratza:')) {
         newGrindText = `Baratza: ${newStep}`;
       } else if (dialStr.includes('Ajuste')) {

@@ -3,6 +3,42 @@
  * Supports 8 specialty coffee grinders with exact SCA/Kruve particle distributions and manufacturer dials.
  */
 
+/**
+ * Converts Fellow Ode Gen 2 dial values (thirds .0/.1/.2 per integer step, plus monotonic fallback for .3-.9)
+ * into a continuous scale for 1:1 D50 alignment with backend/aiEngine.js.
+ */
+export function odeDialToContinuous(dial) {
+  const raw = Number.isFinite(parseFloat(dial)) ? parseFloat(dial) : 4.2;
+  const d = Math.max(1.0, Math.min(11.0, raw));
+  const intPart = Math.floor(d);
+  const sub = Math.round((d - intPart) * 10);
+  if (sub <= 0) return intPart;
+  if (sub === 1) return intPart + 1 / 3;
+  if (sub === 2) return intPart + 2 / 3;
+  return intPart + 2 / 3 + ((sub - 2) / 8) * (1 / 3);
+}
+
+/**
+ * Parses Baratza Encore / ESP dial text or numeric step into structured setting info.
+ */
+export function parseBaratzaSetting(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return { step: Math.max(1, Math.min(40, Math.round(val))), isEspMicro: false, hasEspMacro: false, espMacro: null };
+  }
+  const str = String(val ?? '').trim();
+  const isEspMicro = /\bESP\s*Ajuste\b/i.test(str);
+  const espMacroMatch = str.match(/\(\s*ESP\s*:\s*(\d+)\s*\)/i);
+  const cleaned = str.replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '');
+  const stepMatch = cleaned.match(/(\d+)/) || str.match(/(\d+)/);
+  const rawStep = stepMatch ? parseInt(stepMatch[1], 10) : 15;
+  return {
+    step: Number.isFinite(rawStep) ? Math.max(1, Math.min(40, rawStep)) : 15,
+    isEspMicro,
+    hasEspMacro: Boolean(espMacroMatch),
+    espMacro: espMacroMatch ? parseInt(espMacroMatch[1], 10) : null
+  };
+}
+
 export const GRINDERS = [
   {
     id: 'jmax',
@@ -58,10 +94,10 @@ export const GRINDERS = [
     step: 0.1,
     defaultVal: 4.2,
     calculateMicrons: (dial) => {
-      const d = Number.isFinite(parseFloat(dial)) ? parseFloat(dial) : 4.2;
-      if (d <= 2.6) return Math.max(450, Math.round(450 + ((d - 1.1) / 1.5) * 170));
-      if (d <= 4.6) return Math.round(620 + ((d - 2.6) / 2.0) * 160);
-      return Math.min(1300, Math.round(780 + ((d - 4.6) / 4.0) * 370));
+      const c = odeDialToContinuous(dial);
+      if (c <= 2.6) return Math.max(450, Math.round(450 + ((c - 1.1) / 1.5) * 170));
+      if (c <= 4.6) return Math.round(620 + ((c - 2.6) / 2.0) * 160);
+      return Math.min(1300, Math.round(780 + ((c - 4.6) / 4.0) * 370));
     },
     formatDial: (dial) => `Ode Gen 2: Ajuste ${parseFloat(dial).toFixed(1)}`
   },
@@ -152,9 +188,9 @@ export const GRINDERS = [
     max: 40,
     defaultVal: 15,
     calculateMicrons: (step) => {
-      const s = Number.isFinite(parseInt(step, 10)) ? parseInt(step, 10) : 15;
+      const { step: s } = parseBaratzaSetting(step);
       if (s <= 9) return Math.max(180, Math.round(180 + ((s - 1) / 8) * 140));
-      if (s <= 14) return Math.round(320 + ((s - 10) / 4) * 300);
+      if (s <= 14) return Math.round(320 + ((s - 9) / 5) * 300);
       if (s <= 18) return Math.round(620 + ((s - 14) / 4) * 160);
       return Math.min(1300, Math.round(780 + ((s - 18) / 10) * 370));
     },
@@ -270,10 +306,13 @@ export function scaleGrinderSettingForDose(grinderId, currentVal, fromDose, toDo
       break;
     }
     case 'ode_gen2': {
-      delta = Number((Math.round(deltaMicrons / 35) * 0.1).toFixed(1));
       const curr = Number.isFinite(parseFloat(currentVal)) ? parseFloat(currentVal) : 4.2;
-      const target = curr + delta;
-      newVal = Number(Math.max(1.0, Math.min(11.0, target)).toFixed(1));
+      const cont = odeDialToContinuous(curr);
+      const currIdx = Math.max(0, Math.min(30, Math.round((cont - 1) * 3)));
+      const deltaClicks = Math.round(deltaMicrons / 30);
+      const nextIdx = Math.max(0, Math.min(30, currIdx + deltaClicks));
+      newVal = Number(`${Math.floor(nextIdx / 3) + 1}.${nextIdx % 3}`);
+      delta = nextIdx === currIdx ? 0 : Number((newVal - curr).toFixed(1));
       break;
     }
     case 'comandante': {
@@ -296,8 +335,25 @@ export function scaleGrinderSettingForDose(grinderId, currentVal, fromDose, toDo
     }
     case 'baratza': {
       delta = Math.round(deltaMicrons / 35);
-      const curr = Number.isFinite(parseInt(currentVal, 10)) ? parseInt(currentVal, 10) : 15;
-      newVal = Math.max(1, Math.min(40, curr + delta));
+      const parsed = parseBaratzaSetting(currentVal);
+      const maxStep = parsed.isEspMicro ? 20 : 40;
+      const nextStep = Math.max(1, Math.min(maxStep, parsed.step + delta));
+      if (typeof currentVal === 'string') {
+        if (parsed.isEspMicro) {
+          newVal = currentVal.replace(/(ESP\s*Ajuste\s*)\d+/i, `$1${nextStep}`);
+        } else if (parsed.hasEspMacro) {
+          const nextEsp = Math.min(40, nextStep + 10);
+          newVal = currentVal
+            .replace(/(Ajuste\s*)\d+/i, `$1${nextStep}`)
+            .replace(/(\(\s*ESP\s*:\s*)\d+(\s*\))/i, `$1${nextEsp}$2`);
+        } else if (/Ajuste/i.test(currentVal)) {
+          newVal = currentVal.replace(/(Ajuste\s*)\d+/i, `$1${nextStep}`);
+        } else {
+          newVal = String(nextStep);
+        }
+      } else {
+        newVal = nextStep;
+      }
       break;
     }
     default: {

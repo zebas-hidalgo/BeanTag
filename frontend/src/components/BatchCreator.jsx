@@ -352,10 +352,12 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
       const compressed = await compressImageForOcr(file, 1600, 0.85);
 
       // 2. Multimodal OCR API Call (uses system-wide Groq key on server; optional user override)
+      const token = localStorage.getItem('beantag-token');
       const headers = {
         'Content-Type': 'application/json',
         'x-ai-provider': 'groq',
         'x-ai-model': 'qwen/qwen3.8-27b',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(groqKey ? { 'x-groq-key': groqKey } : {})
       };
       const res = await fetch(apiUrl('api/ai/scan-bag'), {

@@ -174,10 +174,12 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
 
     try {
       const trimmedGroqKey = groqKey.trim();
+      const token = localStorage.getItem('beantag-token');
       const headers = {
         'Content-Type': 'application/json',
         'x-ai-provider': aiProvider,
         'x-ai-model': groqModel,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(trimmedGroqKey ? { 'x-groq-key': trimmedGroqKey } : {})
       };
 
@@ -240,12 +242,14 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
     setTestGroqLoading(true);
     setTestGroqResult(null);
     const trimmedGroqKey = groqKey.trim();
+    const token = localStorage.getItem('beantag-token');
     try {
       const res = await fetch(apiUrl('api/test-groq'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-ai-provider': 'groq',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(trimmedGroqKey ? { 'x-groq-key': trimmedGroqKey } : {}),
           ...(groqModel ? { 'x-ai-model': groqModel } : {})
         },

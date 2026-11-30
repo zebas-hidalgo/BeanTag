@@ -318,12 +318,14 @@ export default function QuickBrewView({
       setSavedRecipeId(null);
 
       const groqKey = (localStorage.getItem('groq-key') || '').trim();
+      const token = localStorage.getItem('beantag-token');
       const res = await fetch(apiUrl('api/ai/scan-bag'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-ai-provider': 'groq',
           'x-ai-model': 'qwen/qwen3.8-27b',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(groqKey ? { 'x-groq-key': groqKey } : {})
         },
         body: JSON.stringify({ imageBase64: base64Data, mimeType: mimeType || 'image/jpeg' })
@@ -358,6 +360,7 @@ export default function QuickBrewView({
     const groqKey = (localStorage.getItem('groq-key') || '').trim();
     const rawGroqModel = localStorage.getItem('groq-model');
     const groqModel = (!rawGroqModel || rawGroqModel.includes('llama')) ? 'openai/gpt-oss-120b' : rawGroqModel;
+    const token = localStorage.getItem('beantag-token');
     setAiLoading(true);
     try {
       const res = await fetch(apiUrl('api/recommend-recipe'), {
@@ -366,6 +369,7 @@ export default function QuickBrewView({
           'Content-Type': 'application/json',
           'x-ai-provider': 'groq',
           'x-ai-model': groqModel,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(groqKey ? { 'x-groq-key': groqKey } : {})
         },
         body: JSON.stringify({
