@@ -10,6 +10,8 @@ async function getDb() {
       filename: path.join(__dirname, 'database.sqlite'),
       driver: sqlite3.Database
     });
+    await dbInstance.run('PRAGMA journal_mode = WAL;');
+    await dbInstance.run('PRAGMA busy_timeout = 5000;');
     await dbInstance.run('PRAGMA foreign_keys = ON;');
   }
   return dbInstance;
@@ -121,6 +123,8 @@ async function initDb() {
   } catch (e) {}
 
   await db.exec('CREATE INDEX IF NOT EXISTS idx_recipes_batch_id ON recipes(batch_id);');
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_batches_user_id ON batches(user_id);');
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_recipes_user_id ON recipes(user_id);');
   
   // Create tube_racks table
   await db.exec(`

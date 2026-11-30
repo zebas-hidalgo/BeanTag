@@ -108,8 +108,15 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
   next();
 });
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+const jsonParserDefault = express.json({ limit: '2mb' });
+const jsonParserScanBag = express.json({ limit: '12mb' });
+app.use((req, res, next) => {
+  if (req.path === '/api/ai/scan-bag' || req.path === '/beantag/api/ai/scan-bag') {
+    return jsonParserScanBag(req, res, next);
+  }
+  return jsonParserDefault(req, res, next);
+});
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // Serve static files from compiled React app
 app.use(express.static(path.join(__dirname, 'public')));
@@ -155,12 +162,45 @@ function isOwnerUser(user) {
   return OWNER_EMAILS.has(email);
 }
 
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function sendServerError(res, context, err, message = 'Error interno del servidor.') {
+  console.error(`[${context}]`, err);
+  return res.status(500).json({ error: message });
+}
+
+async function withTransaction(db, fn) {
+  await db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = await fn();
+    await db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    try { await db.exec('ROLLBACK'); } catch (_) {}
+    throw err;
+  }
+}
+
+async function canAccessResource(db, user, resourceUserId) {
+  if (!user || !user.id) return false;
+  if (user.id === resourceUserId) return true;
+  if (isOwnerUser(user)) {
+    if (resourceUserId === null || resourceUserId === undefined) return true;
+    const ownerRow = await db.get('SELECT email FROM users WHERE id = ?', [resourceUserId]);
+    return Boolean(ownerRow && isOwnerUser(ownerRow));
+  }
+  return false;
+}
+
 function isResourceOwner(user, resourceUserId) {
   if (!user || !user.id) return false;
-  // Direct user ID match
   if (user.id === resourceUserId) return true;
-  // Global owner account match (covers both Sebastian Hidalgo emails and legacy unassigned batches)
-  if (isOwnerUser(user)) return true;
+  if (isOwnerUser(user) && (resourceUserId === null || resourceUserId === undefined)) return true;
   return false;
 }
 
@@ -174,36 +214,29 @@ app.post('/api/auth/register', async (req, res) => {
   }
   try {
     const db = await getDb();
-    const existing = await db.get('SELECT * FROM users WHERE email = ?', [email.toLowerCase().trim()]);
+    const cleanEmail = String(email).toLowerCase().trim();
+    const existing = await db.get('SELECT * FROM users WHERE email = ?', [cleanEmail]);
     if (existing) {
       if (!existing.password_hash) {
-        // User originally registered via Google and has no password: link the password!
-        const passwordHash = await bcrypt.hash(password, 10);
-        await db.run(
-          'UPDATE users SET password_hash = ?, name = COALESCE(name, ?) WHERE id = ?',
-          [passwordHash, name || null, existing.id]
-        );
-        const userData = { id: existing.id, email: existing.email, name: existing.name || name || email.split('@')[0], picture: existing.picture, is_owner: isOwnerUser(existing) };
-        const token = jwt.sign(userData, JWT_SECRET, { expiresIn: '30d' });
-        return res.json({ success: true, token, user: userData, linked: true, message: 'Contraseña vinculada a tu cuenta con éxito.' });
+        return res.status(400).json({ error: 'Ya existe una cuenta registrada con Google para este correo. Inicia sesión con Google.' });
       }
       return res.status(400).json({ error: 'Ya existe una cuenta con este correo electrónico.' });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const userName = name || email.split('@')[0];
+    const userName = name || cleanEmail.split('@')[0];
 
     const result = await db.run(
       'INSERT INTO users (email, password_hash, name) VALUES (?, ?, ?)',
-      [email.toLowerCase().trim(), passwordHash, userName]
+      [cleanEmail, passwordHash, userName]
     );
 
-    const user = { id: result.lastID, email: email.toLowerCase().trim(), name: userName, picture: null, is_owner: isOwnerUser({ email }) };
+    const user = { id: result.lastID, email: cleanEmail, name: userName, picture: null, is_owner: isOwnerUser({ email: cleanEmail }) };
     const token = jwt.sign(user, JWT_SECRET, { expiresIn: '30d' });
 
     res.status(201).json({ success: true, token, user });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'auth/register', err, 'Error al registrar usuario.');
   }
 });
 
@@ -215,17 +248,12 @@ app.post('/api/auth/login', async (req, res) => {
   }
   try {
     const db = await getDb();
-    const user = await db.get('SELECT * FROM users WHERE email = ?', [email.toLowerCase().trim()]);
+    const user = await db.get('SELECT * FROM users WHERE email = ?', [String(email).toLowerCase().trim()]);
     if (!user) {
       return res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
     }
     if (!user.password_hash) {
-      // Account originally created with Google OAuth: link the provided password seamlessly on first login!
-      const passwordHash = await bcrypt.hash(password, 10);
-      await db.run('UPDATE users SET password_hash = ? WHERE id = ?', [passwordHash, user.id]);
-      const userData = { id: user.id, email: user.email, name: user.name, picture: user.picture, is_owner: isOwnerUser(user) };
-      const token = jwt.sign(userData, JWT_SECRET, { expiresIn: '30d' });
-      return res.json({ success: true, token, user: userData, linked: true });
+      return res.status(401).json({ error: 'Esta cuenta usa acceso con Google. Inicia sesión con Google.' });
     }
 
     const valid = await bcrypt.compare(password, user.password_hash);
@@ -238,7 +266,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     res.json({ success: true, token, user: userData });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'auth/login', err, 'Error al iniciar sesión.');
   }
 });
 
@@ -255,6 +283,15 @@ async function verifyGoogleCredentialAndIssueJwt(credential) {
     const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
     if (!response.ok) throw new Error('Token de Google no válido.');
     payload = await response.json();
+    const emailVerified = payload.email_verified === true || payload.email_verified === 'true';
+    const audMatches = !GOOGLE_CLIENT_ID || payload.aud === GOOGLE_CLIENT_ID;
+    if (!emailVerified || !audMatches) {
+      throw new Error('Token de Google no válido o correo no verificado.');
+    }
+  }
+
+  if (payload && (payload.email_verified === false || payload.email_verified === 'false')) {
+    throw new Error('Token de Google no válido o correo no verificado.');
   }
 
   const { email, name, picture, sub: googleId } = payload;
@@ -411,11 +448,11 @@ app.get('/api/batches', async (req, res) => {
     const enriched = await attachRackSlotsToBatches(db, batches);
     res.json(enriched);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'batches/list', err, 'Error al cargar los cafés.');
   }
 });
 
-// Get batch details
+// Get batch details (Public NFC guest view strips private user_id, rack_slots, and recipe notes)
 app.get('/api/batches/:id', async (req, res) => {
   try {
     const db = await getDb();
@@ -423,11 +460,23 @@ app.get('/api/batches/:id', async (req, res) => {
     if (!batch) {
       return res.status(404).json({ error: 'Lote no encontrado' });
     }
+    const isOwner = await canAccessResource(db, req.user, batch.user_id);
+    if (!isOwner) {
+      const { user_id: _omitUserId, ...publicBatch } = batch;
+      const publicRecipes = await db.all(
+        `SELECT id, batch_id, method, ratio, grind, temperature, brew_time, rating, dose_in_g, dose_out_g, created_at
+         FROM recipes
+         WHERE batch_id = ?
+         ORDER BY created_at DESC`,
+        req.params.id
+      );
+      return res.json({ ...publicBatch, recipes: publicRecipes, rack_slots: [] });
+    }
     const recipes = await db.all('SELECT * FROM recipes WHERE batch_id = ? ORDER BY created_at DESC', req.params.id);
     const rack_slots = await getRackSlotsForBatch(db, req.params.id);
     res.json({ ...batch, recipes, rack_slots });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'batches/detail', err, 'Error al obtener el detalle del lote.');
   }
 });
 
@@ -532,91 +581,100 @@ app.post('/api/batches', async (req, res) => {
     );
     res.status(201).json({ success: true, id: finalId });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'batches/create', err, 'Error al crear el lote.');
   }
 });
 
 // Update doses or weight remaining (Subtract or Add/Undo)
 app.patch('/api/batches/:id/doses', async (req, res) => {
   const { change, weight_change, preferred_rack_id, restore_slot } = req.body; // change: -1 / 1, or weight_change: e.g. -18.0
-  if (change !== -1 && change !== 1 && (weight_change === undefined || isNaN(parseFloat(weight_change)))) {
+  const parsedWeightChange = weight_change !== undefined && weight_change !== null && weight_change !== ''
+    ? parseFloat(weight_change)
+    : NaN;
+  if (change !== -1 && change !== 1 && !Number.isFinite(parsedWeightChange)) {
     return res.status(400).json({ error: 'Cambio inválido' });
   }
   try {
     const db = await getDb();
-    const batch = await db.get('SELECT * FROM batches WHERE id = ?', req.params.id);
-    if (!batch) {
-      return res.status(404).json({ error: 'Lote no encontrado' });
-    }
-
-    if (!isResourceOwner(req.user, batch.user_id)) {
-      return res.status(403).json({ error: 'Solo el propietario de este café puede modificar el inventario.' });
-    }
-
-    const doseWeightNum = parseFloat(batch.dose_weight) || 18.0;
-    const isBag = batch.storage_type === 'bag';
-    const prevWeight = batch.remaining_weight_g !== null && batch.remaining_weight_g !== undefined
-      ? batch.remaining_weight_g
-      : (doseWeightNum * (batch.remaining_doses || 0));
-    const prevDoses = batch.remaining_doses || 0;
-    let newWeight = prevWeight;
-    let newDoses = prevDoses;
-
-    if (weight_change !== undefined && !isNaN(parseFloat(weight_change))) {
-      const deltaW = parseFloat(weight_change);
-      newWeight = Math.max(0, Math.round((newWeight + deltaW) * 10) / 10);
-      newDoses = Math.max(0, Math.round(newWeight / doseWeightNum));
-    } else if (change === -1 || change === 1) {
-      if (isBag) {
-        const deltaW = change * doseWeightNum;
-        newWeight = Math.max(0, Math.round((newWeight + deltaW) * 10) / 10);
-        newDoses = Math.max(0, Math.round(newWeight / doseWeightNum));
-      } else {
-        newDoses = Math.max(0, Math.min(Math.max(batch.total_doses || 99, prevDoses + 1), newDoses + change));
-        newWeight = Math.max(0, Math.round((newDoses * doseWeightNum) * 10) / 10);
+    const payload = await withTransaction(db, async () => {
+      const batch = await db.get('SELECT * FROM batches WHERE id = ?', req.params.id);
+      if (!batch) {
+        throw new HttpError(404, 'Lote no encontrado');
       }
-    }
 
-    await db.run('UPDATE batches SET remaining_doses = ?, remaining_weight_g = ? WHERE id = ?', [newDoses, newWeight, req.params.id]);
+      if (!await canAccessResource(db, req.user, batch.user_id)) {
+        throw new HttpError(403, 'Solo el propietario de este café puede modificar el inventario.');
+      }
 
-    let freedSlots = [];
-    if (!isBag && change === -1) {
-      freedSlots = await reconcileRackSlotsForBatch(db, req.params.id, newDoses, batch.storage_type, {
-        preferredRackId: preferred_rack_id || null,
-        releaseAtLeast: 1
-      });
-    } else if (!isBag && change === 1 && restore_slot && restore_slot.rack_id && restore_slot.position) {
-      const rack = await db.get('SELECT id, user_id FROM tube_racks WHERE id = ?', restore_slot.rack_id);
-      const pos = parseInt(restore_slot.position, 10);
-      if (rack && isResourceOwner(req.user, rack.user_id) && pos >= 1 && pos <= 6) {
-        const existingSlot = await db.get(
-          'SELECT id, batch_id FROM tube_rack_slots WHERE rack_id = ? AND position = ?',
-          [rack.id, pos]
-        );
-        if (existingSlot && !existingSlot.batch_id) {
-          await db.run(
-            'UPDATE tube_rack_slots SET batch_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-            [req.params.id, existingSlot.id]
-          );
+      const doseWeightNum = parseFloat(batch.dose_weight) || 18.0;
+      const isBag = batch.storage_type === 'bag';
+      const prevWeight = batch.remaining_weight_g !== null && batch.remaining_weight_g !== undefined
+        ? batch.remaining_weight_g
+        : (doseWeightNum * (batch.remaining_doses || 0));
+      const prevDoses = batch.remaining_doses || 0;
+      let newWeight = prevWeight;
+      let newDoses = prevDoses;
+
+      if (Number.isFinite(parsedWeightChange)) {
+        newWeight = Math.max(0, Math.round((newWeight + parsedWeightChange) * 10) / 10);
+        newDoses = Math.max(0, Math.round(newWeight / doseWeightNum));
+      } else if (change === -1 || change === 1) {
+        if (isBag) {
+          const deltaW = change * doseWeightNum;
+          newWeight = Math.max(0, Math.round((newWeight + deltaW) * 10) / 10);
+          newDoses = Math.max(0, Math.round(newWeight / doseWeightNum));
+        } else {
+          newDoses = Math.max(0, Math.min(Math.max(batch.total_doses || 99, prevDoses + 1), newDoses + change));
+          newWeight = Math.max(0, Math.round((newDoses * doseWeightNum) * 10) / 10);
         }
       }
-    } else {
-      freedSlots = await reconcileRackSlotsForBatch(db, req.params.id, newDoses, batch.storage_type);
-    }
 
-    const rack_slots = await getRackSlotsForBatch(db, req.params.id);
-    res.json({
-      success: true,
-      remaining_doses: newDoses,
-      remaining_weight_g: newWeight,
-      previous_doses: prevDoses,
-      previous_weight_g: prevWeight,
-      actual_weight_delta: Math.round((newWeight - prevWeight) * 10) / 10,
-      freed_slots: freedSlots,
-      rack_slots
+      await db.run('UPDATE batches SET remaining_doses = ?, remaining_weight_g = ? WHERE id = ?', [newDoses, newWeight, req.params.id]);
+
+      let freedSlots = [];
+      if (!isBag && change === -1) {
+        freedSlots = await reconcileRackSlotsForBatch(db, req.params.id, newDoses, batch.storage_type, {
+          preferredRackId: preferred_rack_id || null,
+          releaseAtLeast: 1
+        });
+      } else if (!isBag && change === 1 && restore_slot && restore_slot.rack_id && restore_slot.position) {
+        const rack = await db.get('SELECT id, user_id FROM tube_racks WHERE id = ?', restore_slot.rack_id);
+        const pos = parseInt(restore_slot.position, 10);
+        if (rack && await canAccessResource(db, req.user, rack.user_id) && pos >= 1 && pos <= 6) {
+          const existingSlot = await db.get(
+            'SELECT id, batch_id FROM tube_rack_slots WHERE rack_id = ? AND position = ?',
+            [rack.id, pos]
+          );
+          if (existingSlot && !existingSlot.batch_id) {
+            await db.run(
+              'UPDATE tube_rack_slots SET batch_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+              [req.params.id, existingSlot.id]
+            );
+          }
+        }
+      } else {
+        freedSlots = await reconcileRackSlotsForBatch(db, req.params.id, newDoses, batch.storage_type);
+      }
+
+      const rack_slots = await getRackSlotsForBatch(db, req.params.id);
+      return {
+        success: true,
+        remaining_doses: newDoses,
+        remaining_weight_g: newWeight,
+        previous_doses: prevDoses,
+        previous_weight_g: prevWeight,
+        actual_weight_delta: Math.round((newWeight - prevWeight) * 10) / 10,
+        freed_slots: freedSlots,
+        rack_slots
+      };
     });
+
+    res.json(payload);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err instanceof HttpError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    return sendServerError(res, 'batches/doses', err, 'Error al actualizar el inventario del lote.');
   }
 });
 
@@ -640,58 +698,60 @@ app.post('/api/recipes', async (req, res) => {
       return res.status(404).json({ error: 'Lote no encontrado' });
     }
 
-    if (!isResourceOwner(req.user, batch.user_id)) {
+    if (!await canAccessResource(db, req.user, batch.user_id)) {
       return res.status(403).json({ error: 'Solo el propietario de este café puede registrar extracciones.' });
     }
 
     const isBag = batch.storage_type === 'bag';
     const defaultDose = parseFloat(batch.dose_weight) || (isBag ? 18.0 : 20.0);
-    const doseInVal = dose_in_g !== undefined ? parseFloat(dose_in_g) : defaultDose;
+    const hasCustomDose = dose_in_g !== undefined && dose_in_g !== null && dose_in_g !== '';
+    const doseInVal = hasCustomDose ? parseFloat(dose_in_g) : defaultDose;
+    if (!Number.isFinite(doseInVal) || doseInVal <= 0) {
+      return res.status(400).json({ error: 'La dosis de entrada (dose_in_g) debe ser un número mayor que 0.' });
+    }
     const userId = req.user ? req.user.id : (batch.user_id || null);
 
-    const currentWeight = batch.remaining_weight_g !== null && batch.remaining_weight_g !== undefined 
-      ? batch.remaining_weight_g 
-      : (defaultDose * (batch.remaining_doses || 0));
-    const newWeight = skip_deduction
-      ? currentWeight
-      : Math.max(0, Math.round((currentWeight - doseInVal) * 10) / 10);
-    const newDoses = skip_deduction
-      ? (batch.remaining_doses || 0)
-      : (isBag
-          ? Math.max(0, Math.round(newWeight / defaultDose))
-          : Math.max(0, (batch.remaining_doses || 0) - 1));
+    const { insertedRecipeId, freedSlots, updatedBatch, rack_slots } = await withTransaction(db, async () => {
+      const freshBatch = await db.get('SELECT * FROM batches WHERE id = ?', batch_id);
+      if (!freshBatch) {
+        throw new HttpError(404, 'Lote no encontrado');
+      }
+      const currentWeight = freshBatch.remaining_weight_g !== null && freshBatch.remaining_weight_g !== undefined 
+        ? freshBatch.remaining_weight_g 
+        : (defaultDose * (freshBatch.remaining_doses || 0));
+      const newWeight = skip_deduction
+        ? currentWeight
+        : Math.max(0, Math.round((currentWeight - doseInVal) * 10) / 10);
+      const newDoses = skip_deduction
+        ? (freshBatch.remaining_doses || 0)
+        : (isBag
+            ? Math.max(0, Math.round(newWeight / defaultDose))
+            : Math.max(0, (freshBatch.remaining_doses || 0) - 1));
 
-    let insertedRecipeId = null;
-    let freedSlots = [];
-    await db.run('BEGIN TRANSACTION;');
-    try {
       const insertResult = await db.run(
         `INSERT INTO recipes (batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, user_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, doseInVal, dose_out_g, espresso_pressure, espresso_preinfusion, userId]
       );
-      insertedRecipeId = insertResult ? insertResult.lastID : null;
+      const recipeId = insertResult ? insertResult.lastID : null;
 
+      let freed = [];
       if (!skip_deduction) {
-        // Subtract grams and doses from batch remaining stock
         await db.run(
           'UPDATE batches SET remaining_doses = ?, remaining_weight_g = ? WHERE id = ?',
           [newDoses, newWeight, batch_id]
         );
-        freedSlots = await reconcileRackSlotsForBatch(db, batch_id, newDoses, batch.storage_type, {
+        freed = await reconcileRackSlotsForBatch(db, batch_id, newDoses, freshBatch.storage_type, {
           preferredRackId: preferred_rack_id || null,
           releaseAtLeast: isBag ? 0 : 1
         });
       }
 
-      await db.run('COMMIT;');
-    } catch (dbErr) {
-      await db.run('ROLLBACK;');
-      throw dbErr;
-    }
+      const nextBatch = await db.get('SELECT remaining_doses, remaining_weight_g FROM batches WHERE id = ?', batch_id);
+      const nextSlots = await getRackSlotsForBatch(db, batch_id);
+      return { insertedRecipeId: recipeId, freedSlots: freed, updatedBatch: nextBatch, rack_slots: nextSlots };
+    });
 
-    const updatedBatch = await db.get('SELECT remaining_doses, remaining_weight_g FROM batches WHERE id = ?', batch_id);
-    const rack_slots = await getRackSlotsForBatch(db, batch_id);
     res.status(201).json({ 
       success: true, 
       recipe_id: insertedRecipeId,
@@ -702,7 +762,10 @@ app.post('/api/recipes', async (req, res) => {
       rack_slots
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err instanceof HttpError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    return sendServerError(res, 'recipes/create', err, 'Error al guardar la receta.');
   }
 });
 
@@ -716,10 +779,15 @@ app.post('/api/quick-recipes', async (req, res) => {
     return res.status(400).json({ error: 'Falta el método de la receta rápida.' });
   }
 
+  const hasCustomQuickDose = recipe.dose_in_g !== undefined && recipe.dose_in_g !== null && recipe.dose_in_g !== '';
+  const doseInVal = hasCustomQuickDose ? parseFloat(recipe.dose_in_g) : 15.0;
+  if (!Number.isFinite(doseInVal) || doseInVal <= 0) {
+    return res.status(400).json({ error: 'La dosis de entrada (dose_in_g) debe ser un número mayor que 0.' });
+  }
+
   try {
     const db = await getDb();
     const userId = req.user.id;
-    const doseInVal = parseFloat(recipe.dose_in_g) || 15.0;
     const waterOutVal = parseFloat(recipe.dose_out_g || recipe.water_total_g) || null;
     const tempStr = typeof recipe.temperature === 'number'
       ? `${recipe.temperature}°C`
@@ -728,14 +796,12 @@ app.post('/api/quick-recipes', async (req, res) => {
     let targetBatchId = null;
     if (batch_id) {
       const existing = await db.get('SELECT * FROM batches WHERE id = ?', batch_id);
-      if (existing && isResourceOwner(req.user, existing.user_id)) {
+      if (existing && await canAccessResource(db, req.user, existing.user_id)) {
         targetBatchId = existing.id;
       }
     }
 
-    let insertedRecipeId = null;
-    await db.run('BEGIN TRANSACTION;');
-    try {
+    const insertedRecipeId = await withTransaction(db, async () => {
       if (!targetBatchId) {
         const cleanName = String(bean.name || 'Preparación Rápida').trim() || 'Preparación Rápida';
         const slugBase = cleanName
@@ -806,12 +872,8 @@ app.post('/api/quick-recipes', async (req, res) => {
           userId
         ]
       );
-      insertedRecipeId = insertResult.lastID;
-      await db.run('COMMIT;');
-    } catch (dbErr) {
-      await db.run('ROLLBACK;');
-      throw dbErr;
-    }
+      return insertResult.lastID;
+    });
 
     res.status(201).json({
       success: true,
@@ -820,7 +882,7 @@ app.post('/api/quick-recipes', async (req, res) => {
       saved_to_cava: Boolean(save_to_cava)
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'quick-recipes/create', err, 'Error al guardar la receta rápida.');
   }
 });
 
@@ -872,7 +934,7 @@ app.get('/api/recipes', async (req, res) => {
     }
     res.json(history);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'recipes/list', err, 'Error al cargar el historial.');
   }
 });
 
@@ -889,7 +951,7 @@ app.put('/api/batches/:id', async (req, res) => {
       return res.status(404).json({ error: 'Lote no encontrado' });
     }
 
-    if (!isResourceOwner(req.user, current.user_id)) {
+    if (!await canAccessResource(db, req.user, current.user_id)) {
       return res.status(403).json({ error: 'Solo el propietario puede editar este lote.' });
     }
     
@@ -937,7 +999,7 @@ app.put('/api/batches/:id', async (req, res) => {
     await reconcileRackSlotsForBatch(db, req.params.id, newRemaining, storageType);
     res.json({ success: true, remaining_doses: newRemaining, remaining_weight_g: newRemainingWeight });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'batches/update', err, 'Error al actualizar el lote.');
   }
 });
 
@@ -971,7 +1033,7 @@ app.put('/api/recipes/:id', async (req, res) => {
       return res.status(404).json({ error: 'Receta no encontrada' });
     }
 
-    if (!isResourceOwner(req.user, recipe.user_id)) {
+    if (!await canAccessResource(db, req.user, recipe.user_id)) {
       return res.status(403).json({ error: 'Solo el propietario puede editar esta receta.' });
     }
 
@@ -1012,7 +1074,7 @@ app.put('/api/recipes/:id', async (req, res) => {
 
     res.json({ success: true, recipe: updatedRecipe });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'recipes/update', err, 'Error al actualizar la receta.');
   }
 });
 
@@ -1024,13 +1086,13 @@ app.delete('/api/recipes/:id', async (req, res) => {
     if (!recipe) {
       return res.status(404).json({ error: 'Receta no encontrada' });
     }
-    if (!isResourceOwner(req.user, recipe.user_id)) {
+    if (!await canAccessResource(db, req.user, recipe.user_id)) {
       return res.status(403).json({ error: 'Solo el propietario puede eliminar recetas de este lote.' });
     }
     await db.run('DELETE FROM recipes WHERE id = ?', req.params.id);
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'recipes/delete', err, 'Error al eliminar la receta.');
   }
 });
 
@@ -1039,20 +1101,25 @@ app.delete('/api/recipes/:id', async (req, res) => {
 app.delete('/api/batches/:id', async (req, res) => {
   try {
     const db = await getDb();
-    const batch = await db.get('SELECT id, user_id FROM batches WHERE id = ?', req.params.id);
-    if (!batch) {
-      return res.status(404).json({ error: 'Lote no encontrado' });
-    }
+    await withTransaction(db, async () => {
+      const batch = await db.get('SELECT id, user_id FROM batches WHERE id = ?', req.params.id);
+      if (!batch) {
+        throw new HttpError(404, 'Lote no encontrado');
+      }
 
-    if (!isResourceOwner(req.user, batch.user_id)) {
-      return res.status(403).json({ error: 'Solo el propietario puede eliminar este lote.' });
-    }
+      if (!await canAccessResource(db, req.user, batch.user_id)) {
+        throw new HttpError(403, 'Solo el propietario puede eliminar este lote.');
+      }
 
-    await db.run('DELETE FROM recipes WHERE batch_id = ?', req.params.id);
-    await db.run('DELETE FROM batches WHERE id = ?', req.params.id);
+      await db.run('DELETE FROM recipes WHERE batch_id = ?', req.params.id);
+      await db.run('DELETE FROM batches WHERE id = ?', req.params.id);
+    });
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err instanceof HttpError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    return sendServerError(res, 'batches/delete', err, 'Error al eliminar el lote.');
   }
 });
 
@@ -1112,7 +1179,7 @@ app.get('/api/racks', async (req, res) => {
 
     res.json(racksWithSlots);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'racks/list', err, 'Error al cargar portatubos.');
   }
 });
 
@@ -1155,7 +1222,7 @@ app.post('/api/racks', async (req, res) => {
 
     res.status(201).json({ success: true, rack: { ...createdRack, slots } });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'racks/create', err, 'Error al crear el portatubos.');
   }
 });
 
@@ -1168,7 +1235,7 @@ app.put('/api/racks/:id', async (req, res) => {
     if (!rack) {
       return res.status(404).json({ error: 'Portatubos no encontrado.' });
     }
-    if (!isResourceOwner(req.user, rack.user_id)) {
+    if (!await canAccessResource(db, req.user, rack.user_id)) {
       return res.status(403).json({ error: 'Solo el propietario puede modificar este portatubos.' });
     }
 
@@ -1182,7 +1249,7 @@ app.put('/api/racks/:id', async (req, res) => {
 
     res.json({ success: true, id: req.params.id, name: updatedName, order_index: updatedOrder });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'racks/update', err, 'Error al actualizar el portatubos.');
   }
 });
 
@@ -1194,7 +1261,7 @@ app.delete('/api/racks/:id', async (req, res) => {
     if (!rack) {
       return res.status(404).json({ error: 'Portatubos no encontrado.' });
     }
-    if (!isResourceOwner(req.user, rack.user_id)) {
+    if (!await canAccessResource(db, req.user, rack.user_id)) {
       return res.status(403).json({ error: 'Solo el propietario puede eliminar este portatubos.' });
     }
 
@@ -1203,7 +1270,7 @@ app.delete('/api/racks/:id', async (req, res) => {
 
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'racks/delete', err, 'Error al eliminar el portatubos.');
   }
 });
 
@@ -1220,7 +1287,7 @@ app.put('/api/racks/:id/slots/:position', async (req, res) => {
     if (!rack) {
       return res.status(404).json({ error: 'Portatubos no encontrado.' });
     }
-    if (!isResourceOwner(req.user, rack.user_id)) {
+    if (!await canAccessResource(db, req.user, rack.user_id)) {
       return res.status(403).json({ error: 'No tienes permiso para editar este portatubos.' });
     }
 
@@ -1229,7 +1296,7 @@ app.put('/api/racks/:id/slots/:position', async (req, res) => {
       if (!batch) {
         return res.status(404).json({ error: 'El lote seleccionado no existe.' });
       }
-      if (!isResourceOwner(req.user, batch.user_id)) {
+      if (!await canAccessResource(db, req.user, batch.user_id)) {
         return res.status(403).json({ error: 'No tienes permiso para usar este lote.' });
       }
       if (batch.storage_type === 'bag') {
@@ -1269,7 +1336,7 @@ app.put('/api/racks/:id/slots/:position', async (req, res) => {
 
     res.json({ success: true, slot: updatedSlot });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'racks/assign-slot', err, 'Error al actualizar la ranura.');
   }
 });
 
@@ -1288,7 +1355,7 @@ app.put('/api/batches/:id/rack-slots', async (req, res) => {
     if (!batch) {
       return res.status(404).json({ error: 'Lote no encontrado.' });
     }
-    if (!isResourceOwner(req.user, batch.user_id)) {
+    if (!await canAccessResource(db, req.user, batch.user_id)) {
       return res.status(403).json({ error: 'Solo el propietario puede ubicar este café en portatubos.' });
     }
     if (batch.storage_type === 'bag') {
@@ -1320,26 +1387,23 @@ app.put('/api/batches/:id/rack-slots', async (req, res) => {
       if (!rack) {
         return res.status(404).json({ error: 'Uno de los portatubos seleccionados no existe.' });
       }
-      if (!isResourceOwner(req.user, rack.user_id)) {
+      if (!await canAccessResource(db, req.user, rack.user_id)) {
         return res.status(403).json({ error: `No tienes permiso para modificar "${rack.name}".` });
       }
       await ensureRackSlots(db, rack.id);
     }
 
-    for (const s of desiredSlots) {
-      const existing = await db.get(
-        'SELECT batch_id FROM tube_rack_slots WHERE rack_id = ? AND position = ?',
-        [s.rack_id, s.position]
-      );
-      if (existing && existing.batch_id && existing.batch_id !== req.params.id) {
-        return res.status(409).json({
-          error: `La ranura #${String(s.position).padStart(2, '0')} ya está ocupada por otro café.`
-        });
+    await withTransaction(db, async () => {
+      for (const s of desiredSlots) {
+        const existing = await db.get(
+          'SELECT batch_id FROM tube_rack_slots WHERE rack_id = ? AND position = ?',
+          [s.rack_id, s.position]
+        );
+        if (existing && existing.batch_id && existing.batch_id !== req.params.id) {
+          throw new HttpError(409, `La ranura #${String(s.position).padStart(2, '0')} ya está ocupada por otro café.`);
+        }
       }
-    }
 
-    await db.run('BEGIN TRANSACTION;');
-    try {
       // Clear current assignments for this batch
       await db.run(
         'UPDATE tube_rack_slots SET batch_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE batch_id = ?',
@@ -1352,16 +1416,15 @@ app.put('/api/batches/:id/rack-slots', async (req, res) => {
           [req.params.id, s.rack_id, s.position]
         );
       }
-      await db.run('COMMIT;');
-    } catch (txErr) {
-      await db.run('ROLLBACK;');
-      throw txErr;
-    }
+    });
 
     const rack_slots = await getRackSlotsForBatch(db, req.params.id);
     res.json({ success: true, rack_slots });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err instanceof HttpError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    return sendServerError(res, 'batches/rack-slots', err, 'Error al sincronizar ranuras de portatubos.');
   }
 });
 
@@ -1373,85 +1436,103 @@ app.post('/api/racks/:id/fill', async (req, res) => {
   }
   try {
     const db = await getDb();
-    const rack = await db.get('SELECT * FROM tube_racks WHERE id = ?', req.params.id);
-    if (!rack) {
-      return res.status(404).json({ error: 'Portatubos no encontrado.' });
-    }
-    if (!isResourceOwner(req.user, rack.user_id)) {
-      return res.status(403).json({ error: 'No tienes permiso para editar este portatubos.' });
-    }
-
-    const batch = await db.get('SELECT id, user_id, remaining_doses, storage_type FROM batches WHERE id = ?', batch_id);
-    if (!batch) {
-      return res.status(404).json({ error: 'El lote seleccionado no existe.' });
-    }
-    if (!isResourceOwner(req.user, batch.user_id)) {
-      return res.status(403).json({ error: 'No tienes permiso para usar este lote.' });
-    }
-    if (batch.storage_type === 'bag') {
-      return res.status(400).json({ error: 'Los cafés guardados en bolsa no se asignan a portatubos. Cambia el formato a tubos si los dosificaste.' });
-    }
-
-    // Count how many slots in ALL racks already hold this batch
-    const assignedCountRow = await db.get(
-      'SELECT COUNT(*) as count FROM tube_rack_slots WHERE batch_id = ?',
-      [batch_id]
-    );
-    const currentlyAssigned = assignedCountRow ? assignedCountRow.count : 0;
-    const availableDoses = Math.max(0, (batch.remaining_doses || 0) - currentlyAssigned);
-
-    if (availableDoses <= 0) {
-      return res.status(400).json({ 
-        error: `No quedan dosis disponibles de este café para asignar (${currentlyAssigned} ya asignadas en portatubos).` 
-      });
-    }
-
-    await ensureRackSlots(db, rack.id);
-
-    // Find slots in target rack
-    const targetSlots = await db.all(
-      only_empty === false
-        ? 'SELECT id, position FROM tube_rack_slots WHERE rack_id = ? ORDER BY position ASC'
-        : 'SELECT id, position FROM tube_rack_slots WHERE rack_id = ? AND batch_id IS NULL ORDER BY position ASC',
-      [req.params.id]
-    );
-
-    const startPos = parseInt(start_position, 10);
-    if (!isNaN(startPos) && startPos >= 1 && startPos <= 6) {
-      const idx = targetSlots.findIndex(s => s.position === startPos);
-      if (idx > 0) {
-        const [picked] = targetSlots.splice(idx, 1);
-        targetSlots.unshift(picked);
+    const { slots, filled_count } = await withTransaction(db, async () => {
+      const rack = await db.get('SELECT * FROM tube_racks WHERE id = ?', req.params.id);
+      if (!rack) {
+        throw new HttpError(404, 'Portatubos no encontrado.');
       }
-    }
+      if (!await canAccessResource(db, req.user, rack.user_id)) {
+        throw new HttpError(403, 'No tienes permiso para editar este portatubos.');
+      }
 
-    const requestedCount = count !== undefined && count !== null ? parseInt(count, 10) : null;
-    const maxToFill = (requestedCount && requestedCount > 0)
-      ? Math.min(availableDoses, requestedCount)
-      : availableDoses;
+      const batch = await db.get('SELECT id, user_id, remaining_doses, storage_type FROM batches WHERE id = ?', batch_id);
+      if (!batch) {
+        throw new HttpError(404, 'El lote seleccionado no existe.');
+      }
+      if (!await canAccessResource(db, req.user, batch.user_id)) {
+        throw new HttpError(403, 'No tienes permiso para usar este lote.');
+      }
+      if (batch.storage_type === 'bag') {
+        throw new HttpError(400, 'Los cafés guardados en bolsa no se asignan a portatubos. Cambia el formato a tubos si los dosificaste.');
+      }
 
-    const slotsToFill = targetSlots.slice(0, maxToFill);
-    for (const s of slotsToFill) {
-      await db.run(
-        'UPDATE tube_rack_slots SET batch_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-        [batch_id, s.id]
+      // Count how many slots in ALL racks already hold this batch
+      const assignedCountRow = await db.get(
+        'SELECT COUNT(*) as count FROM tube_rack_slots WHERE batch_id = ?',
+        [batch_id]
       );
-    }
+      const currentlyAssigned = assignedCountRow ? assignedCountRow.count : 0;
+      const availableDoses = Math.max(0, (batch.remaining_doses || 0) - currentlyAssigned);
 
-    const slots = await db.all(`
-      SELECT 
-        s.id, s.rack_id, s.position, s.batch_id, s.updated_at,
-        b.name as batch_name, b.roaster, b.origin, b.process, b.variety,
-        b.dose_weight, b.remaining_doses, b.total_doses, b.roast_date, b.freeze_date
-      FROM tube_rack_slots s
-      LEFT JOIN batches b ON s.batch_id = b.id
-      WHERE s.rack_id = ?
-      ORDER BY s.position ASC
-    `, [req.params.id]);
+      if (availableDoses <= 0) {
+        throw new HttpError(
+          400,
+          `No quedan dosis disponibles de este café para asignar (${currentlyAssigned} ya asignadas en portatubos).`
+        );
+      }
 
-    res.json({ success: true, slots, filled_count: slotsToFill.length });
+      await ensureRackSlots(db, rack.id);
+
+      // Find slots in target rack
+      const targetSlots = await db.all(
+        only_empty === false
+          ? 'SELECT id, position, batch_id FROM tube_rack_slots WHERE rack_id = ? ORDER BY position ASC'
+          : 'SELECT id, position, batch_id FROM tube_rack_slots WHERE rack_id = ? AND batch_id IS NULL ORDER BY position ASC',
+        [req.params.id]
+      );
+
+      const startPos = parseInt(start_position, 10);
+      if (!isNaN(startPos) && startPos >= 1 && startPos <= 6) {
+        const idx = targetSlots.findIndex(s => s.position === startPos);
+        if (idx > 0) {
+          const [picked] = targetSlots.splice(idx, 1);
+          targetSlots.unshift(picked);
+        }
+      }
+
+      const requestedCount = count !== undefined && count !== null ? parseInt(count, 10) : null;
+      const maxToFill = (requestedCount && requestedCount > 0)
+        ? Math.min(availableDoses, requestedCount)
+        : availableDoses;
+
+      const slotsToFill = targetSlots.slice(0, maxToFill);
+      if (only_empty === false) {
+        const conflictingSlot = slotsToFill.find(s => s.batch_id && s.batch_id !== batch_id);
+        if (conflictingSlot) {
+          throw new HttpError(
+            409,
+            `La ranura #${String(conflictingSlot.position).padStart(2, '0')} ya está ocupada por otro café. Vacía el portatubos o usa solo ranuras libres.`
+          );
+        }
+      }
+
+      for (const s of slotsToFill) {
+        await db.run(
+          'UPDATE tube_rack_slots SET batch_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+          [batch_id, s.id]
+        );
+      }
+
+      const updatedSlots = await db.all(`
+        SELECT 
+          s.id, s.rack_id, s.position, s.batch_id, s.updated_at,
+          b.name as batch_name, b.roaster, b.origin, b.process, b.variety,
+          b.dose_weight, b.remaining_doses, b.total_doses, b.roast_date, b.freeze_date
+        FROM tube_rack_slots s
+        LEFT JOIN batches b ON s.batch_id = b.id
+        WHERE s.rack_id = ?
+        ORDER BY s.position ASC
+      `, [req.params.id]);
+
+      return { slots: updatedSlots, filled_count: slotsToFill.length };
+    });
+
+    res.json({ success: true, slots, filled_count });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err instanceof HttpError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    return sendServerError(res, 'racks/fill', err, 'Error al llenar el portatubos.');
   }
 });
 
@@ -1463,14 +1544,14 @@ app.post('/api/racks/:id/empty', async (req, res) => {
     if (!rack) {
       return res.status(404).json({ error: 'Portatubos no encontrado.' });
     }
-    if (!isResourceOwner(req.user, rack.user_id)) {
+    if (!await canAccessResource(db, req.user, rack.user_id)) {
       return res.status(403).json({ error: 'No tienes permiso para editar este portatubos.' });
     }
 
     await db.run('UPDATE tube_rack_slots SET batch_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE rack_id = ?', req.params.id);
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'racks/empty', err, 'Error al vaciar el portatubos.');
   }
 });
 
@@ -1482,46 +1563,64 @@ app.post('/api/racks/:id/slots/:position/consume', async (req, res) => {
   }
   try {
     const db = await getDb();
-    const rack = await db.get('SELECT * FROM tube_racks WHERE id = ?', req.params.id);
-    if (!rack) {
-      return res.status(404).json({ error: 'Portatubos no encontrado.' });
-    }
-    if (!isResourceOwner(req.user, rack.user_id)) {
-      return res.status(403).json({ error: 'No tienes permiso para modificar este portatubos.' });
-    }
+    const result = await withTransaction(db, async () => {
+      const rack = await db.get('SELECT * FROM tube_racks WHERE id = ?', req.params.id);
+      if (!rack) {
+        throw new HttpError(404, 'Portatubos no encontrado.');
+      }
+      if (!await canAccessResource(db, req.user, rack.user_id)) {
+        throw new HttpError(403, 'No tienes permiso para modificar este portatubos.');
+      }
 
-    const slot = await db.get('SELECT * FROM tube_rack_slots WHERE rack_id = ? AND position = ?', [req.params.id, position]);
-    if (!slot || !slot.batch_id) {
-      return res.status(400).json({ error: 'La ranura seleccionada está vacía.' });
-    }
+      const slot = await db.get('SELECT * FROM tube_rack_slots WHERE rack_id = ? AND position = ?', [req.params.id, position]);
+      if (!slot || !slot.batch_id) {
+        throw new HttpError(400, 'La ranura seleccionada está vacía.');
+      }
 
-    const batch = await db.get('SELECT * FROM batches WHERE id = ?', slot.batch_id);
-    if (!batch) {
-      // Clear dangling slot
-      await db.run('UPDATE tube_rack_slots SET batch_id = NULL WHERE id = ?', slot.id);
+      const batch = await db.get('SELECT * FROM batches WHERE id = ?', slot.batch_id);
+      if (!batch) {
+        // Clear dangling slot and commit cleanup
+        await db.run('UPDATE tube_rack_slots SET batch_id = NULL WHERE id = ?', slot.id);
+        return { dangling: true };
+      }
+
+      if (!await canAccessResource(db, req.user, batch.user_id)) {
+        throw new HttpError(403, 'No tienes permiso para consumir dosis de este lote.');
+      }
+
+      if ((batch.remaining_doses || 0) <= 0) {
+        throw new HttpError(400, 'No quedan dosis disponibles en este lote.');
+      }
+
+      // Decrement dose & weight
+      const newDoses = Math.max(0, (batch.remaining_doses || 0) - 1);
+      const doseWeight = parseFloat(batch.dose_weight) || 20.0;
+      const currentWeight = batch.remaining_weight_g !== null && batch.remaining_weight_g !== undefined 
+        ? batch.remaining_weight_g 
+        : (batch.total_weight_g || (doseWeight * batch.total_doses));
+      const newWeight = Math.max(0, Math.round((currentWeight - doseWeight) * 10) / 10);
+
+      await db.run('UPDATE batches SET remaining_doses = ?, remaining_weight_g = ? WHERE id = ?', [newDoses, newWeight, batch.id]);
+      await db.run('UPDATE tube_rack_slots SET batch_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?', slot.id);
+
+      const updatedBatch = await db.get('SELECT * FROM batches WHERE id = ?', batch.id);
+      return { dangling: false, updatedBatch };
+    });
+
+    if (result.dangling) {
       return res.status(404).json({ error: 'El lote asignado a esta ranura no existe.' });
     }
-
-    // Decrement dose & weight
-    const newDoses = Math.max(0, (batch.remaining_doses || 0) - 1);
-    const doseWeight = parseFloat(batch.dose_weight) || 20.0;
-    const currentWeight = batch.remaining_weight_g !== null && batch.remaining_weight_g !== undefined 
-      ? batch.remaining_weight_g 
-      : (batch.total_weight_g || (doseWeight * batch.total_doses));
-    const newWeight = Math.max(0, Math.round((currentWeight - doseWeight) * 10) / 10);
-
-    await db.run('UPDATE batches SET remaining_doses = ?, remaining_weight_g = ? WHERE id = ?', [newDoses, newWeight, batch.id]);
-    await db.run('UPDATE tube_rack_slots SET batch_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?', slot.id);
-
-    const updatedBatch = await db.get('SELECT * FROM batches WHERE id = ?', batch.id);
 
     res.json({
       success: true,
       position,
-      consumed_batch: updatedBatch
+      consumed_batch: result.updatedBatch
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err instanceof HttpError) {
+      return res.status(err.status).json({ error: err.message });
+    }
+    return sendServerError(res, 'racks/consume', err, 'Error al consumir el tubo.');
   }
 });
 
@@ -1555,7 +1654,7 @@ app.get('/api/backup/export', requireAuth, async (req, res) => {
     }
     res.json({ success: true, batches, recipes });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'backup/export', err, 'Error al exportar respaldo.');
   }
 });
 
@@ -1597,7 +1696,11 @@ app.get('/api/backup/export/csv', requireAuth, async (req, res) => {
 
     const escapeCsv = (str) => {
       if (str === null || str === undefined) return '""';
-      const cleanStr = String(str).replace(/"/g, '""');
+      let cleanStr = String(str);
+      if (/^[=+\-@\t\r]/.test(cleanStr)) {
+        cleanStr = `'${cleanStr}`;
+      }
+      cleanStr = cleanStr.replace(/"/g, '""');
       return `"${cleanStr}"`;
     };
 
@@ -1618,7 +1721,7 @@ app.get('/api/backup/export/csv', requireAuth, async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(csvContent);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendServerError(res, 'backup/export-csv', err, 'Error al exportar CSV.');
   }
 });
 
@@ -1712,6 +1815,51 @@ app.get('/beantag/manifest.json', sendManifest);
 
 // --- UNIFIED MULTI-PROVIDER AI DISPATCHER (GROQ & GEMINI) ---
 
+const rateLimitBuckets = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of rateLimitBuckets.entries()) {
+    if (now >= entry.resetAt) rateLimitBuckets.delete(key);
+  }
+}, 5 * 60 * 1000).unref();
+
+function createAiRateLimiter({ windowMs = 60 * 1000, max = 20 } = {}) {
+  return (req, res, next) => {
+    const now = Date.now();
+    const subject = (req.user && req.user.id)
+      ? `user:${req.user.id}`
+      : `ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
+    const key = `${req.path}:${subject}`;
+    let bucket = rateLimitBuckets.get(key);
+    if (!bucket || now >= bucket.resetAt) {
+      bucket = { count: 0, resetAt: now + windowMs };
+    }
+    bucket.count += 1;
+    rateLimitBuckets.set(key, bucket);
+    if (bucket.count > max) {
+      const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      return res.status(429).json({
+        error: 'Demasiadas solicitudes de IA. Espera unos segundos e inténtalo de nuevo.'
+      });
+    }
+    next();
+  };
+}
+
+const aiRateLimit = createAiRateLimiter({ windowMs: 60 * 1000, max: 20 });
+const aiScanRateLimit = createAiRateLimiter({ windowMs: 60 * 1000, max: 10 });
+
+function hasUsefulAiKeys(obj, keys) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  return keys.some((k) => {
+    const v = obj[k];
+    if (Array.isArray(v)) return v.length > 0;
+    if (typeof v === 'string') return v.trim().length > 0;
+    return v !== undefined && v !== null;
+  });
+}
+
 function cleanKeyValue(val) {
   if (!val || typeof val !== 'string') return '';
   const trimmed = val.trim();
@@ -1774,7 +1922,7 @@ app.get('/api/ai/status', (req, res) => {
  * Resilient multi-provider AI call: tries primary provider, then automatically fails over
  * to the secondary cloud provider if configured (e.g. Gemini -> Groq or Groq -> Gemini).
  */
-async function callAiWithCascade(promptOrContents, { provider, groqKey, geminiKey, model, enableThinking }) {
+async function callAiWithCascade(promptOrContents, { provider, groqKey, geminiKey, model, enableThinking }, requiredKeys = null) {
   const tryGemini = async () => {
     if (!geminiKey) return null;
     const geminiModel = String(model || '').toLowerCase().includes('gemini') ? model : DEFAULT_GEMINI_MODEL;
@@ -1791,7 +1939,12 @@ async function callAiWithCascade(promptOrContents, { provider, groqKey, geminiKe
   for (const fn of order) {
     try {
       const res = await fn();
-      if (res) return res;
+      if (res) {
+        if (requiredKeys && !hasUsefulAiKeys(res, requiredKeys)) {
+          throw new Error('Respuesta IA vacía o incompleta');
+        }
+        return res;
+      }
     } catch (err) {
       lastErr = err;
       console.warn(`[AI Cascade] Provider attempt failed: ${err.message}`);
@@ -1821,7 +1974,7 @@ function getGeminiConfig(req) {
 }
 
 // 0a. Gemini AI Connection Diagnostic Probe Endpoint
-app.post('/api/test-gemini', async (req, res) => {
+app.post('/api/test-gemini', requireAuth, aiRateLimit, async (req, res) => {
   const apiKey = req.headers['x-gemini-key'] || req.body?.apiKey || process.env.GEMINI_API_KEY;
   const requestedModel = req.headers['x-gemini-model'] || req.body?.model;
 
@@ -1848,7 +2001,7 @@ app.post('/api/test-gemini', async (req, res) => {
 });
 
 // 0b. Groq AI Connection Diagnostic Probe Endpoint
-app.post('/api/test-groq', async (req, res) => {
+app.post('/api/test-groq', requireAuth, aiRateLimit, async (req, res) => {
   const { groqKey, model } = getAiConfig(req);
 
   if (!groqKey || typeof groqKey !== 'string' || groqKey.trim() === '') {
@@ -1875,10 +2028,18 @@ app.post('/api/test-groq', async (req, res) => {
 });
 
 // 1. AI Recommendation Endpoint (Unified Groq / Gemini + Offline Barista Engine Fallback)
-app.post('/api/recommend-recipe', async (req, res) => {
+app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
   const { provider, groqKey, geminiKey, model, enableThinking } = getAiConfig(req);
   const body = req.body || {};
   const batchData = body.batch || {};
+
+  const hasClientKey = Boolean(
+    cleanKeyValue(req.headers['x-groq-key']) ||
+    cleanKeyValue(body.groqKey) ||
+    cleanKeyValue(req.headers['x-gemini-key']) ||
+    cleanKeyValue(body.apiKey)
+  );
+  const isAuthenticated = Boolean(req.user && req.user.id);
 
   const origin = body.origin || batchData.origin || 'Origen Especialidad';
   const variety = body.variety || batchData.variety || 'Variedad Arábica';
@@ -1908,13 +2069,16 @@ app.post('/api/recommend-recipe', async (req, res) => {
   const cupStyle = ['clarity', 'balanced', 'body'].includes(rawCupStyle) ? rawCupStyle : 'balanced';
 
   let recentBrews = [];
-  if (batchIdForHistory) {
+  if (batchIdForHistory && isAuthenticated) {
     try {
       const db = await getDb();
-      recentBrews = await db.all(
-        'SELECT method, grind, temperature, brew_time, sensory_extraction, notes FROM recipes WHERE batch_id = ? ORDER BY created_at DESC LIMIT 3',
-        [batchIdForHistory]
-      );
+      const batchRow = await db.get('SELECT user_id FROM batches WHERE id = ?', [batchIdForHistory]);
+      if (batchRow && await canAccessResource(db, req.user, batchRow.user_id)) {
+        recentBrews = await db.all(
+          'SELECT method, grind, temperature, brew_time, sensory_extraction, notes FROM recipes WHERE batch_id = ? ORDER BY created_at DESC LIMIT 3',
+          [batchIdForHistory]
+        );
+      }
     } catch (_) {}
   }
 
@@ -1948,13 +2112,15 @@ app.post('/api/recommend-recipe', async (req, res) => {
   };
 
   const hasKey = Boolean(groqKey || geminiKey);
-  // If no API key is provided, gracefully serve the deterministic offline barista calculation
-  if (!hasKey) {
+  // Anonymous callers without their own API key get the deterministic offline engine without spending server keys
+  if ((!isAuthenticated && !hasClientKey) || !hasKey) {
     const offlineRec = computeOfflineRecipe(recipeParams);
     offlineRec.is_frozen = isFrozen;
     offlineRec.days_since_roast = daysSinceRoast;
     offlineRec._source = 'barista_fallback';
-    offlineRec.notes = `${offlineRec.notes} (Modo Barista Offline - Configura tu API Key en Ajustes para activar IA)`;
+    offlineRec.notes = !hasKey
+      ? `${offlineRec.notes} (Modo Barista Offline - Configura tu API Key en Ajustes para activar IA)`
+      : `${offlineRec.notes} (Modo Barista Offline - Inicia sesión para usar IA en la nube)`;
     const normalized = normalizeRecipe(offlineRec, targetMethod, dose, grinderType, normOpts);
     return res.json(normalized);
   }
@@ -1962,7 +2128,11 @@ app.post('/api/recommend-recipe', async (req, res) => {
   const prompt = generateAiRecipePrompt(recipeParams);
 
   try {
-    const recommendation = await callAiWithCascade(prompt, { provider, groqKey, geminiKey, model, enableThinking });
+    const recommendation = await callAiWithCascade(
+      prompt,
+      { provider, groqKey, geminiKey, model, enableThinking },
+      ['pours', 'grind_microns', 'water_total_g', 'temperature', 'steps']
+    );
     const recipeToNormalize = recommendation || computeOfflineRecipe(recipeParams);
     if (recipeToNormalize) {
       recipeToNormalize.is_frozen = isFrozen;
@@ -2002,7 +2172,7 @@ app.post('/api/recommend-recipe', async (req, res) => {
 });
 
 // 2. AI Recipe Re-calibration Endpoint (Smart Tuning based on Sensory Feedback)
-app.post('/api/ai/tune-recipe', async (req, res) => {
+app.post('/api/ai/tune-recipe', requireAuth, aiRateLimit, async (req, res) => {
   const { provider, groqKey, geminiKey, model, enableThinking } = getAiConfig(req);
   const {
     method,
@@ -2058,7 +2228,7 @@ Genera un JSON con esta estructura exacta (calcula valores específicos para cor
   "ratio": "1:X (ratio corregido)",
   "water_total_g": 0, // Entero exacto: Math.round(dosis * ratio)
   "grind": "Descripción granulometría corregida y dial ${activeGrinder}",
-  "grind_microns": "Micrones estimados",
+  "grind_microns": 720, // Número entero en micrones D50 (el motor BeanTag calibra los 8 molinos desde este valor)
   "jmax_rot": 0, // Entero rotaciones corregido
   "jmax_num": 0, // Entero número corregido
   "jmax_click": 0, // Entero clic corregido
@@ -2090,9 +2260,17 @@ Genera un JSON con esta estructura exacta (calcula valores específicos para cor
 }`;
 
   try {
-    const tunedRecommendation = await callAiWithCascade(prompt, { provider, groqKey, geminiKey, model, enableThinking });
-    if (tunedRecommendation) {
-      return res.json(tunedRecommendation);
+    const tunedRecommendation = await callAiWithCascade(
+      prompt,
+      { provider, groqKey, geminiKey, model, enableThinking },
+      ['correction_reason', 'grind_microns', 'temperature', 'pours']
+    );
+    const normalizedTune = tunedRecommendation
+      ? normalizeRecipe(tunedRecommendation, method, dose, activeGrinder)
+      : null;
+    if (normalizedTune) {
+      normalizedTune.dose_in_g = dose;
+      return res.json(normalizedTune);
     }
     const fallbackTune = computeOfflineTuning({ ...req.body, grinder: activeGrinder });
     return res.json(fallbackTune);
@@ -2112,7 +2290,7 @@ Genera un JSON con esta estructura exacta (calcula valores específicos para cor
 
 
 // 3. AI Multimodal Coffee Bag / Receipt Scanner (Gemini Multimodal Vision OCR / Groq Vision OCR)
-app.post('/api/ai/scan-bag', async (req, res) => {
+app.post('/api/ai/scan-bag', requireAuth, aiScanRateLimit, async (req, res) => {
   const { provider, groqKey, geminiKey, model, enableThinking } = getAiConfig(req);
   const hasKey = Boolean(groqKey || geminiKey);
   if (!hasKey) {
@@ -2181,10 +2359,17 @@ Devuelve OBLIGATORIAMENTE un JSON estructurado con estas claves:
     const order = provider === 'groq' ? [tryGroqVision, tryGeminiVision] : [tryGeminiVision, tryGroqVision];
     let bagData = null;
     let lastErr = null;
+    const scanKeys = ['name', 'roaster', 'origin', 'producer', 'variety', 'process', 'roaster_notes'];
     for (const fn of order) {
       try {
-        bagData = await fn();
-        if (bagData) break;
+        const candidate = await fn();
+        if (candidate && hasUsefulAiKeys(candidate, scanKeys)) {
+          bagData = candidate;
+          break;
+        }
+        if (candidate) {
+          lastErr = new Error('Respuesta OCR vacía o sin campos de café.');
+        }
       } catch (e) {
         lastErr = e;
         console.warn(`[AI Scan-Bag Cascade] Attempt failed: ${e.message}`);
@@ -2197,12 +2382,16 @@ Devuelve OBLIGATORIAMENTE un JSON estructurado con estas claves:
     return res.json(bagData);
   } catch (err) {
     console.warn(`[AI Scan-Bag Failed] ${err.message}`);
-    return res.status(err.status || 500).json({ error: 'Error al escanear la bolsa de café: ' + err.message });
+    const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) {
+      return sendServerError(res, 'ai/scan-bag', err, 'Error al escanear la bolsa de café.');
+    }
+    return res.status(status).json({ error: err.message });
   }
 });
 
 // 4. AI Inventory Sommelier Endpoint (Recommends Peak Coffee from Freezer Tubes)
-app.post('/api/ai/sommelier', async (req, res) => {
+app.post('/api/ai/sommelier', requireAuth, aiRateLimit, async (req, res) => {
   const { provider, groqKey, geminiKey, model, enableThinking } = getAiConfig(req);
   const { batches, timeOfDay = 'mañana' } = req.body || {};
 
@@ -2261,7 +2450,11 @@ Selecciona el mejor lote para preparar ahora mismo y genera un JSON con esta est
 }`;
 
   try {
-    const sommelierResult = await callAiWithCascade(prompt, { provider, groqKey, geminiKey, model, enableThinking });
+    const sommelierResult = await callAiWithCascade(
+      prompt,
+      { provider, groqKey, geminiKey, model, enableThinking },
+      ['recommended_batch_id', 'recommended_batch_name', 'headline']
+    );
     if (sommelierResult) {
       return res.json(sommelierResult);
     }
