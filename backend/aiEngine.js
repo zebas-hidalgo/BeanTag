@@ -1498,7 +1498,7 @@ FORMATO DE SALIDA: Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas clav
   "ratio": "1:X",
   "water_total_g": number,
   "temperature": number,
-  "water_profile": string,
+  "water_profile": string (perfil mineral recomendado en español, ej. "Agua blanda 55-75 ppm TDS, baja alcalinidad (KH 20-30 ppm)"),
   "brew_time": string,
   "grind_microns": number,
   "grind_adjustment_reason": string,
@@ -1910,110 +1910,126 @@ async function callGroqWithRetry(
     ];
   }
 
-  const payloadObj = {
-    model: selectedModel,
-    messages
-  };
-
-  if (!effectiveIsVision) {
-    payloadObj.response_format = { type: 'json_object' };
-    payloadObj.temperature = 0.35;
-    payloadObj.max_completion_tokens = 2200;
-    if (selectedModel.startsWith('openai/gpt-oss')) {
-      payloadObj.reasoning_effort = 'low';
-    }
-  } else if (selectedModel === 'qwen/qwen3.8-27b') {
-    payloadObj.max_tokens = 700;
-  }
-
   const cleanKey = apiKey.trim();
   const headers = {
     'Authorization': `Bearer ${cleanKey}`,
     'Content-Type': 'application/json'
   };
 
+  const groqCascade = effectiveIsVision
+    ? [selectedModel]
+    : [...new Set([selectedModel, 'openai/gpt-oss-20b'])];
+
   let lastError = null;
-  const maxAttempts = 2;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => {
-      controller.abort();
-    }, effectiveTimeout);
+  for (let mIdx = 0; mIdx < groqCascade.length; mIdx++) {
+    const currentModel = groqCascade[mIdx];
+    const hasNextGroqModel = mIdx < groqCascade.length - 1;
 
-    try {
-      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payloadObj),
-        signal: controller.signal
-      });
+    const payloadObj = {
+      model: currentModel,
+      messages
+    };
 
-      clearTimeout(timeoutId);
+    if (!effectiveIsVision) {
+      payloadObj.response_format = { type: 'json_object' };
+      payloadObj.temperature = 0.35;
+      payloadObj.max_completion_tokens = 1400;
+      if (currentModel.startsWith('openai/gpt-oss')) {
+        payloadObj.reasoning_effort = 'low';
+      }
+    } else if (currentModel === 'qwen/qwen3.8-27b') {
+      payloadObj.max_tokens = 700;
+    }
 
-      if (response.ok) {
-        const data = await response.json();
-        const rawContent = data.choices?.[0]?.message?.content || '{}';
-        let text = rawContent.replace(/```json/gi, '').replace(/```/gi, '').trim();
-        const firstBrace = text.indexOf('{');
-        const lastBrace = text.lastIndexOf('}');
-        if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-          text = text.slice(firstBrace, lastBrace + 1);
+    const maxAttempts = hasNextGroqModel ? 1 : 2;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => {
+        controller.abort();
+      }, effectiveTimeout);
+
+      try {
+        const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payloadObj),
+          signal: controller.signal
+        });
+
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          const data = await response.json();
+          const rawContent = data.choices?.[0]?.message?.content || '{}';
+          let text = rawContent.replace(/```json/gi, '').replace(/```/gi, '').trim();
+          const firstBrace = text.indexOf('{');
+          const lastBrace = text.lastIndexOf('}');
+          if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+            text = text.slice(firstBrace, lastBrace + 1);
+          }
+          const parsed = JSON.parse(text);
+          if (parsed && typeof parsed === 'object') {
+            parsed._source = 'groq';
+            parsed._model = currentModel;
+          }
+          return parsed;
         }
-        const parsed = JSON.parse(text);
-        if (parsed && typeof parsed === 'object') {
-          parsed._source = 'groq';
-          parsed._model = selectedModel;
+
+        const errData = await response.json().catch(() => ({}));
+        const errMsg = errData.error?.message || `HTTP ${response.status} (${currentModel})`;
+        console.warn(`[Groq Attempt] Model ${currentModel} (attempt ${attempt}) returned ${response.status}: ${errMsg}`);
+
+        const isKeyInvalid = response.status === 401 || response.status === 403 ||
+          (response.status === 400 && (errMsg.toLowerCase().includes('api key') || errMsg.toLowerCase().includes('api_key')));
+
+        if (isKeyInvalid) {
+          const err = new Error(`Error de autenticación con Groq (${response.status}): ${errMsg}`);
+          err.status = response.status;
+          throw err;
         }
-        return parsed;
-      }
 
-      const errData = await response.json().catch(() => ({}));
-      const errMsg = errData.error?.message || `HTTP ${response.status} (${selectedModel})`;
-      console.warn(`[Groq Attempt] Model ${selectedModel} (attempt ${attempt}) returned ${response.status}: ${errMsg}`);
+        const lowerMsg = errMsg.toLowerCase();
+        const isQuotaExhausted = response.status === 429 && (lowerMsg.includes('quota') || lowerMsg.includes('limit: 0'));
+        if (isQuotaExhausted) {
+          console.warn(`[Groq Quota] Quota exhausted (${errMsg}). Aborting immediately.`);
+          const quotaErr = new Error(`Cuota de Groq agotada (429): ${errMsg}`);
+          quotaErr.status = 429;
+          throw quotaErr;
+        }
 
-      const isKeyInvalid = response.status === 401 || response.status === 403 ||
-        (response.status === 400 && (errMsg.toLowerCase().includes('api key') || errMsg.toLowerCase().includes('api_key')));
+        if (response.status === 429 && hasNextGroqModel) {
+          console.warn(`[Groq Cascade] TPM/RPM limit on ${currentModel}, switching immediately to ${groqCascade[mIdx + 1]}...`);
+          lastError = new Error(errMsg);
+          break;
+        }
 
-      if (isKeyInvalid) {
-        const err = new Error(`Error de autenticación con Groq (${response.status}): ${errMsg}`);
-        err.status = response.status;
-        throw err;
-      }
+        if ((response.status === 503 || response.status === 429) && attempt === 1 && !hasNextGroqModel) {
+          console.warn(`[Groq Retry] Rate limit or service busy on ${currentModel}. Retrying in 800ms...`);
+          await new Promise(r => setTimeout(r, 800));
+          continue;
+        }
 
-      const lowerMsg = errMsg.toLowerCase();
-      const isQuotaExhausted = response.status === 429 && (lowerMsg.includes('quota') || lowerMsg.includes('limit: 0'));
-      if (isQuotaExhausted) {
-        console.warn(`[Groq Quota] Quota exhausted (${errMsg}). Aborting immediately.`);
-        const quotaErr = new Error(`Cuota de Groq agotada (429): ${errMsg}`);
-        quotaErr.status = 429;
-        throw quotaErr;
-      }
-
-      if ((response.status === 503 || response.status === 429) && attempt === 1) {
-        console.warn(`[Groq Retry] Rate limit or service busy on ${selectedModel}. Retrying in 800ms...`);
-        await new Promise(r => setTimeout(r, 800));
-        continue;
-      }
-
-      lastError = new Error(errMsg);
-      break;
-    } catch (networkErr) {
-      clearTimeout(timeoutId);
-      if (networkErr.name === 'AbortError' || controller.signal.aborted) {
-        console.warn(`[Groq Timeout] Request for ${selectedModel} timed out after ${effectiveTimeout}ms.`);
-        lastError = new Error(`Timeout de ${effectiveTimeout}ms excedido para Groq (${selectedModel})`);
+        lastError = new Error(errMsg);
+        break;
+      } catch (networkErr) {
+        clearTimeout(timeoutId);
+        if (networkErr.name === 'AbortError' || controller.signal.aborted) {
+          console.warn(`[Groq Timeout] Request for ${currentModel} timed out after ${effectiveTimeout}ms.`);
+          lastError = new Error(`Timeout de ${effectiveTimeout}ms excedido para Groq (${currentModel})`);
+          break;
+        }
+        if (networkErr.status === 400 || networkErr.status === 401 || networkErr.status === 403 || networkErr.status === 429) {
+          throw networkErr;
+        }
+        lastError = networkErr;
+        if (attempt === 1 && !hasNextGroqModel) {
+          await new Promise(r => setTimeout(r, 800));
+          continue;
+        }
         break;
       }
-      if (networkErr.status === 400 || networkErr.status === 401 || networkErr.status === 403 || networkErr.status === 429) {
-        throw networkErr;
-      }
-      lastError = networkErr;
-      if (attempt === 1) {
-        await new Promise(r => setTimeout(r, 800));
-        continue;
-      }
-      break;
     }
   }
 
