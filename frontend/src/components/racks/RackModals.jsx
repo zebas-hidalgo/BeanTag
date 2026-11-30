@@ -1,486 +1,311 @@
-import React from 'react';
-import { Plus, Coffee, MoreVertical, Trash2, Edit3, Layers, Check, X, RefreshCw, AlertCircle, ArrowRight, Zap, Snowflake, FlaskConical } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Play, Trash2, Edit3, X, ArrowRight, Snowflake } from 'lucide-react';
+import { getRoast, roastStyle } from '../../utils/roast';
 
-// Modals of the tube racks screen, moved out of TubeRacksView unchanged.
+function useEscapeClose(isOpen, onClose) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+}
+
+function ModalPortal({ children }) {
+  if (typeof document === 'undefined') return null;
+  return createPortal(children, document.body);
+}
 
 export function NewRackModal({ handleCreateRack, newRackName, setNewRackName, setShowCreateModal, showCreateModal }) {
-  return (
-    <>
-      {/* Modal: New Rack */}
-      {showCreateModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 'var(--z-sticky-cta)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            backgroundColor: 'rgba(0, 0, 0, 0.65)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)'
-          }}
-          onClick={(e) => { if (e.target === e.currentTarget) setShowCreateModal(false); }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            style={{
-              width: '100%',
-              maxWidth: '440px',
-              backgroundColor: 'var(--barista-bg-surface)',
-              borderRadius: 'var(--barista-radius-lg)',
-              border: '2px solid var(--barista-border-hairline)',
-              boxShadow: 'var(--barista-shadow-elevated)',
-              overflow: 'hidden'
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '16px 20px',
-                borderBottom: '1px solid var(--barista-border-hairline)',
-                backgroundColor: 'var(--barista-bg-elevated)'
-              }}
-            >
-              <h3
-                style={{
-                  margin: 0,
-                  fontSize: '16px',
-                  fontWeight: '600',
-                  fontFamily: 'var(--font-heading)',
-                  color: 'var(--color-text)'
-                }}
-              >
-                Nuevo portatubos (2×3)
-              </h3>
-              <button aria-label="Cerrar"
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'var(--barista-text-secondary)'
-                }}
-              >
-                <X size={18} />
-              </button>
-            </div>
+  useEscapeClose(showCreateModal, () => setShowCreateModal(false));
+  if (!showCreateModal) return null;
 
-            <form onSubmit={handleCreateRack} style={{ padding: '20px' }}>
-              <label htmlFor="bt-tuberacksview-1"
-                style={{
-                  display: 'block',
-                  fontSize: '13px',
-                  fontWeight: '700',
-                  marginBottom: '8px',
-                  color: 'var(--color-text)'
-                }}
+  return (
+    <ModalPortal>
+      <div
+        className="bt-modal-backdrop"
+        onClick={(e) => { if (e.target === e.currentTarget) setShowCreateModal(false); }}
+      >
+        <div role="dialog" aria-modal="true" aria-labelledby="bt-new-rack-title" className="bt-modal-sheet soft-fade-in">
+          <div className="bt-modal-head">
+            <div>
+              <h3 id="bt-new-rack-title" className="bt-modal-title">Nuevo portatubos</h3>
+              <p className="bt-modal-sub">Soporte de 6 ranuras monodosis (2×3)</p>
+            </div>
+            <button
+              aria-label="Cerrar"
+              type="button"
+              className="bt-modal-close"
+              onClick={() => setShowCreateModal(false)}
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <form onSubmit={handleCreateRack} className="bt-modal-body">
+            <div>
+              <label
+                htmlFor="bt-tuberacksview-1"
+                style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}
               >
                 Nombre o ubicación
               </label>
-              <input id="bt-tuberacksview-1" aria-label="Nombre o ubicación"
+              <input
+                id="bt-tuberacksview-1"
+                aria-label="Nombre o ubicación"
                 type="text"
                 autoFocus
-                placeholder="Ej. Rack Barra Espresso, Rack Congelador..."
+                className="candy-input"
+                placeholder="Ej. Barra Filtrados, Congelador A..."
                 value={newRackName}
                 onChange={(e) => setNewRackName(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '12px 14px',
-                  borderRadius: 'var(--barista-radius-md)',
-                  border: '2px solid var(--barista-border-hairline)',
-                  backgroundColor: 'var(--barista-bg-elevated)',
-                  color: 'var(--color-text)',
-                  fontSize: '14px',
-                  fontWeight: '600',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                  fontFamily: 'var(--font-body)'
-                }}
+                style={{ width: '100%', minHeight: '44px', fontSize: '16px', margin: 0, boxSizing: 'border-box' }}
               />
-              <p
-                style={{
-                  margin: '8px 0 20px 0',
-                  fontSize: '12px',
-                  color: 'var(--barista-text-secondary)'
-                }}
-              >
-                El portatubos se inicializará automáticamente con 6 ranuras numeradas del 1 al 6.
+              <p style={{ margin: '7px 0 0', fontSize: '12px', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+                Tip: incluye “Congelador” o “Cava” en el nombre para marcar sus tubos como congelados.
               </p>
+            </div>
 
-              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  style={{
-                    padding: '10px 16px',
-                    borderRadius: 'var(--barista-radius-md)',
-                    backgroundColor: 'transparent',
-                    border: '1px solid var(--barista-border-hairline)',
-                    color: 'var(--barista-text-secondary)',
-                    fontWeight: '700',
-                    fontSize: '13px',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={!newRackName.trim()}
-                  style={{
-                    padding: '10px 20px',
-                    borderRadius: 'var(--barista-radius-md)',
-                    backgroundColor: 'var(--barista-accent-honey)',
-                    color: 'var(--on-accent)',
-                    border: 'none',
-                    fontWeight: '600',
-                    fontSize: '13px',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Crear portatubos
-                </button>
-              </div>
-            </form>
-          </div>
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="barista-btn-secondary"
+                onClick={() => setShowCreateModal(false)}
+                style={{ minHeight: '42px', padding: '0 16px', margin: 0 }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={!newRackName.trim()}
+                className="barista-btn-primary"
+                style={{ minHeight: '42px', padding: '0 18px', margin: 0, opacity: newRackName.trim() ? 1 : 0.5 }}
+              >
+                Crear portatubos
+              </button>
+            </div>
+          </form>
         </div>
-      )}
-    </>
+      </div>
+    </ModalPortal>
   );
 }
 
 export function RenameRackModal({ editingRack, handleRenameRack, setEditingRack }) {
+  useEscapeClose(Boolean(editingRack), () => setEditingRack(null));
+  if (!editingRack) return null;
+
   return (
-    <>
-      {/* Modal: Rename Rack */}
-      {editingRack && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 'var(--z-sticky-cta)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            backgroundColor: 'rgba(0, 0, 0, 0.65)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)'
-          }}
-          onClick={(e) => { if (e.target === e.currentTarget) setEditingRack(null); }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            style={{
-              width: '100%',
-              maxWidth: '440px',
-              backgroundColor: 'var(--barista-bg-surface)',
-              borderRadius: 'var(--barista-radius-lg)',
-              border: '2px solid var(--barista-border-hairline)',
-              padding: '20px'
-            }}
-          >
-            <h3
-              style={{
-                margin: '0 0 12px 0',
-                fontSize: '16px',
-                fontWeight: '600',
-                fontFamily: 'var(--font-heading)',
-                color: 'var(--color-text)'
-              }}
+    <ModalPortal>
+      <div
+        className="bt-modal-backdrop"
+        onClick={(e) => { if (e.target === e.currentTarget) setEditingRack(null); }}
+      >
+        <div role="dialog" aria-modal="true" aria-labelledby="bt-rename-rack-title" className="bt-modal-sheet soft-fade-in">
+          <div className="bt-modal-head">
+            <h3 id="bt-rename-rack-title" className="bt-modal-title">Renombrar portatubos</h3>
+            <button
+              aria-label="Cerrar"
+              type="button"
+              className="bt-modal-close"
+              onClick={() => setEditingRack(null)}
             >
-              Renombrar portatubos
-            </h3>
-            <form onSubmit={handleRenameRack}>
-              <input
-                type="text"
-                autoFocus
-                value={editingRack.name}
-                onChange={(e) => setEditingRack({ ...editingRack, name: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '12px 14px',
-                  borderRadius: 'var(--barista-radius-md)',
-                  border: '2px solid var(--barista-border-hairline)',
-                  backgroundColor: 'var(--barista-bg-elevated)',
-                  color: 'var(--color-text)',
-                  fontSize: '14px',
-                  fontWeight: '600',
-                  outline: 'none',
-                  boxSizing: 'border-box'
-                }}
-              />
-              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '16px' }}>
-                <button
-                  type="button"
-                  onClick={() => setEditingRack(null)}
-                  style={{
-                    padding: '8px 14px',
-                    borderRadius: 'var(--r-control)',
-                    backgroundColor: 'transparent',
-                    border: '1px solid var(--barista-border-hairline)',
-                    color: 'var(--barista-text-secondary)'
-                  }}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: 'var(--r-control)',
-                    backgroundColor: 'var(--barista-accent-honey)',
-                    color: 'var(--on-accent)',
-                    border: 'none',
-                    fontWeight: '700'
-                  }}
-                >
-                  Guardar
-                </button>
-              </div>
-            </form>
+              <X size={16} />
+            </button>
           </div>
+
+          <form onSubmit={handleRenameRack} className="bt-modal-body">
+            <input
+              type="text"
+              autoFocus
+              aria-label="Nuevo nombre del portatubos"
+              className="candy-input"
+              value={editingRack.name}
+              onChange={(e) => setEditingRack({ ...editingRack, name: e.target.value })}
+              style={{ width: '100%', minHeight: '44px', fontSize: '16px', margin: 0, boxSizing: 'border-box' }}
+            />
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="barista-btn-secondary"
+                onClick={() => setEditingRack(null)}
+                style={{ minHeight: '42px', padding: '0 16px', margin: 0 }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={!editingRack.name.trim()}
+                className="barista-btn-primary"
+                style={{ minHeight: '42px', padding: '0 18px', margin: 0, opacity: editingRack.name.trim() ? 1 : 0.5 }}
+              >
+                Guardar
+              </button>
+            </div>
+          </form>
         </div>
-      )}
-    </>
+      </div>
+    </ModalPortal>
   );
 }
 
 export function TubeActionsModal({ actionTarget, batches, handleClearSlot, handleConsumeTube, onSelectBatch, setActionTarget }) {
+  useEscapeClose(Boolean(actionTarget), () => setActionTarget(null));
+  if (!actionTarget) return null;
+
+  const { rack, slot, batch } = actionTarget;
+  const fullBatch = (batches || []).find(b => b.id === slot.batch_id) || batch;
+  const roastLevel = slot.roast_level || slot.roast || fullBatch?.roast_level || fullBatch?.roast || '';
+  const roast = getRoast(roastLevel);
+  const rackNameLower = (rack.name || '').toLowerCase();
+  const isRackFrozen = rackNameLower.includes('cava') || rackNameLower.includes('congelador') || rackNameLower.includes('freezer');
+  const freezeDate = slot.freeze_date || slot.frozen_date || fullBatch?.freeze_date || fullBatch?.frozen_date || null;
+  const isFrozen = Boolean((freezeDate && String(freezeDate).trim()) || isRackFrozen);
+
+  const rawDose = slot.dose_weight || fullBatch?.dose_weight || '18.5';
+  const doseText = typeof rawDose === 'number'
+    ? `${rawDose} g`
+    : (String(rawDose).toLowerCase().endsWith('g') ? rawDose : `${rawDose} g`);
+  const remainingStock = slot.remaining_doses !== undefined
+    ? slot.remaining_doses
+    : (fullBatch?.remaining_doses ?? '—');
+
   return (
-    <>
-      {/* Modal: Filled Tube Quick Actions */}
-      {actionTarget && (
+    <ModalPortal>
+      <div
+        className="bt-modal-backdrop"
+        onClick={(e) => { if (e.target === e.currentTarget) setActionTarget(null); }}
+      >
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 'var(--z-sticky-cta)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            backgroundColor: 'rgba(0, 0, 0, 0.65)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)'
-          }}
-          onClick={(e) => { if (e.target === e.currentTarget) setActionTarget(null); }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bt-tube-action-title"
+          className="bt-modal-sheet soft-fade-in"
+          style={roastStyle(roastLevel)}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            style={{
-              width: '100%',
-              maxWidth: '460px',
-              backgroundColor: 'var(--barista-bg-surface)',
-              borderRadius: 'var(--barista-radius-lg)',
-              border: '2px solid var(--barista-border-hairline)',
-              boxShadow: 'var(--barista-shadow-elevated)',
-              overflow: 'hidden',
-              animation: 'fadeInScale 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
-            }}
-          >
-            {/* Header */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '16px 20px',
-                borderBottom: '1px solid var(--barista-border-hairline)',
-                backgroundColor: 'var(--barista-bg-elevated)'
-              }}
-            >
-              <div>
-                <span
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    fontFamily: 'var(--font-mono)',
-                    color: 'var(--barista-accent-honey)'
-                  }}
-                >
-                  Tubo #{actionTarget.slot.position} • {actionTarget.rack.name}
+          {/* Roast / Cryo accent bar matching BatchHeaderCard */}
+          <div style={{ height: '4px', width: '100%', background: isFrozen ? 'var(--cryo)' : 'var(--roast)' }} aria-hidden="true" />
+
+          {/* Header */}
+          <div className="bt-modal-head">
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, fontFamily: 'var(--font-data)', color: 'var(--accent-text)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Tubo #{String(slot.position).padStart(2, '0')} · {rack.name}
                 </span>
-                <h3
-                  style={{
-                    margin: '2px 0 0 0',
-                    fontSize: '18px',
-                    fontWeight: '700',
-                    fontFamily: 'var(--font-heading)',
-                    color: 'var(--color-text)'
-                  }}
-                >
-                  {actionTarget.slot.batch_name || (actionTarget.batch && actionTarget.batch.name)}
-                </h3>
+                {isFrozen && (
+                  <span className="bt-rack-cryo-chip">
+                    <Snowflake size={10} aria-hidden="true" />
+                    Congelado
+                  </span>
+                )}
               </div>
-              <button aria-label="Cerrar"
-                type="button"
-                onClick={() => setActionTarget(null)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '6px',
-                  color: 'var(--barista-text-secondary)'
-                }}
-              >
-                <X size={20} />
-              </button>
+              <h3 id="bt-tube-action-title" className="bt-modal-title">
+                {slot.batch_name || fullBatch?.name || 'Café Especialidad'}
+              </h3>
             </div>
+            <button
+              aria-label="Cerrar"
+              type="button"
+              className="bt-modal-close"
+              onClick={() => setActionTarget(null)}
+            >
+              <X size={16} />
+            </button>
+          </div>
 
-            {/* Content Details */}
-            <div style={{ padding: '20px' }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(2, 1fr)',
-                  gap: '10px',
-                  padding: '12px',
-                  backgroundColor: 'var(--barista-bg-elevated)',
-                  borderRadius: 'var(--barista-radius-md)',
-                  marginBottom: '20px',
-                  border: '1px solid var(--barista-border-hairline)'
-                }}
-              >
-                <div>
-                  <span style={{ fontSize: '12px', color: 'var(--barista-text-muted)', display: 'block' }}>Tostador:</span>
-                  <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--color-text)' }}>
-                    {actionTarget.slot.roaster || (actionTarget.batch && actionTarget.batch.roaster) || 'N/A'}
-                  </span>
-                </div>
-                <div>
-                  <span style={{ fontSize: '12px', color: 'var(--barista-text-muted)', display: 'block' }}>Origen:</span>
-                  <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--color-text)' }}>
-                    {actionTarget.slot.origin || (actionTarget.batch && actionTarget.batch.origin) || 'N/A'}
-                  </span>
-                </div>
-                <div>
-                  <span style={{ fontSize: '12px', color: 'var(--barista-text-muted)', display: 'block' }}>Dosis tubo:</span>
-                  <span style={{ fontSize: '13px', fontWeight: '700', fontFamily: 'var(--font-mono)', color: 'var(--barista-accent-cryo)' }}>
-                    {actionTarget.slot.dose_weight || (actionTarget.batch && actionTarget.batch.dose_weight) || '20.0g'}
-                  </span>
-                </div>
-                <div>
-                  <span style={{ fontSize: '12px', color: 'var(--barista-text-muted)', display: 'block' }}>Stock en Lote:</span>
-                  <span style={{ fontSize: '13px', fontWeight: '700', fontFamily: 'var(--font-mono)', color: 'var(--barista-accent-honey)' }}>
-                    {actionTarget.slot.remaining_doses !== undefined ? actionTarget.slot.remaining_doses : (actionTarget.batch && actionTarget.batch.remaining_doses)} tubos
-                  </span>
-                </div>
+          {/* Body: V6 Spec Grid + Action Hierarchy */}
+          <div className="bt-modal-body">
+            <dl className="bt-spec-grid">
+              <div className="bt-spec-cell">
+                <dt className="bt-spec-k">Tostador</dt>
+                <dd className="bt-spec-v">{slot.roaster || fullBatch?.roaster || 'Especialidad'}</dd>
               </div>
+              <div className="bt-spec-cell">
+                <dt className="bt-spec-k">Origen · Tueste</dt>
+                <dd className="bt-spec-v">
+                  {[slot.origin || fullBatch?.origin, roast.label].filter(Boolean).join(' · ')}
+                </dd>
+              </div>
+              <div className="bt-spec-cell">
+                <dt className="bt-spec-k">Dosis tubo</dt>
+                <dd className="bt-spec-v" style={{ fontFamily: 'var(--font-data)', fontVariantNumeric: 'tabular-nums' }}>
+                  {doseText}
+                </dd>
+              </div>
+              <div className="bt-spec-cell">
+                <dt className="bt-spec-k">Stock en lote</dt>
+                <dd className="bt-spec-v" style={{ fontFamily: 'var(--font-data)', fontVariantNumeric: 'tabular-nums', color: 'var(--accent-text)' }}>
+                  {remainingStock} {remainingStock === 1 ? 'tubo' : 'tubos'}
+                </dd>
+              </div>
+            </dl>
 
-              {/* Action Buttons */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <button
+                type="button"
+                className="barista-btn-primary"
+                onClick={() => handleConsumeTube(rack, slot, { autoStart: true })}
+                style={{ width: '100%', minHeight: '48px', fontSize: '14.5px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', margin: 0 }}
+              >
+                <Play size={16} fill="currentColor" />
+                <span>Preparar con cronómetro</span>
+              </button>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 <button
                   type="button"
-                  onClick={() => handleConsumeTube(actionTarget.rack, actionTarget.slot, { autoStart: true })}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '14px',
-                    borderRadius: 'var(--barista-radius-md)',
-                    backgroundColor: 'var(--barista-accent-honey)',
-                    color: 'var(--on-accent)',
-                    border: 'none',
-                    fontWeight: '700',
-                    fontSize: '15px',
-                    fontFamily: 'var(--font-heading)',
-                    cursor: 'pointer',
-                    boxShadow: 'var(--barista-shadow-honey)'
-                  }}
+                  className="barista-btn-secondary"
+                  onClick={() => handleConsumeTube(rack, slot, { autoStart: false })}
+                  style={{ minHeight: '44px', fontSize: '12.5px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0 }}
                 >
-                  <Coffee size={18} strokeWidth={2.5} />
-                  <span>Preparar con cronómetro</span>
+                  <Edit3 size={14} />
+                  <span>Ajustar (-1)</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => handleConsumeTube(actionTarget.rack, actionTarget.slot, { autoStart: false })}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '12px',
-                    borderRadius: 'var(--barista-radius-md)',
-                    backgroundColor: 'var(--barista-bg-elevated)',
-                    color: 'var(--color-text)',
-                    border: '1.5px solid var(--barista-accent-honey)',
-                    fontWeight: '700',
-                    fontSize: '13.5px',
-                    fontFamily: 'var(--font-heading)',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Edit3 size={16} />
-                  <span>Ajustar receta en ficha (descontar tubo)</span>
-                </button>
-
-                <button
-                  type="button"
+                  className="barista-btn-secondary"
                   onClick={() => {
-                    const fullBatch = (batches || []).find(b => b.id === actionTarget.slot.batch_id) || actionTarget.batch;
                     if (onSelectBatch && fullBatch) onSelectBatch(fullBatch);
                     setActionTarget(null);
                   }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    padding: '11px',
-                    borderRadius: 'var(--barista-radius-md)',
-                    backgroundColor: 'var(--barista-bg-surface)',
-                    color: 'var(--barista-text-primary)',
-                    border: '1px solid var(--barista-border-hairline)',
-                    fontWeight: '600',
-                    fontSize: '13px',
-                    cursor: 'pointer'
-                  }}
+                  style={{ minHeight: '44px', fontSize: '12.5px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0 }}
                 >
-                  <ArrowRight size={15} />
-                  <span>Solo ver ficha (sin descontar tubo)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await handleClearSlot(actionTarget.rack.id, actionTarget.slot.position);
-                    setActionTarget(null);
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    padding: '10px',
-                    borderRadius: 'var(--barista-radius-md)',
-                    backgroundColor: 'transparent',
-                    color: 'var(--barista-accent-danger)',
-                    border: '1px dashed var(--barista-accent-danger)',
-                    fontWeight: '700',
-                    fontSize: '12px',
-                    cursor: 'pointer',
-                    marginTop: '4px'
-                  }}
-                >
-                  <Trash2 size={14} />
-                  <span>Vaciar tubo (sin descontar del inventario)</span>
+                  <ArrowRight size={14} />
+                  <span>Ver ficha</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                className="barista-btn-ghost"
+                onClick={async () => {
+                  await handleClearSlot(rack.id, slot.position);
+                  setActionTarget(null);
+                }}
+                style={{
+                  width: '100%',
+                  minHeight: '40px',
+                  fontSize: '12px',
+                  color: 'var(--bad)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  marginTop: '2px'
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Vaciar ranura (sin descontar stock)</span>
+              </button>
             </div>
           </div>
         </div>
-      )}
-    </>
+      </div>
+    </ModalPortal>
   );
 }

@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { X, Search, Sparkles, Check, Coffee, Layers, Trash2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { X, Search, Check, Coffee, Layers, Trash2 } from 'lucide-react';
+import { getRoast, roastStyle } from '../utils/roast';
 
 export default function SlotAssignModal({
   isOpen,
@@ -17,7 +19,16 @@ export default function SlotAssignModal({
   const [selectedBatchId, setSelectedBatchId] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  if (!isOpen || !rack) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !isSubmitting) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, isSubmitting, onClose]);
+
+  if (!isOpen || !rack || typeof document === 'undefined') return null;
 
   const currentSlot = rack.slots ? rack.slots.find(s => s.position === position) : null;
   const isCurrentlyOccupied = Boolean(currentSlot && currentSlot.batch_id);
@@ -38,13 +49,12 @@ export default function SlotAssignModal({
     return Math.max(0, (batch.remaining_doses || 0) - assignedCount + (isCurrentSlotThisBatch ? 1 : 0));
   };
 
-  // Filter batches: only coffees in tube mode with unassigned stock available (remaining_doses - assignedInRacks > 0)
+  // Filter batches: only coffees in tube mode with unassigned stock available
   const availableBatches = (batches || []).filter(batch => {
     if (!batch || batch.storage_type === 'bag' || (batch.remaining_doses || 0) <= 0) return false;
     return getAvailableForAssignment(batch) > 0;
   });
 
-  // Filter batches by search term, and prioritize coffees with available doses to assign
   const filteredBatches = availableBatches
     .filter(batch => {
       if (!searchTerm.trim()) return true;
@@ -65,7 +75,6 @@ export default function SlotAssignModal({
     });
 
   const emptySlotsCount = rack.slots ? rack.slots.filter(s => !s.batch_id).length : 0;
-
   const selectedBatch = (batches || []).find(b => b.id === selectedBatchId) || null;
   const selectedAvailable = selectedBatch ? getAvailableForAssignment(selectedBatch) : 0;
   const fillableCount = Math.min(emptySlotsCount, selectedAvailable);
@@ -111,20 +120,9 @@ export default function SlotAssignModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 'var(--z-sticky-cta)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)'
-      }}
+      className="bt-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isSubmitting) onClose();
       }}
@@ -133,167 +131,104 @@ export default function SlotAssignModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="slot-assign-title"
-        style={{
-          width: '100%',
-          maxWidth: '520px',
-          maxHeight: '90vh',
-          backgroundColor: 'var(--barista-bg-surface)',
-          borderRadius: 'var(--barista-radius-lg)',
-          border: '2px solid var(--barista-border-hairline)',
-          boxShadow: 'var(--barista-shadow-elevated)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          animation: 'fadeInScale 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
-        }}
+        className="bt-modal-sheet soft-fade-in"
       >
         {/* Header */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '16px 20px',
-            borderBottom: '1px solid var(--barista-border-hairline)',
-            backgroundColor: 'var(--barista-bg-elevated)'
-          }}
-        >
-          <div>
-            <h2
-              id="slot-assign-title"
-              style={{
-                margin: 0,
-                fontSize: '18px',
-                fontWeight: '600',
-                fontFamily: 'var(--font-heading)',
-                color: 'var(--color-text)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <span>Tubo #{position}</span>
-              <span
-                style={{
-                  fontSize: '12px',
-                  fontWeight: '600',
-                  padding: '2px 8px',
-                  borderRadius: 'var(--r-pill)',
-                  backgroundColor: 'var(--barista-bg-surface)',
-                  border: '1px solid var(--barista-border-hairline)',
-                  color: 'var(--barista-text-secondary)'
-                }}
-              >
-                {rack.name}
-              </span>
-            </h2>
-            <p
-              style={{
-                margin: '4px 0 0 0',
-                fontSize: '12px',
-                color: 'var(--barista-text-secondary)'
-              }}
-            >
+        <div className="bt-modal-head">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <h2 id="slot-assign-title" className="bt-modal-title">
+                Tubo #{String(position).padStart(2, '0')}
+              </h2>
+              <span className="bt-rack-tab-count">{rack.name}</span>
+            </div>
+            <p className="bt-modal-sub">
               {isCurrentlyOccupied
-                ? `Actualmente contiene: ${currentSlot.batch_name || 'Lote de café'}`
-                : 'Selecciona el lote de café que deseas colocar en esta posición.'}
+                ? `Contiene: ${currentSlot.batch_name || 'Lote de café'}`
+                : 'Elige un lote de tubos para asignar a esta posición.'}
             </p>
           </div>
 
           <button
             type="button"
+            className="bt-modal-close"
             onClick={onClose}
             disabled={isSubmitting}
             aria-label="Cerrar modal"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              padding: '8px',
-              borderRadius: '50%',
-              cursor: 'pointer',
-              color: 'var(--barista-text-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
           >
-            <X size={20} />
+            <X size={16} />
           </button>
         </div>
 
-        {/* Search Input */}
-        <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--barista-border-hairline)' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              backgroundColor: 'var(--barista-bg-elevated)',
-              borderRadius: 'var(--barista-radius-md)',
-              padding: '8px 12px',
-              border: '1px solid var(--barista-border-hairline)'
-            }}
-          >
-            <Search size={16} color="var(--barista-text-muted)" />
-            <input aria-label="Buscar por café, tostador u origen..."
+        {/* Search Input (Full-Pill matching Inventory) */}
+        <div style={{ padding: '12px 18px 0' }}>
+          <div style={{ position: 'relative' }}>
+            <Search
+              size={15}
+              style={{
+                position: 'absolute',
+                left: '14px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: 'var(--ink-muted)',
+                pointerEvents: 'none'
+              }}
+            />
+            <input
+              aria-label="Buscar por café, tostador u origen"
               type="text"
-              placeholder="Buscar por café, tostador u origen..."
+              className="candy-input"
+              placeholder="Buscar café, tostador u origen..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               style={{
-                flex: 1,
-                border: 'none',
-                background: 'transparent',
-                outline: 'none',
-                fontSize: '14px',
-                color: 'var(--color-text)',
-                fontFamily: 'var(--font-body)'
+                width: '100%',
+                boxSizing: 'border-box',
+                margin: 0,
+                minHeight: '42px',
+                padding: searchTerm ? '0 38px 0 38px' : '0 14px 0 38px',
+                borderRadius: 'var(--r-pill)',
+                background: 'var(--fill)',
+                fontSize: '16px'
               }}
             />
             {searchTerm && (
-              <button aria-label="Cerrar"
+              <button
+                aria-label="Limpiar búsqueda"
                 type="button"
                 onClick={() => setSearchTerm('')}
                 style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '2px',
-                  color: 'var(--barista-text-muted)'
+                  position: 'absolute',
+                  right: '6px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  border: 0,
+                  background: 'var(--surface)',
+                  color: 'var(--ink-muted)',
+                  display: 'inline-grid',
+                  placeItems: 'center',
+                  cursor: 'pointer'
                 }}
               >
-                <X size={14} />
+                <X size={13} />
               </button>
             )}
           </div>
         </div>
 
         {/* Coffee List */}
-        <div
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '12px 20px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            maxHeight: '380px'
-          }}
-        >
+        <div className="bt-modal-body" style={{ maxHeight: '360px', gap: '8px', paddingTop: '12px' }}>
           {filteredBatches.length === 0 ? (
-            <div
-              style={{
-                textAlign: 'center',
-                padding: '32px 16px',
-                color: 'var(--barista-text-muted)'
-              }}
-            >
-              <Coffee size={32} style={{ margin: '0 auto 8px', opacity: 0.5 }} />
-              <p style={{ margin: 0, fontSize: '14px', fontWeight: '600' }}>
-                No se encontraron cafés disponibles.
+            <div style={{ textAlign: 'center', padding: '28px 12px', color: 'var(--ink-muted)' }}>
+              <Coffee size={28} style={{ margin: '0 auto 8px', opacity: 0.45 }} />
+              <p style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: 'var(--ink)' }}>
+                Sin lotes disponibles en tubos
               </p>
-              <p style={{ margin: '4px 0 0 0', fontSize: '12px' }}>
-                Crea un nuevo café en Inventario para poder dosificarlo en tubos.
+              <p style={{ margin: '4px 0 0', fontSize: '12px', lineHeight: 1.4 }}>
+                Registra un lote en formato tubos o libera tubos de otro portatubos.
               </p>
             </div>
           ) : (
@@ -305,15 +240,19 @@ export default function SlotAssignModal({
                 0,
                 (batch.remaining_doses || 0) - assignedInRacks + (isCurrentSlotThisBatch ? 1 : 0)
               );
-              const isOutOfStockForAssignment = availableToAssign <= 0;
-              const isLow = availableToAssign > 0 && availableToAssign <= 2;
+              const isOutOfStock = availableToAssign <= 0;
+              const roast = getRoast(batch.roast_level);
 
               return (
                 <div
                   key={batch.id}
+                  role="button"
+                  tabIndex={0}
+                  className={`bt-assign-row${isSelected ? ' is-selected' : ''}${isOutOfStock ? ' is-disabled' : ''}`}
+                  style={roastStyle(batch.roast_level)}
                   onClick={() => {
                     if (isSubmitting) return;
-                    if (isOutOfStockForAssignment) {
+                    if (isOutOfStock) {
                       if (showToast) {
                         showToast(`Todas las dosis de "${batch.name}" (${assignedInRacks}) ya están en tus portatubos.`, { type: 'info' });
                       }
@@ -321,115 +260,54 @@ export default function SlotAssignModal({
                     }
                     setSelectedBatchId(batch.id);
                   }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '12px 14px',
-                    borderRadius: 'var(--barista-radius-md)',
-                    border: isSelected
-                      ? '2px solid var(--barista-accent-honey)'
-                      : '1px solid var(--barista-border-hairline)',
-                    backgroundColor: isSelected
-                      ? 'var(--barista-instr-bg)'
-                      : 'var(--barista-bg-surface)',
-                    opacity: isOutOfStockForAssignment ? 0.6 : 1,
-                    cursor: isOutOfStockForAssignment ? 'not-allowed' : 'pointer',
-                    transition: 'var(--transition-ui)',
-                    boxShadow: isSelected ? '0 2px 8px rgba(217, 119, 6, 0.15)' : 'none'
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (!isSubmitting && !isOutOfStock) setSelectedBatchId(batch.id);
+                    }
                   }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span
-                        style={{
-                          fontSize: '14px',
-                          fontWeight: '600',
-                          fontFamily: 'var(--font-heading)',
-                          color: isOutOfStockForAssignment ? 'var(--barista-text-muted)' : 'var(--color-text)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis'
-                        }}
-                      >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span className="bt-roast-dot" aria-hidden="true" />
+                      <span style={{
+                        font: '600 14px/1.2 var(--font-display)',
+                        color: 'var(--ink)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}>
                         {batch.name}
                       </span>
-                      {batch.storage_type === 'bag' && (
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: '700',
-                            padding: '2px 6px',
-                            borderRadius: 'var(--r-xs)',
-                            backgroundColor: 'rgba(194, 65, 12, 0.12)',
-                            color: 'var(--brand)',
-                            textTransform: 'uppercase'
-                          }}
-                        >
-                          Bolsa
-                        </span>
-                      )}
-                      {batch.process && (
-                        <span
-                          style={{
-                            fontSize: '12px',
-                            fontWeight: '700',
-                            padding: '2px 6px',
-                            borderRadius: 'var(--r-xs)',
-                            backgroundColor: 'var(--barista-bg-elevated)',
-                            color: 'var(--barista-text-secondary)',
-                            textTransform: 'uppercase'
-                          }}
-                        >
-                          {batch.process}
-                        </span>
-                      )}
                     </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        marginTop: '3px',
-                        fontSize: '12px',
-                        color: 'var(--barista-text-secondary)'
-                      }}
-                    >
-                      <span>{batch.roaster || 'Tostador artesanal'}</span>
-                      {batch.origin && <span>• {batch.origin}</span>}
+                    <div style={{
+                      marginTop: '3px',
+                      fontSize: '12px',
+                      color: 'var(--ink-muted)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis'
+                    }}>
+                      {[roast.label, batch.origin || batch.roaster, batch.process].filter(Boolean).join(' · ')}
                     </div>
                   </div>
 
-                  <div style={{ textAlign: 'right', marginLeft: '12px', flexShrink: 0 }}>
-                    <span
-                      style={{
-                        fontSize: '12px',
-                        fontFamily: 'var(--font-mono)',
-                        fontWeight: '600',
-                        color: isOutOfStockForAssignment
-                          ? 'var(--barista-accent-danger)'
-                          : isLow
-                          ? 'var(--barista-accent-honey)'
-                          : 'var(--barista-accent-cryo)',
-                        display: 'block'
-                      }}
-                    >
-                      {isOutOfStockForAssignment
-                        ? '0 disponibles'
-                        : `${availableToAssign} ${availableToAssign === 1 ? 'tubo libre' : 'tubos libres'}`}
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <span style={{
+                      display: 'block',
+                      font: '700 12px/1.2 var(--font-data)',
+                      fontVariantNumeric: 'tabular-nums',
+                      color: isOutOfStock ? 'var(--bad)' : 'var(--accent-text)'
+                    }}>
+                      {availableToAssign} {availableToAssign === 1 ? 'libre' : 'libres'}
                     </span>
-                    <span
-                      style={{
-                        fontSize: '12px',
-                        fontFamily: 'var(--font-mono)',
-                        color: 'var(--barista-text-muted)',
-                        display: 'block'
-                      }}
-                    >
-                      {isOutOfStockForAssignment
-                        ? `(${assignedInRacks} en racks)`
-                        : `de ${batch.remaining_doses || 0} en stock`}
+                    <span style={{
+                      display: 'block',
+                      font: '500 11px/1.2 var(--font-data)',
+                      fontVariantNumeric: 'tabular-nums',
+                      color: 'var(--ink-muted)'
+                    }}>
+                      {batch.dose_weight || '18g'} · {batch.remaining_doses || 0} stock
                     </span>
                   </div>
                 </div>
@@ -439,113 +317,56 @@ export default function SlotAssignModal({
         </div>
 
         {/* Footer Actions */}
-        <div
-          style={{
-            padding: '16px 20px',
-            borderTop: '1px solid var(--barista-border-hairline)',
-            backgroundColor: 'var(--barista-bg-elevated)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px'
-          }}
-        >
+        <div className="bt-modal-foot">
           {selectedBatchId ? (
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <button
                 type="button"
+                className="barista-btn-primary"
                 disabled={isSubmitting || selectedAvailable <= 0}
                 onClick={() => handleAssignSingle()}
-                style={{
-                  flex: 1,
-                  minWidth: '160px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  padding: '10px 16px',
-                  backgroundColor: selectedAvailable > 0 ? 'var(--barista-accent-honey)' : 'var(--barista-text-disabled)',
-                  color: 'var(--on-accent)',
-                  border: 'none',
-                  borderRadius: 'var(--barista-radius-md)',
-                  fontWeight: '700',
-                  fontSize: '13px',
-                  cursor: selectedAvailable > 0 ? 'pointer' : 'not-allowed',
-                  transition: 'opacity 0.15s ease'
-                }}
+                style={{ width: '100%', minHeight: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0 }}
               >
                 <Check size={16} />
-                <span>Asignar solo al Tubo #{position}</span>
+                <span>Asignar al Tubo #{String(position).padStart(2, '0')}</span>
               </button>
 
               {emptySlotsCount > 1 && fillableCount > 1 && (
                 <button
                   type="button"
+                  className="barista-btn-secondary"
                   disabled={isSubmitting}
                   onClick={() => handleFillAll()}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    padding: '10px 14px',
-                    backgroundColor: 'var(--barista-bg-surface)',
-                    color: 'var(--barista-text-primary)',
-                    border: '1px solid var(--barista-border-hairline)',
-                    borderRadius: 'var(--barista-radius-md)',
-                    fontWeight: '700',
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                    transition: 'var(--transition-ui)'
-                  }}
-                  title={`Llenar hasta ${fillableCount} ranuras vacías de este rack con este café`}
+                  style={{ width: '100%', minHeight: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0, fontSize: '13px' }}
                 >
-                  <Layers size={16} color="var(--barista-accent-honey)" />
+                  <Layers size={15} />
                   <span>
-                    Llenar vacíos ({fillableCount}{fillableCount < emptySlotsCount ? ` de ${emptySlotsCount}` : ''})
+                    Llenar {fillableCount} ranuras vacías{fillableCount < emptySlotsCount ? ` (de ${emptySlotsCount})` : ''}
                   </span>
                 </button>
               )}
             </div>
           ) : (
-            <p
-              style={{
-                margin: 0,
-                fontSize: '12px',
-                textAlign: 'center',
-                color: 'var(--barista-text-muted)'
-              }}
-            >
-              Selecciona un café de la lista para asignarlo a esta ranura.
+            <p style={{ margin: 0, fontSize: '12px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+              Selecciona un café para colocarlo en este tubo.
             </p>
           )}
 
           {isCurrentlyOccupied && (
             <button
               type="button"
+              className="barista-btn-ghost"
               disabled={isSubmitting}
               onClick={handleClear}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                padding: '8px 12px',
-                backgroundColor: 'transparent',
-                color: 'var(--barista-accent-danger)',
-                border: '1px dashed var(--barista-accent-danger)',
-                borderRadius: 'var(--barista-radius-md)',
-                fontWeight: '600',
-                fontSize: '12px',
-                cursor: 'pointer',
-                marginTop: '4px'
-              }}
+              style={{ width: '100%', minHeight: '38px', fontSize: '12px', color: 'var(--bad)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0 }}
             >
               <Trash2 size={14} />
-              <span>Vaciar este tubo (sin descontar dosis)</span>
+              <span>Vaciar ranura (sin descontar dosis)</span>
             </button>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

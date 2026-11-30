@@ -1,21 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { confirmDialog } from '../utils/confirmDialog';
-import { Plus, Coffee, MoreVertical, Trash2, Edit3, Layers, Check, X, RefreshCw, AlertCircle, ArrowRight, Zap, Snowflake, FlaskConical, ChevronUp, ChevronDown } from 'lucide-react';
+import { Plus, MoreHorizontal, Trash2, Edit3, Layers, RefreshCw, AlertCircle, Snowflake, FlaskConical } from 'lucide-react';
 import { apiUrl } from '../utils/api';
+import { getRoast, roastStyle } from '../utils/roast';
 import SlotAssignModal from './SlotAssignModal';
 import { NewRackModal, RenameRackModal, TubeActionsModal } from './racks/RackModals';
 
-// Helpers for Swiss Tube aesthetic
-const getRoastDotColor = (roast) => {
-  const r = String(roast || '').toLowerCase();
-  if (r.includes('oscuro') || r.includes('dark') || r.includes('frances') || r.includes('italiano')) {
-    return 'var(--ink-muted)';
-  }
-  if (r.includes('medio') || r.includes('medium')) {
-    return 'var(--accent-strong)';
-  }
-  return 'var(--accent)';
-};
+const BACK_ROW = [4, 5, 6];
+const FRONT_ROW = [1, 2, 3];
 
 export default function TubeRacksView({ batches, currentUser, onRequireAuth, onSelectBatch, onRefreshBatches, showToast }) {
   const [racks, setRacks] = useState([]);
@@ -107,7 +99,7 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
       setSelectedRackId(data.rack.id);
       setNewRackName('');
       setShowCreateModal(false);
-      if (showToast) showToast(`Portatubos "${data.rack.name}" creado con éxito `, { type: 'success' });
+      if (showToast) showToast(`Portatubos "${data.rack.name}" creado con éxito.`, { type: 'success' });
     } catch (err) {
       if (showToast) showToast(err.message, { type: 'error' });
     }
@@ -144,7 +136,7 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
         const remaining = prev.filter(r => r.id !== rackId);
         setSelectedRackId(curr => {
           if (curr === rackId) {
-            return remaining[0]?.id || null;
+            return remaining.length > 1 ? 'all' : (remaining[0]?.id || 'all');
           }
           return curr;
         });
@@ -335,890 +327,366 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
   const totalSlots = racks.length * 6;
   const occupiedSlots = racks.reduce((acc, r) => acc + (r.slots ? r.slots.filter(s => s.batch_id).length : 0), 0);
   const activeRack = racks.find(r => r.id === selectedRackId) || racks[0] || null;
+  const visibleRacks = selectedRackId === 'all' ? racks : (activeRack ? [activeRack] : []);
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', paddingBottom: '90px', width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'hidden' }}>
-      {/* Top Banner / Summary */}
+  const openCreateModal = () => {
+    if (!currentUser && onRequireAuth) {
+      onRequireAuth();
+      return;
+    }
+    setShowCreateModal(true);
+  };
+
+  const renderTubeSlot = (rack, position, isRackFrozen) => {
+    const slot = rack.slots ? rack.slots.find(s => s.position === position) : null;
+    const isFilled = Boolean(slot && slot.batch_id);
+    const posLabel = String(position).padStart(2, '0');
+
+    if (!isFilled) {
+      return (
+        <div
+          key={position}
+          className="bt-tube is-empty"
+          role="button"
+          tabIndex={0}
+          aria-label={`Tubo ${posLabel} libre en ${rack.name}. Toca para asignar café`}
+          onClick={() => setAssignTarget({ rack, position })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setAssignTarget({ rack, position });
+            }
+          }}
+        >
+          <span className="bt-tube-well" aria-hidden="true">
+            <Plus size={15} strokeWidth={2.2} />
+          </span>
+          <span className="bt-tube-empty-label">{posLabel} · Libre</span>
+        </div>
+      );
+    }
+
+    const matchedBatch = (batches || []).find(b => b.id === slot.batch_id) || null;
+    const batchName = slot.batch_name || matchedBatch?.name || 'Café Especialidad';
+    const origin = slot.origin || matchedBatch?.origin || '';
+    const process = slot.process || slot.proceso || matchedBatch?.process || matchedBatch?.proceso || '';
+    const subtitle = origin || process || matchedBatch?.roaster || 'Monodosis';
+    const rawDose = slot.dose_weight || matchedBatch?.dose_weight || '18.5';
+    const doseWeight = typeof rawDose === 'number'
+      ? `${rawDose}g`
+      : (String(rawDose).toLowerCase().endsWith('g') ? rawDose : `${rawDose}g`);
+    const roastLevel = slot.roast_level || slot.roast || matchedBatch?.roast_level || matchedBatch?.roast || '';
+    const roast = getRoast(roastLevel);
+    const freezeDate = slot.freeze_date || slot.frozen_date || matchedBatch?.freeze_date || matchedBatch?.frozen_date || null;
+    const isFrozen = Boolean((freezeDate && String(freezeDate).trim()) || isRackFrozen);
+
+    return (
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '12px',
-          padding: '16px 20px',
-          backgroundColor: 'var(--barista-bg-surface)',
-          borderRadius: 'var(--barista-radius-lg)',
-          border: '1px solid var(--barista-border-hairline)',
-          boxShadow: 'var(--barista-shadow-card)'
+        key={position}
+        className={`bt-tube is-filled${isFrozen ? ' is-frozen' : ''}`}
+        style={roastStyle(roastLevel)}
+        role="button"
+        tabIndex={0}
+        aria-label={`Tubo ${posLabel}: ${batchName}, ${doseWeight}, tueste ${roast.label.toLowerCase()}${isFrozen ? ', congelado' : ''}`}
+        onClick={() => setActionTarget({ rack, slot, batch: matchedBatch || slot })}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setActionTarget({ rack, slot, batch: matchedBatch || slot });
+          }
         }}
       >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <h2
-              style={{
-                margin: 0,
-                fontSize: '18px',
-                fontWeight: '700',
-                fontFamily: 'var(--font-heading)',
-                color: 'var(--color-text)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px'
-              }}
-            >
-              <FlaskConical size={18} color="var(--barista-accent-honey)" strokeWidth={2.3} />
-              <span>Portatubos (2×3)</span>
-            </h2>
-            <span
-              style={{
-                fontSize: '12px',
-                fontFamily: 'var(--font-mono)',
-                fontWeight: '600',
-                padding: '3px 8px',
-                borderRadius: 'var(--r-pill)',
-                backgroundColor: 'var(--barista-instr-bg)',
-                color: 'var(--barista-accent-honey)',
-                border: '1px solid var(--barista-instr-border)'
-              }}
-            >
-              {occupiedSlots} / {totalSlots} tubos ocupados en total
-            </span>
-          </div>
-          <p
-            style={{
-              margin: '4px 0 0 0',
-              fontSize: '12px',
-              color: 'var(--barista-text-secondary)'
-            }}
-          >
-            Mapeo táctil de dosis individuales en soportes de 6 tubos. Toca un tubo para extraer o asignar.
-          </p>
+        <div className="bt-tube-cap" aria-hidden="true" />
+
+        <div className="bt-tube-top">
+          <span className="bt-tube-pos">{posLabel}</span>
+          {isFrozen ? (
+            <Snowflake size={11} color="var(--cryo)" strokeWidth={2.4} aria-hidden="true" />
+          ) : (
+            <span className="bt-roast-dot" style={{ width: '7px', height: '7px' }} aria-hidden="true" />
+          )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button aria-label="Actualizar"
+        <div className="bt-tube-vial">{doseWeight}</div>
+
+        <div className="bt-tube-info">
+          <span className="bt-tube-name" title={batchName}>{batchName}</span>
+          <span className="bt-tube-origin" title={subtitle}>{subtitle}</span>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="bt-racks-wrap soft-fade-in">
+      {/* Compact Editorial Toolbar Strip (matches Inventory TU CAVA strip) */}
+      <div className="bt-racks-toolbar">
+        <span className="bt-racks-eyebrow">
+          {racks.length > 0
+            ? `Portatubos · ${occupiedSlots}/${totalSlots} ocupados`
+            : 'Portatubos (0)'}
+        </span>
+
+        <div className="bt-racks-actions">
+          <button
             type="button"
+            className="bt-racks-refresh"
             onClick={fetchRacks}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '8px',
-              borderRadius: 'var(--barista-radius-md)',
-              backgroundColor: 'var(--barista-bg-elevated)',
-              border: '1px solid var(--barista-border-hairline)',
-              color: 'var(--barista-text-secondary)',
-              cursor: 'pointer'
-            }}
+            aria-label="Actualizar portatubos"
             title="Refrescar portatubos"
           >
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>
 
           <button
             type="button"
-            onClick={() => {
-              if (!currentUser && onRequireAuth) {
-                onRequireAuth();
-                return;
-              }
-              setShowCreateModal(true);
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '8px 14px',
-              borderRadius: 'var(--barista-radius-md)',
-              backgroundColor: 'var(--barista-accent-honey)',
-              color: 'var(--on-accent)',
-              border: 'none',
-              fontWeight: '600',
-              fontSize: '13px',
-              fontFamily: 'var(--font-heading)',
-              cursor: 'pointer',
-              boxShadow: 'var(--barista-shadow-honey)'
-            }}
+            className="bt-racks-add"
+            onClick={openCreateModal}
           >
-            <Plus size={16} strokeWidth={3} />
-            <span>Nuevo portatubos</span>
+            <Plus size={15} strokeWidth={2.6} />
+            <span>Nuevo</span>
           </button>
         </div>
       </div>
 
-      {/* Loading & Error States */}
+      {/* Loading Skeletons */}
       {loading && racks.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--barista-text-muted)' }}>
-          <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 12px' }} />
-          <p style={{ margin: 0, fontWeight: '600' }}>Cargando portatubos...</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {[1, 2].map((i) => (
+            <div key={i} className="bt-rack-card skeleton-card">
+              <div className="skeleton-line" style={{ width: '48%', height: '16px' }} />
+              <div className="bt-rack-row">
+                {[1, 2, 3].map((j) => (
+                  <div key={j} className="skeleton-line" style={{ height: '104px', borderRadius: '14px' }} />
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
+      {/* Error State */}
       {error && (
         <div
           style={{
-            padding: '16px',
+            padding: '12px 14px',
             borderRadius: 'var(--r-control)',
-            backgroundColor: 'var(--barista-accent-danger-bg)',
-            color: 'var(--barista-accent-danger-text)',
+            background: 'var(--bad-bg, rgba(220, 38, 38, 0.1))',
+            color: 'var(--bad)',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            fontSize: '14px'
+            fontSize: '13px',
+            fontWeight: 600
           }}
         >
-          <AlertCircle size={18} />
+          <AlertCircle size={16} />
           <span>{error}</span>
         </div>
       )}
 
       {/* Empty State */}
       {!loading && racks.length === 0 && !error && (
-        <div
-          style={{
-            textAlign: 'center',
-            padding: '48px 24px',
-            backgroundColor: 'var(--barista-bg-surface)',
-            borderRadius: 'var(--barista-radius-lg)',
-            border: '2px dashed var(--barista-border-hairline)'
-          }}
-        >
-          <div
-            style={{
-              width: '64px',
-              height: '64px',
-              borderRadius: '50%',
-              backgroundColor: 'var(--barista-bg-elevated)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 16px',
-              border: '2px solid var(--barista-border-hairline)'
-            }}
-          >
-            <Coffee size={32} color="var(--barista-accent-honey)" />
+        <div className="bt-racks-empty">
+          <div className="bt-racks-empty-icon">
+            <FlaskConical size={24} strokeWidth={2} />
           </div>
-          <h3
-            style={{
-              margin: '0 0 8px 0',
-              fontSize: '18px',
-              fontWeight: '700',
-              fontFamily: 'var(--font-heading)',
-              color: 'var(--color-text)'
-            }}
-          >
-            Aún no tienes portatubos registrados
+          <h3 style={{ margin: 0, font: '700 17px/1.2 var(--font-display)', letterSpacing: '-0.02em', color: 'var(--ink)' }}>
+            Sin portatubos registrados
           </h3>
-          <p
-            style={{
-              margin: '0 0 20px 0',
-              fontSize: '14px',
-              color: 'var(--barista-text-secondary)',
-              maxWidth: '380px',
-              marginLeft: 'auto',
-              marginRight: 'auto'
-            }}
-          >
-            Organiza tus tubos de monodosis en soportes de 2×3 (6 tubos por soporte) para saber exactamente qué café tienes listo para extraer.
+          <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.45, color: 'var(--ink-muted)', maxWidth: '300px' }}>
+            Mapea tus monodosis en soportes de 6 tubos (2×3) para elegir y preparar tu café en un toque.
           </p>
           <button
             type="button"
-            onClick={() => {
-              if (!currentUser && onRequireAuth) {
-                onRequireAuth();
-              } else {
-                setShowCreateModal(true);
-              }
-            }}
-            style={{
-              padding: '12px 24px',
-              backgroundColor: 'var(--barista-accent-honey)',
-              color: 'var(--on-accent)',
-              border: 'none',
-              borderRadius: 'var(--barista-radius-pill)',
-              fontWeight: '600',
-              fontSize: '14px',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
+            className="barista-btn-primary"
+            onClick={openCreateModal}
+            style={{ minHeight: '44px', padding: '0 20px', marginTop: '6px', display: 'inline-flex', alignItems: 'center', gap: '7px' }}
           >
-            <Plus size={18} strokeWidth={2.5} />
-            <span>{!currentUser ? 'Inicia sesión para crear portatubos' : 'Crear mi primer portatubos (2×3)'}</span>
+            <Plus size={16} strokeWidth={2.5} />
+            <span>{!currentUser ? 'Iniciar sesión' : 'Crear portatubos'}</span>
           </button>
         </div>
       )}
 
-      {/* Horizontal Pill-Tab Navigation Bar */}
-      {racks.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            width: '100%',
-            maxWidth: '100%',
-            boxSizing: 'border-box'
-          }}
-        >
-          <div
-            className="hide-scrollbar"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              overflowX: 'auto',
-              padding: '2px 2px 6px 2px',
-              WebkitOverflowScrolling: 'touch',
-              scrollbarWidth: 'none',
-              msOverflowStyle: 'none',
-              flex: 1
+      {/* Horizontal Pill Filter Tabs (only when multiple racks exist) */}
+      {racks.length > 1 && (
+        <div className="bt-racks-tabs" role="tablist" aria-label="Filtrar portatubos">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedRackId === 'all'}
+            className={`bt-rack-tab${selectedRackId === 'all' ? ' is-active' : ''}`}
+            onClick={() => {
+              setSelectedRackId('all');
+              setOpenRackMenuId(null);
             }}
-            role="tablist"
-            aria-label="Portatubos disponibles"
           >
-            {/* Tab: Todos los Portatubos */}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selectedRackId === 'all'}
-              onClick={() => {
-                setSelectedRackId('all');
-                setOpenRackMenuId(null);
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: 'var(--barista-radius-pill)',
-                border: selectedRackId === 'all'
-                  ? '1.5px solid var(--color-crimson)'
-                  : '1px solid var(--barista-border-hairline)',
-                backgroundColor: selectedRackId === 'all'
-                  ? 'var(--color-crimson)'
-                  : 'var(--barista-bg-elevated)',
-                color: selectedRackId === 'all' ? 'var(--on-accent)' : 'var(--barista-text-secondary)',
-                fontWeight: selectedRackId === 'all' ? '800' : '600',
-                fontSize: '13px',
-                fontFamily: 'var(--font-heading)',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-                transition: 'var(--transition-ui)',
-                boxShadow: selectedRackId === 'all'
-                  ? 'var(--shadow-1)'
-                  : 'none'
-              }}
-            >
-              <span>Todos ({racks.length})</span>
-              <span
-                style={{
-                  fontSize: '12px',
-                  fontFamily: 'var(--font-mono)',
-                  fontWeight: '600',
-                  padding: '2px 7px',
-                  borderRadius: 'var(--r-pill)',
-                  backgroundColor: selectedRackId === 'all'
-                    ? 'rgba(0, 0, 0, 0.14)'
-                    : 'var(--barista-bg-surface)',
-                  color: selectedRackId === 'all' ? 'var(--on-accent)' : 'var(--barista-text-secondary)',
-                  border: selectedRackId === 'all'
-                    ? '1px solid rgba(255, 255, 255, 0.25)'
-                    : '1px solid var(--barista-border-hairline)'
+            <span>Todos</span>
+            <span className="bt-rack-tab-count">{occupiedSlots}/{totalSlots}</span>
+          </button>
+
+          {racks.map((rack) => {
+            const isSelected = selectedRackId === rack.id;
+            const occupiedInThisRack = rack.slots ? rack.slots.filter(s => s.batch_id).length : 0;
+            return (
+              <button
+                key={rack.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                className={`bt-rack-tab${isSelected ? ' is-active' : ''}`}
+                onClick={() => {
+                  setSelectedRackId(rack.id);
+                  setOpenRackMenuId(null);
                 }}
               >
-                {occupiedSlots}/{totalSlots}
-              </span>
-            </button>
-
-            {/* Individual Rack Tabs */}
-            {racks.map((rack) => {
-              const isSelected = selectedRackId === rack.id;
-              const occupiedInThisRack = rack.slots ? rack.slots.filter(s => s.batch_id).length : 0;
-
-              return (
-                <button
-                  key={rack.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    setSelectedRackId(rack.id);
-                    setOpenRackMenuId(null);
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '8px 16px',
-                    borderRadius: 'var(--barista-radius-pill)',
-                    border: isSelected
-                      ? '1.5px solid var(--color-crimson)'
-                      : '1px solid var(--barista-border-hairline)',
-                    backgroundColor: isSelected
-                      ? 'var(--color-crimson)'
-                      : 'var(--barista-bg-elevated)',
-                    color: isSelected ? 'var(--on-accent)' : 'var(--barista-text-secondary)',
-                    fontWeight: isSelected ? '800' : '600',
-                    fontSize: '13px',
-                    fontFamily: 'var(--font-heading)',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                    transition: 'var(--transition-ui)',
-                    boxShadow: isSelected
-                      ? 'var(--shadow-1)'
-                      : 'none'
-                  }}
-                >
-                  <span>{rack.name}</span>
-                  <span
-                    style={{
-                      fontSize: '12px',
-                      fontFamily: 'var(--font-mono)',
-                      fontWeight: '600',
-                      padding: '2px 7px',
-                      borderRadius: 'var(--r-pill)',
-                      backgroundColor: isSelected
-                        ? 'color-mix(in oklab, var(--on-accent) 16%, transparent)'
-                        : 'var(--surface)',
-                      color: isSelected ? 'var(--on-accent)' : 'var(--ink-muted)',
-                      border: isSelected
-                        ? '1px solid color-mix(in oklab, var(--on-accent) 30%, transparent)'
-                        : '1px solid var(--line)'
-                    }}
-                  >
-                    {occupiedInThisRack}/6
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                <span>{rack.name}</span>
+                <span className="bt-rack-tab-count">{occupiedInThisRack}/6</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {/* Racks List: either all stacked or single selected rack */}
-      {racks.length > 0 && (() => {
-        // Define reusable render function for any rack
-        const renderRackCard = (rack, isSingleView = false) => {
-          if (!rack) return null;
-          const occupiedInRack = rack.slots ? rack.slots.filter(s => s.batch_id).length : 0;
-          const isMenuOpen = openRackMenuId === rack.id;
-          const rackNameLower = (rack.name || '').toLowerCase();
-          const isRackFrozen = rackNameLower.includes('cava') || rackNameLower.includes('congelador') || rackNameLower.includes('freezer');
+      {/* Rack Cards */}
+      {visibleRacks.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {visibleRacks.map((rack) => {
+            const occupiedInRack = rack.slots ? rack.slots.filter(s => s.batch_id).length : 0;
+            const isMenuOpen = openRackMenuId === rack.id;
+            const rackNameLower = (rack.name || '').toLowerCase();
+            const isRackFrozen = rackNameLower.includes('cava') || rackNameLower.includes('congelador') || rackNameLower.includes('freezer');
 
-          return (
-            <div
-              key={rack.id}
-              style={{
-                backgroundColor: 'var(--surface)',
-                borderRadius: 'var(--r-card)',
-                border: '1px solid var(--line)',
-                boxShadow: 'var(--shadow-1)',
-                overflow: 'hidden',
-                width: '100%',
-                maxWidth: '100%',
-                boxSizing: 'border-box'
-              }}
-            >
-              {/* Rack Header */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '12px 14px',
-                  backgroundColor: 'var(--surface)',
-                  borderBottom: '1px solid var(--line)',
-                  position: 'relative',
-                  width: '100%',
-                  boxSizing: 'border-box'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
-                  <span
-                    style={{
-                      width: '10px',
-                      height: '10px',
-                      borderRadius: '50%',
-                      flexShrink: 0,
-                      backgroundColor:
-                        occupiedInRack === 6
-                          ? 'var(--barista-accent-mint)'
-                          : occupiedInRack > 0
-                          ? 'var(--barista-accent-honey)'
-                          : 'var(--barista-text-muted)'
-                    }}
-                  />
-                  <h3
-                    style={{
-                      margin: 0,
-                      fontSize: '15px',
-                      fontWeight: '600',
-                      fontFamily: 'var(--font-heading)',
-                      color: 'var(--color-text)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis'
-                    }}
-                    title={rack.name}
-                  >
-                    {rack.name}
-                  </h3>
-                  <span
-                    style={{
-                      fontSize: '12px',
-                      fontFamily: 'var(--font-mono)',
-                      fontWeight: '700',
-                      padding: '2px 6px',
-                      borderRadius: 'var(--r-pill)',
-                      backgroundColor: 'var(--barista-bg-surface)',
-                      border: '1px solid var(--barista-border-hairline)',
-                      color: 'var(--barista-text-secondary)',
-                      flexShrink: 0
-                    }}
-                  >
-                    {occupiedInRack} / 6 tubos
-                  </span>
-                </div>
+            return (
+              <section key={rack.id} className="bt-rack-card" aria-label={`Portatubos ${rack.name}`}>
+                {/* Rack Header */}
+                <div className="bt-rack-head">
+                  <div className="bt-rack-title-wrap">
+                    <div className="bt-rack-name-row">
+                      <h3 className="bt-rack-name" title={rack.name}>{rack.name}</h3>
+                      {isRackFrozen && (
+                        <span className="bt-rack-cryo-chip">
+                          <Snowflake size={10} aria-hidden="true" />
+                          Frío
+                        </span>
+                      )}
+                    </div>
+                    <div className="bt-rack-meta">
+                      <div className="bt-rack-pips" aria-hidden="true">
+                        {[1, 2, 3, 4, 5, 6].map((pos) => {
+                          const s = rack.slots ? rack.slots.find(item => item.position === pos) : null;
+                          const filled = Boolean(s && s.batch_id);
+                          return (
+                            <span
+                              key={pos}
+                              className={`bt-rack-pip${filled ? (isRackFrozen ? ' is-frozen' : ' is-filled') : ''}`}
+                            />
+                          );
+                        })}
+                      </div>
+                      <span className="bt-rack-count">{occupiedInRack}/6 tubos</span>
+                    </div>
+                  </div>
 
-                <div style={{ position: 'relative', flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenRackMenuId(isMenuOpen ? null : rack.id)}
-                    aria-label={`Opciones del portatubos ${rack.name}`}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      padding: '4px',
-                      borderRadius: 'var(--r-control)',
-                      cursor: 'pointer',
-                      color: 'var(--barista-text-secondary)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}
-                  >
-                    <MoreVertical size={18} />
-                  </button>
+                  <div style={{ position: 'relative', flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className="bt-rack-menu-btn"
+                      onClick={() => setOpenRackMenuId(isMenuOpen ? null : rack.id)}
+                      aria-label={`Opciones del portatubos ${rack.name}`}
+                      aria-expanded={isMenuOpen}
+                    >
+                      <MoreHorizontal size={17} />
+                    </button>
 
-                  {/* Dropdown Menu */}
-                  {isMenuOpen && (
-                    <>
-                      <div
-                        style={{
-                          position: 'fixed',
-                          inset: 0,
-                          zIndex: 40
-                        }}
-                        onClick={() => setOpenRackMenuId(null)}
-                        aria-hidden="true"
-                      />
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: '100%',
-                          right: 0,
-                          zIndex: 50,
-                          marginTop: '4px',
-                          width: '200px',
-                          backgroundColor: 'var(--barista-bg-surface)',
-                          borderRadius: 'var(--r-control)',
-                          border: '1px solid var(--barista-border-hairline)',
-                          boxShadow: 'var(--barista-shadow-elevated)',
-                          padding: '6px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '2px'
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingRack({ id: rack.id, name: rack.name });
-                            setOpenRackMenuId(null);
-                          }}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            padding: '8px 10px',
-                            background: 'none',
-                            border: 'none',
-                            borderRadius: 'var(--r-control)',
-                            fontSize: '13px',
-                            fontWeight: '600',
-                            color: 'var(--barista-text-primary)',
-                            cursor: 'pointer',
-                            textAlign: 'left'
-                          }}
-                        >
-                          <Edit3 size={15} />
-                          <span>Renombrar</span>
-                        </button>
-
-                        {occupiedInRack > 0 && (
+                    {isMenuOpen && (
+                      <>
+                        <div
+                          style={{ position: 'fixed', inset: 0, zIndex: 40 }}
+                          onClick={() => setOpenRackMenuId(null)}
+                          aria-hidden="true"
+                        />
+                        <div className="bt-rack-popover soft-fade-in">
                           <button
                             type="button"
-                            onClick={() => handleEmptyRack(rack.id)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              padding: '8px 10px',
-                              background: 'none',
-                              border: 'none',
-                              borderRadius: 'var(--r-control)',
-                              fontSize: '13px',
-                              fontWeight: '600',
-                              color: 'var(--barista-accent-danger)',
-                              cursor: 'pointer',
-                              textAlign: 'left'
+                            className="bt-rack-popover-item"
+                            onClick={() => {
+                              setEditingRack({ id: rack.id, name: rack.name });
+                              setOpenRackMenuId(null);
                             }}
                           >
-                            <Layers size={15} />
-                            <span>Vaciar todo el rack</span>
+                            <Edit3 size={15} />
+                            <span>Renombrar</span>
                           </button>
-                        )}
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRack(rack.id)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            padding: '8px 10px',
-                            background: 'none',
-                            border: 'none',
-                            borderRadius: 'var(--r-control)',
-                            fontSize: '13px',
-                            fontWeight: '600',
-                            color: 'var(--barista-accent-danger)',
-                            cursor: 'pointer',
-                            textAlign: 'left'
-                          }}
-                        >
-                          <Trash2 size={15} />
-                          <span>Eliminar portatubos</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Editorial V6 Rack Grid Body (2x3) */}
-              <div
-                style={{
-                  padding: '10px',
-                  backgroundColor: 'var(--fill)',
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box'
-                }}
-              >
-                {/* Stand Orientation Header: Back Row (#04-#06) above, Front Row (#01-#03) below */}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '8px',
-                    padding: '0 2px',
-                    fontSize: '11px',
-                    fontFamily: 'var(--font-mono)',
-                    fontWeight: '600',
-                    letterSpacing: '0.3px'
-                  }}
-                >
-                  <span style={{ color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <ChevronUp size={13} aria-hidden="true" />
-                    <span>Atrás (#04–#06)</span>
-                  </span>
-                  <span style={{ color: 'var(--accent-text)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <ChevronDown size={13} aria-hidden="true" />
-                    <span>Frente (#01–#03)</span>
-                  </span>
-                </div>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                    gap: '7px',
-                    width: '100%',
-                    maxWidth: '100%',
-                    boxSizing: 'border-box'
-                  }}
-                >
-                    {/* Frontal visual ordering: Row 1 (top) = [4, 5, 6] (posterior), Row 2 (bottom) = [1, 2, 3] (frontal) */}
-                    {[4, 5, 6, 1, 2, 3].map((position) => {
-                      const slot = rack.slots ? rack.slots.find(s => s.position === position) : null;
-                      const isFilled = Boolean(slot && slot.batch_id);
-
-                      // Match with batch in batches list for full info if needed
-                      const matchedBatch = isFilled ? (batches || []).find(b => b.id === slot.batch_id) : null;
-                      const batchName = (slot && slot.batch_name) || (matchedBatch && matchedBatch.name) || 'Café Especialidad';
-                      const origin = (slot && slot.origin) || (matchedBatch && matchedBatch.origin) || '';
-                      const process = (slot && (slot.process || slot.proceso)) || (matchedBatch && (matchedBatch.process || matchedBatch.proceso)) || '';
-                      const parts = [origin, process].filter(Boolean);
-                      const subtitle = parts.length > 0 ? parts.join(' • ') : 'Monodosis';
-                      const rawDose = (slot && slot.dose_weight) || (matchedBatch && matchedBatch.dose_weight) || '18.5';
-                      const doseWeight = typeof rawDose === 'number'
-                        ? `${rawDose}g`
-                        : (String(rawDose).endsWith('g') ? rawDose : `${rawDose}g`);
-
-                      const roastLevel = (slot && (slot.roast_level || slot.roast)) || (matchedBatch && (matchedBatch.roast_level || matchedBatch.roast)) || '';
-
-                      const freezeDate = (slot && (slot.freeze_date || slot.frozen_date)) || (matchedBatch && (matchedBatch.freeze_date || matchedBatch.frozen_date)) || null;
-                      const isBatchFrozen = Boolean(freezeDate && String(freezeDate).trim() !== '');
-                      const isFrozen = isFilled && (isBatchFrozen || isRackFrozen);
-
-                      return (
-                        <div
-                          key={position}
-                          onClick={() => {
-                            if (isFilled) {
-                              setActionTarget({ rack, slot, batch: matchedBatch || slot });
-                            } else {
-                              setAssignTarget({ rack, position });
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              if (isFilled) {
-                                setActionTarget({ rack, slot, batch: matchedBatch || slot });
-                              } else {
-                                setAssignTarget({ rack, position });
-                              }
-                            }
-                          }}
-                          role="button"
-                          tabIndex={0}
-                          aria-label={`Tubo ${position}: ${isFilled ? `${batchName}, ${doseWeight}${isFrozen ? ', congelado' : ''}` : 'Vacío'}`}
-                          style={{
-                            minHeight: '124px',
-                            minWidth: 0,
-                            width: '100%',
-                            maxWidth: '100%',
-                            backgroundColor: isFilled
-                              ? 'var(--surface)'
-                              : 'color-mix(in oklab, var(--surface) 55%, transparent)',
-                            borderRadius: 'var(--r-control)',
-                            border: isFilled
-                              ? (isFrozen
-                                  ? '1.5px solid color-mix(in oklab, var(--cryo) 65%, transparent)'
-                                  : '1.5px solid color-mix(in oklab, var(--accent) 45%, var(--line))')
-                              : '1.5px dashed var(--line-strong)',
-                            boxShadow: isFilled ? 'var(--shadow-1)' : 'none',
-                            padding: '8px 3px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '4px',
-                            cursor: 'pointer',
-                            transition: 'var(--transition-ui)',
-                            position: 'relative',
-                            boxSizing: 'border-box',
-                            overflow: 'hidden'
-                          }}
-                        >
-                          {isFilled ? (
-                            <>
-                              {/* Slot position number indicator */}
-                              <span
-                                style={{
-                                  fontSize: '12px',
-                                  fontWeight: '600',
-                                  fontFamily: 'var(--font-mono)',
-                                  color: 'var(--color-text-muted)',
-                                  opacity: 0.85,
-                                  letterSpacing: '0.3px',
-                                  lineHeight: 1
-                                }}
-                              >
-                                #{String(position).padStart(2, '0')}
-                              </span>
-
-                              {/* Swiss Tube Cylinder */}
-                              <div
-                                style={{
-                                  position: 'relative',
-                                  width: '30px',
-                                  height: '48px',
-                                  border: '1.5px solid var(--color-text)',
-                                  borderRadius: '0 0 12px 12px',
-                                  background: 'rgba(0, 0, 0, 0.02)',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  justifyContent: 'flex-end',
-                                  alignItems: 'center',
-                                  paddingBottom: '3px',
-                                  boxSizing: 'border-box',
-                                  flexShrink: 0
-                                }}
-                              >
-                                {/* Snowflake badge in top-left */}
-                                {isFrozen && (
-                                  <span
-                                    title="Lote congelado / Cava"
-                                    style={{
-                                      position: 'absolute',
-                                      top: '2px',
-                                      left: '2px',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      lineHeight: 1
-                                    }}
-                                  >
-                                    <Snowflake size={9} color="var(--cryo)" strokeWidth={2.5} />
-                                  </span>
-                                )}
-
-                                {/* Roast indicator dot in top-right */}
-                                <span
-                                  title={`Tueste: ${roastLevel || 'Claro'}`}
-                                  style={{
-                                    position: 'absolute',
-                                    top: '3px',
-                                    right: '3px',
-                                    width: '5px',
-                                    height: '5px',
-                                    borderRadius: '50%',
-                                    backgroundColor: getRoastDotColor(roastLevel)
-                                  }}
-                                />
-
-                                {/* Dose weight centered at base */}
-                                <span
-                                  style={{
-                                    fontSize: '12px',
-                                    fontWeight: '600',
-                                    fontFamily: 'var(--font-mono)',
-                                    color: 'var(--color-text)',
-                                    lineHeight: 1,
-                                    textAlign: 'center',
-                                    whiteSpace: 'nowrap'
-                                  }}
-                                >
-                                  {doseWeight}
-                                </span>
-                              </div>
-
-                              {/* Clean coffee metadata below cylinder */}
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'center',
-                                  gap: '1px',
-                                  width: '100%',
-                                  minWidth: 0,
-                                  overflow: 'hidden',
-                                  padding: '0 2px',
-                                  boxSizing: 'border-box'
-                                }}
-                              >
-                                <div
-                                  style={{
-                                    fontSize: '12px',
-                                    fontWeight: '600',
-                                    lineHeight: 1.15,
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    color: 'var(--color-text)',
-                                    textAlign: 'center',
-                                    width: '100%',
-                                    minWidth: 0
-                                  }}
-                                  title={batchName}
-                                >
-                                  {batchName}
-                                </div>
-                                <div
-                                  style={{
-                                    fontSize: '12px',
-                                    fontWeight: '600',
-                                    color: 'var(--color-text-muted)',
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    textAlign: 'center',
-                                    width: '100%',
-                                    minWidth: 0
-                                  }}
-                                  title={subtitle}
-                                >
-                                  {subtitle}
-                                </div>
-                              </div>
-                            </>
-                          ) : (
-                            <>
-                              {/* Cylinder outline */}
-                              <div
-                                style={{
-                                  width: '28px',
-                                  height: '46px',
-                                  border: '1.5px dashed var(--border-color)',
-                                  borderRadius: '0 0 12px 12px',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  boxSizing: 'border-box',
-                                  flexShrink: 0
-                                }}
-                              >
-                                <Plus size={14} color="var(--color-text-muted)" />
-                              </div>
-
-                              {/* Label below */}
-                              <span
-                                style={{
-                                  fontSize: '12px',
-                                  fontWeight: '700',
-                                  color: 'var(--color-text-muted)',
-                                  textAlign: 'center',
-                                  whiteSpace: 'nowrap',
-                                  lineHeight: 1
-                                }}
-                              >
-                                #{String(position).padStart(2, '0')} Libre
-                              </span>
-                            </>
+                          {occupiedInRack > 0 && (
+                            <button
+                              type="button"
+                              className="bt-rack-popover-item is-danger"
+                              onClick={() => handleEmptyRack(rack.id)}
+                            >
+                              <Layers size={15} />
+                              <span>Vaciar todo el rack</span>
+                            </button>
                           )}
+
+                          <button
+                            type="button"
+                            className="bt-rack-popover-item is-danger"
+                            onClick={() => handleDeleteRack(rack.id)}
+                          >
+                            <Trash2 size={15} />
+                            <span>Eliminar portatubos</span>
+                          </button>
                         </div>
-                      );
-                    })}
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </div>
-          );
-        };
 
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%', maxWidth: '100%' }}>
-            {selectedRackId === 'all'
-              ? racks.map(rack => renderRackCard(rack, false))
-              : (activeRack ? renderRackCard(activeRack, true) : null)
-            }
-          </div>
-        );
-      })()}
+                {/* Recessed 2×3 Bean Cellar Tray */}
+                <div className="bt-rack-tray">
+                  <div className="bt-rack-row-block">
+                    <div className="bt-rack-row-label">
+                      <span>Fila atrás</span>
+                      <span>04 – 06</span>
+                    </div>
+                    <div className="bt-rack-row">
+                      {BACK_ROW.map(pos => renderTubeSlot(rack, pos, isRackFrozen))}
+                    </div>
+                  </div>
 
-      <NewRackModal handleCreateRack={handleCreateRack} newRackName={newRackName} setNewRackName={setNewRackName} setShowCreateModal={setShowCreateModal} showCreateModal={showCreateModal} />
+                  <div className="bt-rack-row-block">
+                    <div className="bt-rack-row-label">
+                      <span>Fila frente</span>
+                      <span>01 – 03</span>
+                    </div>
+                    <div className="bt-rack-row">
+                      {FRONT_ROW.map(pos => renderTubeSlot(rack, pos, isRackFrozen))}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
 
-      <RenameRackModal editingRack={editingRack} handleRenameRack={handleRenameRack} setEditingRack={setEditingRack} />
+      <NewRackModal
+        handleCreateRack={handleCreateRack}
+        newRackName={newRackName}
+        setNewRackName={setNewRackName}
+        setShowCreateModal={setShowCreateModal}
+        showCreateModal={showCreateModal}
+      />
 
-      {/* Modal: Slot Assignment */}
+      <RenameRackModal
+        editingRack={editingRack}
+        handleRenameRack={handleRenameRack}
+        setEditingRack={setEditingRack}
+      />
+
       {assignTarget && (
         <SlotAssignModal
           isOpen={Boolean(assignTarget)}
@@ -1234,8 +702,14 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
         />
       )}
 
-      <TubeActionsModal actionTarget={actionTarget} batches={batches} handleClearSlot={handleClearSlot} handleConsumeTube={handleConsumeTube} onSelectBatch={onSelectBatch} setActionTarget={setActionTarget} />
-
+      <TubeActionsModal
+        actionTarget={actionTarget}
+        batches={batches}
+        handleClearSlot={handleClearSlot}
+        handleConsumeTube={handleConsumeTube}
+        onSelectBatch={onSelectBatch}
+        setActionTarget={setActionTarget}
+      />
     </div>
   );
 }
