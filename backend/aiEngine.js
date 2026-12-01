@@ -97,15 +97,43 @@ function computeWaterProfile(roastLevel, method) {
   return 'Agua equilibrada 60-80 ppm TDS (GH 40-55 ppm, KH 20-30 ppm) para balance limpio entre dulzor y acidez.';
 }
 /**
- * Calculates days elapsed since roast date.
+ * Returns roast-level degassing window { readyFrom, peakUntil } in days.
+ * Aligned with frontend/src/utils/roast.js: oscuro 4-21d, medio 7-28d, claro 10-35d.
+ */
+function getDegassingWindow(roastLevel) {
+  const r = String(roastLevel || '').toLowerCase();
+  if (/oscuro|dark|franc|italian/.test(r)) {
+    return { readyFrom: 4, peakUntil: 21 };
+  }
+  if (/claro|light|n[oó]rdico|nordic|filtr/.test(r)) {
+    return { readyFrom: 10, peakUntil: 35 };
+  }
+  return { readyFrom: 7, peakUntil: 28 };
+}
+
+/**
+ * Calculates days elapsed since roast date, pausing at freeze_date if frozen.
+ * Backward-compatible: if the 2nd argument is a Date instance, it is used as refDate.
  * Returns null if roastDateStr is null, undefined, or invalid.
  */
-function calculateDaysSinceRoast(roastDateStr, refDate = new Date()) {
+function calculateDaysSinceRoast(roastDateStr, freezeDateOrRef = null, refDate = new Date()) {
   if (!roastDateStr || typeof roastDateStr !== 'string' || roastDateStr.trim() === '') return null;
   const roastTime = new Date(roastDateStr).getTime();
-  if (isNaN(roastTime)) return null;
-  const now = refDate.getTime();
-  const diffDays = Math.floor((now - roastTime) / (1000 * 60 * 60 * 24));
+  if (Number.isNaN(roastTime)) return null;
+
+  let effectiveRef = refDate instanceof Date ? refDate : new Date(refDate);
+  let freezeTime = NaN;
+
+  if (freezeDateOrRef instanceof Date) {
+    effectiveRef = freezeDateOrRef;
+  } else if (typeof freezeDateOrRef === 'string' && freezeDateOrRef.trim() !== '') {
+    freezeTime = new Date(freezeDateOrRef).getTime();
+  }
+
+  const endTime = !Number.isNaN(freezeTime)
+    ? freezeTime
+    : (!Number.isNaN(effectiveRef.getTime()) ? effectiveRef.getTime() : Date.now());
+  const diffDays = Math.floor((endTime - roastTime) / 86400000);
   return Math.max(0, diffDays);
 }
 
@@ -835,8 +863,10 @@ function computeOfflineRecipe(batch) {
   const dose = (Number.isFinite(parsedDose) && parsedDose > 0) ? parsedDose : refDose;
 
   const roastDateStr = batch.roast_date || null;
-  const daysSinceRoast = calculateDaysSinceRoast(roastDateStr);
+  const freezeDateStr = batch.freeze_date || null;
+  const daysSinceRoast = calculateDaysSinceRoast(roastDateStr, freezeDateStr);
   const isFrozen = isFrozenBatch(batch);
+  const degasWindow = getDegassingWindow(batch.roast_level);
   const scaScore = parseFloat(batch.sca_score) || null;
   const activeGrinderRaw = (batch.grinder || 'jmax').toLowerCase();
 
@@ -979,18 +1009,20 @@ function computeOfflineRecipe(batch) {
     reasons.push(`Baja altitud (${altitudeMeters}m: grano menos denso)`);
   }
 
-  // Días de Reposo / Desgasificación de CO2
-  const isVeryFresh = daysSinceRoast !== null && daysSinceRoast < 7;
+  // Días de Reposo / Desgasificación de CO2 (alineado por nivel de tueste y congelación)
+  const isVeryFresh = daysSinceRoast !== null && daysSinceRoast < degasWindow.readyFrom;
   if (daysSinceRoast !== null) {
-    if (daysSinceRoast < 7) {
+    if (daysSinceRoast < degasWindow.readyFrom) {
       deltaMicrons += 15; // Compensate violent CO2 bubbling
-      reasons.push(`Grano recién tostado (<7 días: alta presión de CO₂, bloom extendido a 50-60s para desgasificar sin canalizaciones)`);
-    } else if (daysSinceRoast >= 8 && daysSinceRoast <= 25) {
-      reasons.push(`Ventana de tueste óptima (${daysSinceRoast} días: pico de solubilidad y balance aromático)`);
+      reasons.push(`Grano recién tostado (<${degasWindow.readyFrom} días: alta presión de CO₂, bloom extendido a 50-60s para desgasificar sin canalizaciones)`);
+    } else if (daysSinceRoast <= degasWindow.peakUntil) {
+      reasons.push(`Ventana de tueste óptima (${daysSinceRoast} días, curva ${degasWindow.readyFrom}–${degasWindow.peakUntil}d: pico de solubilidad y balance aromático)`);
     } else if (daysSinceRoast > 45) {
       deltaMicrons -= 15;
       baseTemp = Math.min(96, baseTemp + 1);
       reasons.push(`Tueste maduro (${daysSinceRoast} días: baja presión de gas, molienda levemente más cerrada para sostener extracción)`);
+    } else {
+      reasons.push(`Post-pico (${daysSinceRoast} días, sobre ${degasWindow.peakUntil}d): desgasificación avanzada, flujo estable`);
     }
   }
 
@@ -1316,11 +1348,13 @@ function computeOfflineRecipe(batch) {
         ? 'Grano poroso y altamente soluble: menor temperatura para prevenir compuestos fenólicos amargos.'
         : 'Desarrollo equilibrado de caramelización y solubilidad estándar.'),
     degas_and_rest: daysSinceRoast !== null
-      ? (daysSinceRoast < 7
-        ? `Tueste fresco (${daysSinceRoast} días): alta presión de CO₂, bloom extendido para evacuar gas sin turbulencias descontroladas.`
-        : (daysSinceRoast <= 30
-          ? `Ventana óptima (${daysSinceRoast} días): pico aromático estabilizado.`
-          : `Tueste reposado (${daysSinceRoast} días): baja presión de gas, percolación uniforme.`))
+      ? (daysSinceRoast < degasWindow.readyFrom
+        ? `Tueste fresco (${daysSinceRoast} días${isFrozen ? ', congelado en cava' : ''}; óptimo ${degasWindow.readyFrom}–${degasWindow.peakUntil}d): alta presión de CO₂, bloom extendido para evacuar gas sin turbulencias descontroladas.`
+        : (daysSinceRoast <= degasWindow.peakUntil
+          ? `Ventana óptima (${daysSinceRoast} días${isFrozen ? ', preservado en cava -18°C' : ''}; curva ${degasWindow.readyFrom}–${degasWindow.peakUntil}d): pico aromático estabilizado.`
+          : (daysSinceRoast <= 45
+            ? `Post-pico (${daysSinceRoast} días${isFrozen ? ', congelado en cava' : ''}): desgasificación completada, percolación uniforme.`
+            : `Tueste maduro (${daysSinceRoast} días${isFrozen ? ', congelado en cava' : ''}): baja presión de gas, extracción asistida.`)))
       : (isFrozen
         ? 'Congelado en Cava (-18°C): fractura criogénica uniforme con reducción de finos.'
         : 'Ventana de degustación equilibrada.'),
@@ -1493,8 +1527,9 @@ function computeOfflineSommelier(batches = [], timeOfDay = 'mañana') {
   const isAfternoon = !isMorning && !isNight;
 
   const scored = availableBatches.map(b => {
-    const daysSinceRoast = calculateDaysSinceRoast(b.roast_date);
+    const daysSinceRoast = calculateDaysSinceRoast(b.roast_date, b.freeze_date);
     const isFrozen = isFrozenBatch(b);
+    const degasWindow = getDegassingWindow(b.roast_level);
     const name = String(b.name || '').toLowerCase();
     const roasterNotes = String(b.roaster_notes || b.notes || '').toLowerCase();
     const process = String(b.process || '').toLowerCase();
@@ -1527,13 +1562,11 @@ function computeOfflineSommelier(batches = [], timeOfDay = 'mañana') {
       if (roast.includes('oscuro') || roast.includes('dark')) score -= 10;
     }
 
-    // Freshness & rest peak window bonus
+    // Freshness & rest peak window bonus (roast-aware & freeze-paused)
     if (daysSinceRoast !== null) {
-      if (daysSinceRoast >= 10 && daysSinceRoast <= 30) {
-        score += 4; // Peak flavor window
-      } else if (daysSinceRoast >= 7 && daysSinceRoast < 10) {
-        score += 2;
-      } else if (daysSinceRoast < 7) {
+      if (daysSinceRoast >= degasWindow.readyFrom && daysSinceRoast <= degasWindow.peakUntil) {
+        score += 4; // Peak flavor window for roast level
+      } else if (daysSinceRoast < degasWindow.readyFrom) {
         score -= 1; // Still degassing
       } else if (daysSinceRoast > 45) {
         score -= 2;
@@ -1570,8 +1603,11 @@ function computeOfflineSommelier(batches = [], timeOfDay = 'mañana') {
   const days = winner.daysSinceRoast;
 
   // Badge formulation
+  const winnerDegasWindow = getDegassingWindow(b.roast_level);
   let badge = 'Selección Barista';
-  if (days !== null && days >= 7 && days <= 35) {
+  if (winner.isFrozen && days !== null && days >= winnerDegasWindow.readyFrom && days <= winnerDegasWindow.peakUntil) {
+    badge = `Cava -18°C · Pico Día ${days}`;
+  } else if (days !== null && days >= winnerDegasWindow.readyFrom && days <= winnerDegasWindow.peakUntil) {
     badge = `En Pico de Sabor / Día ${days}`;
   } else if (winner.isFrozen) {
     badge = 'Cava Criogénica -18°C';
@@ -1764,6 +1800,7 @@ function generateAiRecipePrompt(batch) {
   const altitude = batch.altitude || '1500m';
   const roast_level = batch.roast_level || 'Medio';
   const roast_date = batch.roast_date || null;
+  const freeze_date = batch.freeze_date || null;
   const sca_score = batch.sca_score || null;
   const roaster_notes = batch.roaster_notes || '';
   const targetMethod = batch.method || 'V60 (Filtrado)';
@@ -1787,8 +1824,9 @@ function generateAiRecipePrompt(batch) {
     : (anchor.water_total_g || Math.round(dose * 16));
   const activeGrinderName = anchor.active_grinder_dial?.grinder_name || batch.grinder || 'Molino de especialidad';
   const activeBurrType = anchor.active_grinder_dial?.burr_type || 'Muelas cónicas';
-  const daysSinceRoast = calculateDaysSinceRoast(roast_date);
+  const daysSinceRoast = calculateDaysSinceRoast(roast_date, freeze_date);
   const isFrozen = isFrozenBatch(batch);
+  const degasWindow = getDegassingWindow(roast_level);
 
   const recentBrews = Array.isArray(batch.recent_brews) ? batch.recent_brews : [];
   const historyBlock = recentBrews.length > 0
@@ -1803,7 +1841,7 @@ function generateAiRecipePrompt(batch) {
 - Nombre: ${batch.batch_name || 'Café de Especialidad'}
 - Origen: ${origin} | Productor: ${batch.producer || 'Especialidad'}
 - Variedad: ${variety} | Proceso: ${process} | Altitud: ${altitude}
-- Tueste: ${roast_level} | Reposo: ${daysSinceRoast !== null ? `${daysSinceRoast} días desde tueste` : 'Ventana óptima'}
+- Tueste: ${roast_level} | Reposo: ${daysSinceRoast !== null ? `${daysSinceRoast} días desde tueste${isFrozen ? ' (envejecimiento pausado al congelar)' : ''} — ventana óptima ${degasWindow.readyFrom}–${degasWindow.peakUntil}d` : 'Ventana óptima'}
 - Cava criogénica: ${isFrozen ? 'Sí (-18°C, fractura unimodal con menos finos)' : 'No (temperatura ambiente)'}
 - Puntaje SCA: ${sca_score ? `${sca_score} pts` : 'Especialidad'}
 - Notas del tostador: ${roaster_notes || 'Perfil clásico de origen'}
@@ -2228,6 +2266,7 @@ module.exports = {
   sanitizeModel,
   clicksToJMax,
   jMaxToClicks,
+  getDegassingWindow,
   calculateDaysSinceRoast,
   isFrozenBatch,
   micronsToJMax,

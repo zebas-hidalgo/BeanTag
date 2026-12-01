@@ -2065,7 +2065,7 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
     : (parseFloat(body.dose_in_g) || 20.0);
   const grinderType = (body.grinder || batchData.grinder || 'femobook').toLowerCase();
 
-  const daysSinceRoast = calculateDaysSinceRoast(roast_date);
+  const daysSinceRoast = calculateDaysSinceRoast(roast_date, freeze_date);
   const isFrozen = isFrozenBatch({ freeze_date });
 
   const batchIdForHistory = body.batch_id || batchData.id || null;
