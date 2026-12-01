@@ -318,7 +318,12 @@ export default function RecipeParamsGrid({
               </button>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--text-secondary)', textAlign: 'center', fontFamily: 'var(--font-metric)', whiteSpace: 'nowrap' }}>
-              Ratio ~1:{doseInG > 0 ? (doseOutG / doseInG).toFixed(1) : 2}
+              {(() => {
+                const safeIn = parseFloat(doseInG);
+                const safeOut = parseFloat(doseOutG);
+                const ratio = Number.isFinite(safeIn) && safeIn > 0 && Number.isFinite(safeOut) ? (safeOut / safeIn) : 2;
+                return `Ratio ~1:${ratio.toFixed(1)}`;
+              })()}
             </div>
           </div>
         ) : (
@@ -362,7 +367,11 @@ export default function RecipeParamsGrid({
               </button>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--text-secondary)', textAlign: 'center', fontFamily: 'var(--font-metric)', whiteSpace: 'nowrap' }}>
-              ~{Math.round(doseInG * ratioVal)}g agua
+              ~{(() => {
+                const safeIn = parseFloat(doseInG);
+                const safeRatio = parseFloat(ratioVal);
+                return Number.isFinite(safeIn) && Number.isFinite(safeRatio) ? Math.round(safeIn * safeRatio) : 0;
+              })()}g agua
             </div>
           </div>
         )}

@@ -69,13 +69,17 @@ export default function BatchHeaderCard({
             </span>
           </div>
 
-          {batch.sca_score && (
-            <div className="bt-label-badges">
-              <span className="bt-label-sca" aria-label={`Puntaje SCA ${parseFloat(batch.sca_score).toFixed(1)}`}>
-                {parseFloat(batch.sca_score).toFixed(1)} <small>SCA</small>
-              </span>
-            </div>
-          )}
+          {(() => {
+            const scaNum = parseFloat(batch.sca_score);
+            if (!batch.sca_score || !Number.isFinite(scaNum)) return null;
+            return (
+              <div className="bt-label-badges">
+                <span className="bt-label-sca" aria-label={`Puntaje SCA ${scaNum.toFixed(1)}`}>
+                  {scaNum.toFixed(1)} <small>SCA</small>
+                </span>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Hero Title */}

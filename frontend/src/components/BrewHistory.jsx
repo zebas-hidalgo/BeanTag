@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { confirmDialog, alertDialog } from '../utils/confirmDialog';
 import { formatLocalDateStr } from '../utils/date';
 import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw, Filter, Zap, Droplet, Coffee, Edit3, SlidersHorizontal, Play } from 'lucide-react';
@@ -641,12 +642,12 @@ export default function BrewHistory({
                 {(item.sensory_balance || item.sensory_body || item.sensory_extraction) && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '6px 0' }}>
                     {item.sensory_balance && (
-                      <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-mint-bg)', color: 'var(--barista-accent-mint-text)', padding: '2px 6px', borderRadius: 'var(--r-xs)', border: '1px solid var(--border-color)' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-mint-bg)', color: 'var(--barista-accent-mint-text)', padding: '3px 9px', borderRadius: 'var(--r-pill)' }}>
                         {item.sensory_balance}
                       </span>
                     )}
                     {item.sensory_body && (
-                      <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-honey-bg)', color: 'var(--barista-accent-honey-text)', padding: '2px 6px', borderRadius: 'var(--r-xs)', border: '1px solid var(--border-color)' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-honey-bg)', color: 'var(--barista-accent-honey-text)', padding: '3px 9px', borderRadius: 'var(--r-pill)' }}>
                         {item.sensory_body}
                       </span>
                     )}
@@ -655,8 +656,7 @@ export default function BrewHistory({
                         fontSize: '12px', fontWeight: 'bold',
                         background: item.sensory_extraction === 'En Punto' ? 'var(--barista-accent-mint-bg)' : 'var(--barista-accent-danger-bg)',
                         color: item.sensory_extraction === 'En Punto' ? 'var(--barista-accent-mint-text)' : 'var(--barista-accent-danger-text)',
-                        padding: '2px 6px', borderRadius: 'var(--r-xs)',
-                        border: '1px solid var(--border-color)'
+                        padding: '3px 9px', borderRadius: 'var(--r-pill)'
                       }}>
                         {item.sensory_extraction === 'Sub' ? 'Sub-ext' : item.sensory_extraction === 'Sobre' ? 'Sobre-ext' : 'En Punto'}
                       </span>
@@ -708,7 +708,7 @@ export default function BrewHistory({
       )}
 
       {/* Modal / Vista de Detalle de Receta */}
-      {selectedRecipe && (
+      {selectedRecipe && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
@@ -718,7 +718,7 @@ export default function BrewHistory({
           style={{
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
             backgroundColor: 'rgba(26, 5, 5, 0.4)', // backdrop overlay
-            zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 'var(--z-modal)', display: 'flex', alignItems: 'center', justifyContent: 'center',
             padding: 'calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px',
             boxSizing: 'border-box'
           }}
@@ -736,7 +736,7 @@ export default function BrewHistory({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-xs)', border: '1.5px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-canvas)' }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: 'var(--r-pill)', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--fill)' }}>
                     {getMethodLucideIcon(selectedRecipe.method, 18)}
                   </div>
                   <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '15px', margin: 0 }}>
@@ -759,13 +759,13 @@ export default function BrewHistory({
                   {selectedRecipe.batch_name}
                 </span>
               </div>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--color-text-muted)', background: 'var(--segmented-bg)', padding: '3px 8px', borderRadius: 'var(--r-xs)', border: '2px solid var(--border-color)' }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--color-text-muted)', background: 'var(--fill)', padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>
                 {new Date(selectedRecipe.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}
               </span>
             </div>
 
             {/* Ficha técnica de la preparación */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: '2.5px solid var(--border-color)', borderBottom: '2.5px solid var(--border-color)', padding: '12px 0', margin: '14px 0', fontSize: '13px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)', padding: '12px 0', margin: '14px 0', fontSize: '13px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontWeight: 'bold' }}>Molienda:</span>
                 <strong>{selectedRecipe.grind || 'N/A'} {parseGrindToMicrons(selectedRecipe.grind) ? `(~${parseGrindToMicrons(selectedRecipe.grind)} µm)` : ''}</strong>
@@ -794,12 +794,12 @@ export default function BrewHistory({
                 </h4>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {selectedRecipe.sensory_balance && (
-                    <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-mint-bg)', color: 'var(--barista-accent-mint-text)', padding: '4px 8px', borderRadius: 'var(--r-xs)', border: '2px solid var(--border-color)' }}>
+                    <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-mint-bg)', color: 'var(--barista-accent-mint-text)', padding: '4px 10px', borderRadius: 'var(--r-pill)' }}>
                       {selectedRecipe.sensory_balance}
                     </span>
                   )}
                   {selectedRecipe.sensory_body && (
-                    <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-honey-bg)', color: 'var(--barista-accent-honey-text)', padding: '4px 8px', borderRadius: 'var(--r-xs)', border: '2px solid var(--border-color)' }}>
+                    <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-honey-bg)', color: 'var(--barista-accent-honey-text)', padding: '4px 10px', borderRadius: 'var(--r-pill)' }}>
                       {selectedRecipe.sensory_body}
                     </span>
                   )}
@@ -808,8 +808,7 @@ export default function BrewHistory({
                       fontSize: '12px', fontWeight: 'bold',
                       background: selectedRecipe.sensory_extraction === 'En Punto' ? 'var(--barista-accent-mint-bg)' : 'var(--barista-accent-danger-bg)',
                       color: selectedRecipe.sensory_extraction === 'En Punto' ? 'var(--barista-accent-mint-text)' : 'var(--barista-accent-danger-text)',
-                      padding: '4px 8px', borderRadius: 'var(--r-xs)',
-                      border: '2px solid var(--border-color)'
+                      padding: '4px 10px', borderRadius: 'var(--r-pill)'
                     }}>
                       {selectedRecipe.sensory_extraction === 'Sub' ? 'Sub-ext' : selectedRecipe.sensory_extraction === 'Sobre' ? 'Sobre-ext' : 'En Punto'}
                     </span>
@@ -851,9 +850,8 @@ export default function BrewHistory({
             <div style={{ 
               marginTop: '16px', 
               padding: '12px', 
-              border: '2px solid var(--border-color)', 
-              borderRadius: 'var(--r-control)', 
-              backgroundColor: 'var(--bg-canvas)',
+              borderRadius: 'var(--r-tile)', 
+              backgroundColor: 'var(--fill)',
               display: 'flex',
               flexDirection: 'column',
               gap: '6px'
@@ -907,17 +905,27 @@ export default function BrewHistory({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Modal / Vista de Edición de Receta */}
-      {editingRecipe && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(26, 5, 5, 0.55)',
-          zIndex: 120, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          padding: '16px', boxSizing: 'border-box'
-        }} onClick={() => setEditingRecipe(null)}>
+      {editingRecipe && typeof document !== 'undefined' && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Editar bitácora"
+          tabIndex={-1}
+          onKeyDown={(e) => { if (e.key === 'Escape') setEditingRecipe(null); }}
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(26, 5, 5, 0.55)',
+            zIndex: 'var(--z-modal)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            padding: 'calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px',
+            boxSizing: 'border-box'
+          }}
+          onClick={() => setEditingRecipe(null)}
+        >
           <div className="candy-card static" style={{
             maxWidth: '420px', width: '100%', maxHeight: '90vh', overflowY: 'auto',
             margin: 'auto',
@@ -930,7 +938,7 @@ export default function BrewHistory({
               <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '15px', margin: 0 }}>
                 Editar bitácora
               </h3>
-              <button aria-label="Cerrar" type="button" onClick={() => setEditingRecipe(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
+              <button aria-label="Cerrar" type="button" onClick={() => setEditingRecipe(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, minWidth: '44px', minHeight: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-muted)' }}>
                 <X size={18} />
               </button>
             </div>
@@ -1133,7 +1141,8 @@ export default function BrewHistory({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Vista Previa de Compartir Sticker */}

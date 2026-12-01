@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Moon, Sun, Download, Upload, Nfc, FileSpreadsheet, Activity, CheckCircle2, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Eye, EyeOff, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Moon, Sun, Download, Upload, Nfc, FileSpreadsheet, Activity, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Eye, EyeOff, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight } from 'lucide-react';
 import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
 import NfcToolsModal from './NfcToolsModal';
 import { apiUrl } from '../utils/api';
@@ -43,7 +44,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
   };
 
   // AI Provider & Keys State
-  const aiProvider = 'groq'; // Groq is the only provider the app offers
+  const aiProvider = 'groq'; // Cascada Barista IA en servidor (override opcional de Groq)
   const [groqKey, setGroqKey] = useState(() => localStorage.getItem('groq-key') || '');
   const [groqModel, setGroqModel] = useState(() => {
     const stored = localStorage.getItem('groq-model');
@@ -224,7 +225,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
     setGroqModel(newModel);
     localStorage.setItem('groq-model', newModel);
     if (showToast) {
-      showToast(`Modelo Groq cambiado a ${newModel}.`, { type: 'info', duration: 2000 });
+      showToast(`Modelo Barista IA cambiado a ${newModel}.`, { type: 'info', duration: 2000 });
     }
   };
 
@@ -261,7 +262,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
       const data = await res.json();
       setTestGroqResult(data);
       if (data.success) {
-        if (showToast) showToast(`Conexión con Groq exitosa (${data.model})`, { type: 'success', duration: 3000 });
+        if (showToast) showToast(`Conexión con Barista IA exitosa (${data.model})`, { type: 'success', duration: 3000 });
       } else {
         if (showToast) showToast(`Error: ${data.message || data.error}`, { type: 'error', duration: 4000 });
       }
@@ -456,18 +457,22 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
               type="button"
               onClick={() => handleThemeChange('auto')}
               style={{
-                minHeight: '30px',
-                padding: '0 11px',
+                minHeight: '44px',
+                padding: '0 14px',
                 borderRadius: 'var(--r-pill)',
                 border: appTheme === 'auto' ? '1.5px solid var(--accent)' : '1px solid var(--line)',
                 background: appTheme === 'auto' ? 'var(--accent-bg)' : 'var(--fill)',
                 color: appTheme === 'auto' ? 'var(--accent-text)' : 'var(--ink-2)',
-                fontSize: '11.5px',
+                fontSize: '12px',
                 fontWeight: 700,
-                cursor: 'pointer'
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px'
               }}
             >
-              Automático {appTheme === 'auto' ? '✓' : ''}
+              <span>Automático</span>
+              {appTheme === 'auto' && <Check size={16} aria-hidden="true" />}
             </button>
           </div>
           <p className="bt-section-desc">Paletas artesanales para toda la app. Durante la extracción puedes activar el Modo Barra OLED.</p>
@@ -807,32 +812,32 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
       {/* Avanzado (plegado): IA y NFC */}
       <details className="bt-more bt-section">
         <summary>Avanzado: inteligencia artificial y NFC</summary>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '8px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingTop: '8px' }}>
       {/* Configuración de Inteligencia Artificial */}
-      <div className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }}>
+      <div style={{ padding: '16px', borderRadius: 'var(--r-tile)', background: 'var(--fill)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
             <h4 className="bt-section-title" style={{ margin: 0 }}>
               Configuración de Inteligencia Artificial
             </h4>
             <span style={{ fontSize: '11.5px', background: 'var(--ok-bg)', color: 'var(--ok-text, var(--ok))', padding: '3px 9px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
-              Groq activo (global)
+              Barista IA activa (cascada)
             </span>
           </div>
-          <p style={{ fontSize: '12px', color: 'var(--ink-muted)', margin: '0 0 14px 0', lineHeight: 1.45 }}>
-            La IA de Groq (escáner OCR de bolsas, recetas recomendadas y Sommelier) ya está activa para todos los usuarios desde el servidor. Solo ingresa una clave abajo si quieres usar tu propia cuenta.
+          <p style={{ fontSize: '12px', color: 'var(--ink-muted)', margin: 0, lineHeight: 1.45 }}>
+            Barista IA (escáner OCR de bolsas, recetas recomendadas y Sommelier) opera en cascada automática desde el servidor. Solo ingresa una clave personal abajo si quieres usar tu propia cuota.
           </p>
         </div>
 
         {/* KISS: clave global en el servidor; campo opcional para clave personal */}
         {(
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {/* Groq API Key Input + Action Buttons */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {/* API Key Input + Action Buttons */}
             <div>
-              <label htmlFor="bt-settings-1" className="barista-label" style={{ marginBottom: '6px' }}>Clave API personal de Groq (opcional)</label>
+              <label htmlFor="bt-settings-1" className="barista-label" style={{ marginBottom: '6px' }}>Clave API personal opcional (override Groq)</label>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'stretch', flexWrap: 'wrap' }}>
                 <div style={{ position: 'relative', flex: 1, minWidth: '180px', display: 'flex', alignItems: 'center' }}>
-                  <input id="bt-settings-1" aria-label="Clave personal opcional de Groq (gsk_...)" 
+                  <input id="bt-settings-1" aria-label="Clave API personal opcional (gsk_...)" 
                     type={showGroqKey ? 'text' : 'password'} 
                     className="candy-input" 
                     value={groqKey} 
@@ -887,23 +892,22 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                   }}
                 >
                   {testGroqLoading ? <Loader2 size={16} className="spin" /> : <Activity size={16} color="var(--color-crimson)" />}
-                  <span>{testGroqLoading ? 'Probando...' : 'Probar Conexión con Groq'}</span>
+                  <span>{testGroqLoading ? 'Probando...' : 'Probar Conexión IA'}</span>
                 </button>
               </div>
             </div>
 
-            {/* Test Status Feedback Pill for Groq */}
+            {/* Test Status Feedback Pill */}
             {testGroqResult && (
               <div 
                 style={{
                   padding: '10px 14px',
-                  borderRadius: 'var(--r-control)',
+                  borderRadius: 'var(--r-tile)',
                   fontSize: '12px',
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: '8px',
-                  backgroundColor: testGroqResult.success ? 'var(--barista-accent-mint-subtle)' : 'var(--barista-accent-danger-subtle)',
-                  border: testGroqResult.success ? '1.5px solid #10B981' : '1.5px solid #EF4444',
+                  backgroundColor: testGroqResult.success ? 'var(--ok-bg)' : 'var(--bad-bg)',
                   color: testGroqResult.success ? 'var(--ok-text)' : 'var(--bad-text)'
                 }}
               >
@@ -914,7 +918,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                 )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
                   <span style={{ fontWeight: '600' }}>
-                    {testGroqResult.success ? 'Conexión Exitosa con Groq ' : 'Error de Conexión'}
+                    {testGroqResult.success ? 'Conexión Exitosa con Barista IA' : 'Error de Conexión'}
                   </span>
                   <span style={{ fontSize: '12px', lineHeight: 1.35 }}>
                     {testGroqResult.message || testGroqResult.error}
@@ -932,7 +936,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
       </div>
 
       {/* Herramientas WebNFC */}
-      <div className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }}>
+      <div style={{ padding: '16px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
         <h4 className="bt-section-title" style={{ margin: '0 0 4px 0' }}>
           Gestión Avanzada WebNFC
         </h4>
@@ -956,14 +960,21 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
         <NfcToolsModal batches={batches} onClose={() => setShowNfcModal(false)} showToast={showToast} />
       )}
 
-      {pendingImportData && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 'var(--z-nav)',
-          padding: 'calc(20px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px)) 20px',
-          overflowY: 'auto', WebkitOverflowScrolling: 'touch'
-        }}>
+      {pendingImportData && typeof document !== 'undefined' && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Importar Respaldo"
+          onKeyDown={(e) => { if (e.key === 'Escape') setPendingImportData(null); }}
+          tabIndex={-1}
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 'var(--z-modal)',
+            padding: 'calc(20px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px)) 20px',
+            overflowY: 'auto', WebkitOverflowScrolling: 'touch'
+          }}
+        >
           <div className="candy-card static" style={{ width: '100%', maxWidth: '350px', padding: '20px', cursor: 'default', maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto', margin: 'auto' }}>
             <h3 style={{ fontFamily: 'var(--font-heading)', margin: '0 0 16px 0', fontSize: '16px' }}>Importar Respaldo</h3>
             <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '16px', lineHeight: 1.4 }}>
@@ -1008,11 +1019,12 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL DE COMPARTIR CARTA DE CAFÉS (FREEZER MENU) */}
-      {showMenuShareModal && (
+      {showMenuShareModal && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
@@ -1060,7 +1072,18 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                 <button aria-label="Cerrar" 
                   type="button" 
                   onClick={() => setShowMenuShareModal(false)}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: 'var(--color-text-muted)' }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: 0,
+                    minWidth: '44px',
+                    minHeight: '44px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--color-text-muted)'
+                  }}
                 >
                   <X size={20} />
                 </button>
@@ -1075,7 +1098,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                     role="radio"
                     aria-checked={menuShareTemplate === t.id}
                     className={`bt-style-btn${menuShareTemplate === t.id ? ' is-active' : ''}`}
-                    style={{ minHeight: '36px', padding: '0 13px', fontSize: '12px' }}
+                    style={{ minHeight: '44px', padding: '0 14px', fontSize: '12px' }}
                     onClick={() => {
                       try { localStorage.setItem('beantag-share-style', t.id); } catch (e) {}
                       handleOpenMenuShare(t.id);
@@ -1162,7 +1185,8 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <div style={{ textAlign: 'center', marginTop: '40px', fontSize: '12px', color: 'var(--color-text-muted)' }}>

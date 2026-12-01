@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { confirmDialog } from '../utils/confirmDialog';
 import {
   Play,
@@ -603,7 +604,9 @@ export default function BrewGuideModal({
   const stageElapsed = Math.max(0, elapsedSeconds - (currentStage?.startSec || 0));
   const stageProgress = currentStage?.duration ? Math.min(100, Math.max(0, (stageElapsed / currentStage.duration) * 100)) : 0;
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       className={oledBarraMode ? 'mode-barra' : undefined}
       role="dialog"
@@ -622,6 +625,12 @@ export default function BrewGuideModal({
         fontFamily: 'var(--font-body)'
       }}
     >
+      {showTimerOpts && (
+        <div
+          onClick={() => setShowTimerOpts(false)}
+          style={{ position: 'fixed', inset: 0, zIndex: 19 }}
+        />
+      )}
       {/* 🧭 Top Bar / Header */}
       <div
         style={{
@@ -702,8 +711,10 @@ export default function BrewGuideModal({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: '42px',
-              height: '42px',
+              width: '44px',
+              height: '44px',
+              minWidth: '44px',
+              minHeight: '44px',
               padding: 0,
               position: 'relative',
               transition: 'var(--transition-ui)'
@@ -740,8 +751,10 @@ export default function BrewGuideModal({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: '42px',
-              height: '42px',
+              width: '44px',
+              height: '44px',
+              minWidth: '44px',
+              minHeight: '44px',
               padding: 0,
               transition: 'var(--transition-ui)'
             }}
@@ -751,11 +764,6 @@ export default function BrewGuideModal({
 
           {/* Floating Options Popover */}
           {showTimerOpts && (
-            <>
-              <div
-                onClick={() => setShowTimerOpts(false)}
-                style={{ position: 'fixed', inset: 0, zIndex: 35 }}
-              />
               <div
                 role="menu"
                 aria-label="Opciones del cronómetro"
@@ -903,7 +911,6 @@ export default function BrewGuideModal({
                   </>
                 )}
               </div>
-            </>
           )}
         </div>
       </div>
@@ -1107,7 +1114,7 @@ export default function BrewGuideModal({
                         autoStartedPourRef.current = false;
                       }}
                       style={{
-                        minHeight: '42px',
+                        minHeight: '44px',
                         padding: '6px 18px',
                         borderRadius: 'var(--r-pill)',
                         border: '1px solid var(--border-strong)',
@@ -1142,7 +1149,7 @@ export default function BrewGuideModal({
                       scale.connect().catch(() => {});
                     }}
                     style={{
-                      minHeight: '36px',
+                      minHeight: '44px',
                       padding: '6px 14px',
                       borderRadius: 'var(--r-pill)',
                       border: 'none',
@@ -1388,7 +1395,7 @@ export default function BrewGuideModal({
                     gap: '10px',
                     padding: '14px 20px',
                     borderRadius: 'var(--r-pill)',
-                    backgroundColor: isActive ? 'var(--valve-closed)' : 'var(--accent)',
+                    backgroundColor: isActive ? '#B91C1C' : 'var(--accent)',
                     color: isActive ? '#FFFFFF' : 'var(--on-accent)',
                     fontSize: '16px',
                     fontWeight: '600',
@@ -1517,6 +1524,7 @@ export default function BrewGuideModal({
           />
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

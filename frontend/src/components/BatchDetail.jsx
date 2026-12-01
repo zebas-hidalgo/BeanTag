@@ -1091,26 +1091,32 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   };
 
   const getGrindString = () => {
+    const safeKUltra = Number.isFinite(parseFloat(kUltraDial)) ? parseFloat(kUltraDial) : 6.0;
+    const safeOde = Number.isFinite(parseFloat(odeDial)) ? parseFloat(odeDial) : 4.0;
+    const safeFemobook = Number.isFinite(Number(femobookClicks)) ? Number(femobookClicks) : 30;
+    const safeKingrinder = Number.isFinite(Number(kingrinderClicks)) ? Number(kingrinderClicks) : 90;
+    const safeTimemore = Number.isFinite(Number(timemoreClicks)) ? Number(timemoreClicks) : 18;
+    const safeBaratza = Number.isFinite(Number(baratzaStep)) ? Number(baratzaStep) : 15;
     switch (grinderType) {
       case 'k_ultra':
-        return `1Zpresso K-Ultra: ${parseFloat(kUltraDial).toFixed(1)} (${Math.round(kUltraDial * 10)} clics)`;
+        return `1Zpresso K-Ultra: ${safeKUltra.toFixed(1)} (${Math.round(safeKUltra * 10)} clics)`;
       case 'ode_gen2':
-        return `Fellow Ode Gen 2: Ajuste ${parseFloat(odeDial).toFixed(1)}`;
+        return `Fellow Ode Gen 2: Ajuste ${safeOde.toFixed(1)}`;
       case 'comandante':
         return `Comandante: ${comandanteClicks} clics`;
       case 'femobook': {
-        const rot = (femobookClicks / 40).toFixed(2);
-        return `Femobook A2: ${femobookClicks} clics (${rot} Rot.)`;
+        const rot = (safeFemobook / 40).toFixed(2);
+        return `Femobook A2: ${safeFemobook} clics (${rot} Rot.)`;
       }
       case 'kingrinder': {
-        const rot = Math.floor(kingrinderClicks / 60);
-        const sub = kingrinderClicks % 60;
-        return `Kingrinder K6: ${kingrinderClicks} clics (~${rot}.${sub})`;
+        const rot = Math.floor(safeKingrinder / 60);
+        const sub = safeKingrinder % 60;
+        return `Kingrinder K6: ${safeKingrinder} clics (~${rot}.${sub})`;
       }
       case 'timemore':
-        return `Timemore: ${timemoreClicks} clics`;
+        return `Timemore: ${safeTimemore} clics`;
       case 'baratza':
-        return `Baratza: Ajuste ${baratzaStep}`;
+        return `Baratza: Ajuste ${safeBaratza}`;
       case 'jmax':
       default:
         return `J-Max: ${jmaxRot}.${jmaxNum}.${jmaxClick}`;
@@ -1119,9 +1125,12 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
 
   const handleRecipeSubmit = (e) => {
     e.preventDefault();
-    const safeDose = parseFloat(doseInG) || 18;
-    const safeRatio = parseFloat(ratioVal) || 16;
-    const safeOut = parseFloat(doseOutG) || 36;
+    const rawDose = parseFloat(doseInG);
+    const rawRatio = parseFloat(ratioVal);
+    const rawOut = parseFloat(doseOutG);
+    const safeDose = Number.isFinite(rawDose) && rawDose > 0 ? rawDose : 18;
+    const safeRatio = Number.isFinite(rawRatio) && rawRatio > 0 ? rawRatio : 16;
+    const safeOut = Number.isFinite(rawOut) && rawOut > 0 ? rawOut : 36;
     const ratioText = method === 'Espresso' 
       ? `1:${(safeOut / safeDose).toFixed(1)}` 
       : `1:${safeRatio.toFixed(1)} (${(safeDose * safeRatio).toFixed(0)}g)`;
@@ -1154,7 +1163,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       const isBag = batch.storage_type === 'bag';
       const defaultDose = parseFloat(batch.dose_weight) || (isBag ? 18.0 : 20.0);
       setBatch(prev => {
-        const nextWeight = Math.max(0.0, (prev.remaining_weight_g || 0) - parseFloat(doseInG));
+        const nextWeight = Math.max(0.0, (prev.remaining_weight_g || 0) - safeDose);
         const nextDoses = isBag
           ? Math.max(0, Math.round(nextWeight / defaultDose))
           : Math.max(0, (prev.remaining_doses || 0) - 1);
@@ -1269,11 +1278,14 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
 
   // One source for "brew what the form says" (form button, sticky bar, one-tap repeat)
   const startBrewFromForm = () => {
+    const safeDose = Number.isFinite(parseFloat(doseInG)) && parseFloat(doseInG) > 0 ? parseFloat(doseInG) : 18;
+    const safeOut = Number.isFinite(parseFloat(doseOutG)) && parseFloat(doseOutG) > 0 ? parseFloat(doseOutG) : 36;
+    const safeRatio = Number.isFinite(parseFloat(ratioVal)) && parseFloat(ratioVal) > 0 ? parseFloat(ratioVal) : 16;
     handleStartBrewGuide({
       method,
-      dose_in_g: doseInG,
-      water_total_g: method === 'Espresso' ? doseOutG : Math.round(doseInG * ratioVal),
-      ratio: method === 'Espresso' ? `1:${(doseOutG / doseInG).toFixed(1)}` : `1:${ratioVal}`,
+      dose_in_g: safeDose,
+      water_total_g: method === 'Espresso' ? safeOut : Math.round(safeDose * safeRatio),
+      ratio: method === 'Espresso' ? `1:${(safeOut / safeDose).toFixed(1)}` : `1:${safeRatio}`,
       temperature: `${waterTemp}°C`,
       brew_time: brewTime,
       grind: getGrindString(),
@@ -1288,7 +1300,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   };
 
   const handleStartBrewGuide = (customRecipe = null) => {
-    const waterTotalG = method === 'Espresso' ? doseOutG : Math.round(doseInG * ratioVal);
+    const safeDose = Number.isFinite(parseFloat(doseInG)) && parseFloat(doseInG) > 0 ? parseFloat(doseInG) : 18;
+    const safeOut = Number.isFinite(parseFloat(doseOutG)) && parseFloat(doseOutG) > 0 ? parseFloat(doseOutG) : 36;
+    const safeRatio = Number.isFinite(parseFloat(ratioVal)) && parseFloat(ratioVal) > 0 ? parseFloat(ratioVal) : 16;
+    const waterTotalG = method === 'Espresso' ? safeOut : Math.round(safeDose * safeRatio);
     const temperature = waterTemp;
     const grinderConfig = getGrinderConfig(grinderType);
     const getFormattedDialString = () => getGrindString();
@@ -1636,7 +1651,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                   <FlaskConical size={11} aria-hidden="true" />
                   Portatubos
                 </span>
-                {nextPull && !doseAlreadyConsumed && (
+                {nextPull && isOwner && !doseAlreadyConsumed && (
                   <span style={{ fontSize: '11px', color: 'var(--ink-muted)', fontFamily: 'var(--font-data)' }}>
                     · Próx: #{String(nextPull.position).padStart(2, '0')} {nextPull.rack_name}
                   </span>
@@ -1646,17 +1661,32 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                 {rackGroups.length > 0 ? (
                   rackGroups.map((g) => {
-                    const isActivePull = multiRack && (selectedPullRackId ? selectedPullRackId === g.rack_id : nextPull?.rack_id === g.rack_id);
+                    const isActivePull = isOwner && multiRack && (selectedPullRackId ? selectedPullRackId === g.rack_id : nextPull?.rack_id === g.rack_id);
+                    const chipClass = `bt-loc-chip${isActivePull ? ' is-selected' : (g.frozen ? ' is-frozen' : ' is-assigned')}`;
+                    if (!isOwner) {
+                      return (
+                        <span
+                          key={g.rack_id}
+                          className={chipClass}
+                          style={{ cursor: 'default' }}
+                        >
+                          {g.frozen && <Snowflake size={11} aria-hidden="true" />}
+                          <span>{g.rack_name}</span>
+                          <span className="bt-loc-chip-pos">{formatRackPositions(g.positions, 4)}</span>
+                        </span>
+                      );
+                    }
                     return (
                       <button
                         key={g.rack_id}
                         type="button"
-                        className={`bt-loc-chip${isActivePull ? ' is-selected' : (g.frozen ? ' is-frozen' : ' is-assigned')}`}
+                        className={chipClass}
+                        style={{ minHeight: '44px' }}
                         onClick={() => {
                           if (multiRack) {
                             setSelectedPullRackId(g.rack_id);
                             if (showToast) showToast(`Próximo descuento tomará tubo de ${g.rack_name}.`, { type: 'info', duration: 2200 });
-                          } else if (isOwner) {
+                          } else {
                             setShowRackAssignModal(true);
                           }
                         }}
@@ -1687,7 +1717,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                 type="button"
                 className="barista-btn-secondary"
                 onClick={() => setShowRackAssignModal(true)}
-                style={{ minHeight: '36px', padding: '0 13px', fontSize: '12px', margin: 0, flexShrink: 0 }}
+                style={{ minHeight: '44px', padding: '0 14px', fontSize: '12px', margin: 0, flexShrink: 0 }}
               >
                 {placedCount > 0 ? 'Editar' : 'Ubicar'}
               </button>
@@ -1739,7 +1769,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                     <Scale size={15} style={{ color: 'var(--ok, #10B981)' }} />
                     <strong style={{ color: 'var(--ink)' }}>{scale.deviceName || 'Timemore Dot'}</strong>
                     <span style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
-                      {scale.weightG.toFixed(1)} g
+                      {Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'} g
                     </span>
                     {scale.battery !== null && (
                       <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--ink-muted)' }}>
@@ -1752,13 +1782,14 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                       type="button"
                       onClick={() => scale.tare()}
                       style={{
-                        padding: '4px 10px',
-                        borderRadius: 'var(--r-control)',
+                        minHeight: '44px',
+                        padding: '0 14px',
+                        borderRadius: 'var(--r-pill)',
                         border: '1px solid var(--border-color)',
                         background: 'var(--bg-card)',
                         color: 'var(--ink)',
                         fontFamily: 'var(--font-mono)',
-                        fontSize: '11.5px',
+                        fontSize: '12px',
                         fontWeight: 700,
                         cursor: 'pointer'
                       }}
@@ -1776,12 +1807,13 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                         }
                       }}
                       style={{
-                        padding: '4px 10px',
-                        borderRadius: 'var(--r-control)',
+                        minHeight: '44px',
+                        padding: '0 14px',
+                        borderRadius: 'var(--r-pill)',
                         border: 'none',
                         background: 'var(--color-crimson)',
                         color: 'var(--on-accent)',
-                        fontSize: '11.5px',
+                        fontSize: '12px',
                         fontWeight: 700,
                         cursor: 'pointer'
                       }}
@@ -1801,13 +1833,14 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                     disabled={scale.connecting}
                     onClick={() => scale.connect().catch((err) => { if (showToast && err?.message) showToast(err.message, { type: 'error', duration: 4500 }); })}
                     style={{
+                      minHeight: '44px',
                       background: 'transparent',
                       border: '1px solid var(--border-color)',
                       borderRadius: 'var(--r-pill)',
-                      padding: '5px 11px',
+                      padding: '0 14px',
                       color: 'var(--accent)',
                       fontWeight: 700,
-                      fontSize: '11.5px',
+                      fontSize: '12px',
                       cursor: 'pointer'
                     }}
                   >
@@ -1876,8 +1909,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                       background: 'var(--surface)',
                       border: '1px solid var(--line)',
                       borderRadius: 'var(--r-pill)',
-                      padding: '4px 9px',
-                      fontSize: '11px',
+                      minHeight: '44px',
+                      padding: '0 14px',
+                      fontSize: '12px',
                       fontWeight: 700,
                       color: 'var(--ink)',
                       cursor: 'pointer'
@@ -1892,13 +1926,17 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                     style={{
                       background: 'transparent',
                       border: 0,
-                      padding: '4px',
+                      minWidth: '44px',
+                      minHeight: '44px',
+                      padding: 0,
                       color: 'var(--ink-muted)',
                       cursor: 'pointer',
-                      display: 'inline-flex'
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
                     }}
                   >
-                    <X size={14} />
+                    <X size={16} />
                   </button>
                 </div>
               </div>
@@ -1948,13 +1986,13 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                           aria-checked={active}
                           onClick={() => setCupStyle(opt.id)}
                           style={{
-                            minHeight: '30px',
-                            padding: '0 11px',
+                            minHeight: '44px',
+                            padding: '0 12px',
                             borderRadius: 'var(--r-pill)',
                             border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
                             background: active ? 'var(--accent-bg)' : 'var(--surface)',
                             color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
-                            fontSize: '11.5px',
+                            fontSize: '12px',
                             fontWeight: active ? 700 : 500,
                             cursor: 'pointer'
                           }}
@@ -1973,7 +2011,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                   style={{ width: '100%', padding: '10px 12px', fontSize: '12.5px', minHeight: '44px', margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
                 >
                   {aiLoading ? (
-                    <span>Diseñando receta con Groq IA para {method}…</span>
+                    <span>Diseñando receta con Barista IA para {method}…</span>
                   ) : (
                     <>
                       <Sparkles size={15} color="var(--barista-accent-honey)" />
@@ -2005,13 +2043,13 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                         disabled={aiLoading}
                         onClick={() => { setCupStyle(opt.id); handleAiRecommend(opt.id); }}
                         style={{
-                          minHeight: '26px',
-                          padding: '0 8px',
+                          minHeight: '44px',
+                          padding: '0 10px',
                           borderRadius: 'var(--r-pill)',
                           border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
                           background: active ? 'var(--accent-bg)' : 'var(--surface)',
                           color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
-                          fontSize: '11px',
+                          fontSize: '11.5px',
                           fontWeight: active ? 700 : 500,
                           cursor: 'pointer'
                         }}
@@ -2049,7 +2087,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                     {aiRecommendation._source === 'groq' && (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--ok-bg)', color: 'var(--ok-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
                         <Sparkles size={11} />
-                        <span>Groq IA · Física & Historial</span>
+                        <span>{aiRecommendation._model || 'Barista IA'} · Física & Historial</span>
                       </span>
                     )}
                     {(aiRecommendation._source === 'gemini' || aiRecommendation._source === 'gemini_ai') && (

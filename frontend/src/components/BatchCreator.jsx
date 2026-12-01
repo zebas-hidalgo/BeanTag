@@ -1,16 +1,18 @@
 import React, { useState, useRef, lazy, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { Save, X, ClipboardCopy, Camera, Sparkles, Loader2, Key, Scale } from 'lucide-react';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
 import { apiUrl } from '../utils/api';
 import { compressImageForOcr } from '../utils/imageCompressor';
-import { useTimemoreScale } from '../utils/timemoreScale';
+import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 
 const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
 
 export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBatches, onBack, onCancel, showToast }) {
   const handleCancel = onBack || onCancel;
-  const scale = useTimemoreScale();
+  const scale = useSharedTimemoreScale();
   const [createdTubeBatch, setCreatedTubeBatch] = useState(null);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
   // Parse initial flavor tags and custom notes if editing
   const getInitialFlavorTags = () => {
     if (!batchToEdit || !batchToEdit.roaster_notes) return [];
@@ -345,7 +347,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
     const groqKey = (currentApiKey || localStorage.getItem('groq-key') || '').trim();
 
     setIsScanning(true);
-    if (showToast) showToast('Optimizando imagen y analizando bolsa con Groq Vision...', { type: 'info', duration: 3000 });
+    if (showToast) showToast('Optimizando imagen y analizando bolsa con Barista IA...', { type: 'info', duration: 3000 });
 
     try {
       // 1. High-speed client-side canvas compression (~250KB JPEG, keeping text razor sharp)
@@ -598,14 +600,15 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                           style={{ padding: '4px 10px', minHeight: '30px', fontSize: '11px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         >
                           <Scale size={12} />
-                          <span>Usar Timemore Dot ({scale.weightG.toFixed(1)}g)</span>
+                          <span>Usar Timemore Dot ({Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'}g)</span>
                         </button>
                       ) : (
                         <button
                           type="button"
                           className="btn-candy"
+                          disabled={scale.connecting}
                           onClick={() => scale.connect().catch((err) => { if (showToast && err?.message) showToast(err.message, { type: 'error' }); })}
-                          style={{ padding: '4px 10px', minHeight: '30px', fontSize: '11px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          style={{ padding: '4px 10px', minHeight: '44px', fontSize: '11px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         >
                           <Scale size={12} />
                           <span>{scale.connecting ? 'Conectando…' : 'Conectar Timemore Dot'}</span>
@@ -635,16 +638,16 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                             onClick={() => {
                               if (scale.weightG >= 0) setRemainingBagWeight(Math.round(scale.weightG * 10) / 10);
                             }}
-                            style={{ padding: '4px 10px', minHeight: '30px', fontSize: '11px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                            style={{ padding: '4px 10px', minHeight: '44px', fontSize: '11px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                           >
                             <Scale size={12} />
-                            <span>Capturar peso en balanza ({scale.weightG.toFixed(1)}g)</span>
+                            <span>Capturar peso en balanza ({Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'}g)</span>
                           </button>
                           <button
                             type="button"
                             className="btn-candy"
                             onClick={() => scale.tare()}
-                            style={{ padding: '4px 10px', minHeight: '30px', fontSize: '11px', fontWeight: '700' }}
+                            style={{ padding: '4px 10px', minHeight: '44px', fontSize: '11px', fontWeight: '700' }}
                           >
                             Tarar
                           </button>
@@ -676,8 +679,32 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
               )}
             </div>
 
-        <details className="bt-more candy-card static" style={{ cursor: 'default', marginBottom: '14px' }}>
-          <summary>Más detalles (opcional)</summary>
+        <div className="bt-more candy-card static" style={{ cursor: 'default', marginBottom: '14px' }}>
+          <button
+            type="button"
+            aria-expanded={showMoreDetails}
+            onClick={() => setShowMoreDetails((v) => !v)}
+            style={{
+              width: '100%',
+              minHeight: '44px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              background: 'transparent',
+              border: 0,
+              padding: 0,
+              cursor: 'pointer',
+              font: '500 var(--fs-14)/1 var(--font-body)',
+              color: 'var(--accent)',
+              textAlign: 'left'
+            }}
+          >
+            <span>Más detalles (opcional)</span>
+            <span style={{ marginLeft: 'auto', font: '500 var(--fs-20)/1 var(--font-data)', color: 'var(--ink-muted)' }}>
+              {showMoreDetails ? '−' : '+'}
+            </span>
+          </button>
+          {showMoreDetails && (
           <div style={{ paddingTop: '8px' }}>
             <div className="form-row">
               <div className="form-group">
@@ -895,7 +922,8 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                 <input id="bt-batchcreator-12" aria-label="Notas de Cata Adicionales" className="candy-input" value={notes} onChange={(e) => setNotes(e.target.value)} type="text" placeholder="Ej. Fresa, chocolate, cuerpo sedoso" style={{ minHeight: '44px', fontSize: '13px' }} />
               </div>
           </div>
-        </details>
+          )}
+        </div>
 
         <button type="submit" disabled={isSubmitting} className="btn-candy primary" style={{ width: '100%', minHeight: '48px', marginTop: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '15px', fontWeight: 'bold', opacity: isSubmitting ? 0.7 : 1 }}>
           <Save size={20} strokeWidth={2.5} />
@@ -918,11 +946,23 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
         </div>
       )}
 
-      {/* Modal para configurar la API Key de Groq o Gemini en sitio */}
-      {showApiKeyModal && (() => {
+      {/* Modal para configurar la API Key de Barista IA en sitio */}
+      {showApiKeyModal && typeof document !== 'undefined' && (() => {
         const aiProvider = localStorage.getItem('beantag-ai-provider') || 'groq';
-        return (
-          <div style={{
+        return createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Configurar API Key de IA"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setShowApiKeyModal(false);
+                setPendingScanFile(null);
+                setTempApiKey('');
+              }
+            }}
+            tabIndex={-1}
+            style={{
             position: 'fixed',
             top: 0, left: 0, right: 0, bottom: 0,
             backgroundColor: 'rgba(0, 0, 0, 0.72)',
@@ -930,7 +970,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 'var(--z-sheet)',
+            zIndex: 'var(--z-modal)',
             padding: '16px'
           }}>
             <div className="candy-card static" style={{
@@ -952,21 +992,21 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                 </div>
                 <div>
                   <h3 style={{ margin: 0, fontSize: '15px', fontFamily: 'var(--font-heading)', textTransform: 'uppercase' }}>
-                    {aiProvider === 'groq' ? 'Configurar API Key de Groq' : 'Configurar API Key de Gemini'}
+                    Configurar API Key de Barista IA
                   </h3>
                   <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-                    {aiProvider === 'groq' ? 'Groq Cloud • Visión OCR (Llama 3.2)' : 'Google AI Studio • Visión OCR Multimodal'}
+                    {aiProvider === 'groq' ? 'Barista IA • Visión OCR Multimodal' : 'Google AI Studio • Visión OCR Multimodal'}
                   </span>
                 </div>
               </div>
 
               <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', lineHeight: 1.45, margin: '0 0 14px 0' }}>
-                Para que la IA reconozca automáticamente la bolsa de café, varietal, proceso y notas SCA a partir de una foto, introduce tu clave API gratuita.
+                Para que la IA reconozca automáticamente la bolsa de café, varietal, proceso y notas SCA a partir de una foto, introduce tu clave API personal (opcional si usas la cascada del servidor).
               </p>
 
               <div style={{ marginBottom: '14px' }}>
                 <label htmlFor="bt-batchcreator-14" className="barista-label" style={{ marginBottom: '6px' }}>
-                  {aiProvider === 'groq' ? 'Clave API de Groq (gsk_...)' : 'Clave API de Gemini (AIzaSy...)'}
+                  {aiProvider === 'groq' ? 'Clave API personal (gsk_...)' : 'Clave API de Gemini (AIzaSy...)'}
                 </label>
                 <input id="bt-batchcreator-14" 
                   type="password"
@@ -1047,7 +1087,8 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
       {createdTubeBatch && (

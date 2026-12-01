@@ -521,7 +521,7 @@ export default function QuickBrewView({
         </div>
 
         {previewUrl && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px', padding: '8px', borderRadius: 'var(--r-control)', background: 'var(--fill)', border: '1px solid var(--line)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px', padding: '8px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
             <img src={previewUrl} alt="Tarjeta escaneada" style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: 'var(--r-xs)', flexShrink: 0 }} />
             <div style={{ minWidth: 0, fontSize: '12px', color: 'var(--ink-2)' }}>
               <div style={{ fontWeight: 700, color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -576,8 +576,8 @@ export default function QuickBrewView({
                   aria-checked={active}
                   onClick={() => setBean(b => ({ ...b, roast_level: lvl }))}
                   style={{
-                    minHeight: '34px',
-                    padding: '4px 12px',
+                    minHeight: '44px',
+                    padding: '4px 14px',
                     borderRadius: 'var(--r-pill)',
                     border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
                     background: active ? 'var(--accent-bg)' : 'var(--fill)',
@@ -820,8 +820,8 @@ export default function QuickBrewView({
                   aria-checked={active}
                   onClick={() => setCupStyle(opt.id)}
                   style={{
-                    minHeight: '30px',
-                    padding: '0 11px',
+                    minHeight: '44px',
+                    padding: '0 14px',
                     borderRadius: 'var(--r-pill)',
                     border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
                     background: active ? 'var(--accent-bg)' : 'var(--surface)',
@@ -857,7 +857,7 @@ export default function QuickBrewView({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
             <h3 className="bt-section-title" style={{ margin: 0 }}>Receta Recomendada</h3>
             <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', padding: '3px 9px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)', color: 'var(--accent-text)', fontWeight: 700 }}>
-              {aiRecipe._model || (aiRecipe._source === 'groq' ? 'Groq IA' : 'Barista IA')}
+              {aiRecipe._model || 'Barista IA'}
             </span>
           </div>
 
@@ -884,8 +884,8 @@ export default function QuickBrewView({
                 disabled={aiLoading}
                 onClick={handleGenerateRecipe}
                 style={{
-                  minHeight: '32px',
-                  padding: '4px 12px',
+                  minHeight: '44px',
+                  padding: '6px 14px',
                   borderRadius: 'var(--r-pill)',
                   border: '1px solid currentColor',
                   background: 'var(--surface)',
@@ -962,7 +962,7 @@ export default function QuickBrewView({
           )}
 
           {/* Preparación previa (antes de 0:00) */}
-          <div style={{ padding: '10px 12px', borderRadius: 'var(--r-control)', background: 'var(--raised)', border: '1px dashed var(--line-strong)' }}>
+          <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
             <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: '3px' }}>
               Antes de 0:00 · Preparación ({activeMethodObj.label})
             </div>
@@ -981,9 +981,8 @@ export default function QuickBrewView({
                     key={idx}
                     style={{
                       padding: '10px 12px',
-                      borderRadius: 'var(--r-control)',
-                      background: 'var(--raised)',
-                      border: '1px solid var(--line)',
+                      borderRadius: 'var(--r-tile)',
+                      background: 'var(--fill)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '4px'
@@ -1134,9 +1133,8 @@ export default function QuickBrewView({
           {/* Ajuste rápido post-taza (sensoryTuner — después de probar) */}
           <div style={{
             padding: '12px',
-            borderRadius: 'var(--r-control)',
+            borderRadius: 'var(--r-tile)',
             background: 'var(--fill)',
-            border: '1px solid var(--line)',
             display: 'flex',
             flexDirection: 'column',
             gap: '8px'
@@ -1154,7 +1152,7 @@ export default function QuickBrewView({
                     type="button"
                     onClick={() => handleQuickTaste(preset)}
                     style={{
-                      minHeight: '36px',
+                      minHeight: '44px',
                       padding: '6px 10px',
                       borderRadius: 'var(--r-pill)',
                       border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`,
@@ -1173,9 +1171,8 @@ export default function QuickBrewView({
             {tunerPreview && (
               <div style={{
                 padding: '10px',
-                borderRadius: 'var(--r-control)',
+                borderRadius: 'var(--r-tile)',
                 background: 'var(--surface)',
-                border: '1px solid var(--line)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '6px'

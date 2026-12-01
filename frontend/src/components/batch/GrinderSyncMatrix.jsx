@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Sliders, CheckCircle2, ChevronRight, Gauge } from 'lucide-react';
 import { HandGrinderIcon, ElectricGrinderIcon } from '../icons/CoffeeIcons';
 import { GRINDERS, getGrinderConfig } from '../../utils/grinders';
@@ -29,7 +29,11 @@ export default function GrinderSyncMatrix({
   updateManualGrinder,
   getGrindString
 }) {
+  const [showGrinderPicker, setShowGrinderPicker] = useState(false);
   const activeGrinderMeta = getGrinderConfig(grinderType) || GRINDERS[0];
+  const safeKUltra = Number.isFinite(parseFloat(kUltraDial)) ? parseFloat(kUltraDial) : 6.0;
+  const safeOde = Number.isFinite(parseFloat(odeDial)) ? parseFloat(odeDial) : 4.0;
+  const safeFemobook = Number.isFinite(Number(femobookClicks)) ? Number(femobookClicks) : 30;
 
   return (
     <div className="barista-card" style={{ marginBottom: '16px' }}>
@@ -85,12 +89,12 @@ export default function GrinderSyncMatrix({
         {grinderType === 'k_ultra' && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
             <div>
-              <span className="barista-metric-val" style={{ fontSize: '24px' }}>{parseFloat(kUltraDial).toFixed(1)}</span>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{Math.round(kUltraDial * 10)} clics</div>
+              <span className="barista-metric-val" style={{ fontSize: '24px' }}>{safeKUltra.toFixed(1)}</span>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{Math.round(safeKUltra * 10)} clics</div>
             </div>
             <div className="bt-stepper-pill is-inline">
-              <button type="button" aria-label="Más fino (-0.1)" onClick={() => { const v = Math.max(2.0, parseFloat((kUltraDial - 0.1).toFixed(1))); setKUltraDial(v); updateManualGrinder('k_ultra', v); }}>−</button>
-              <button type="button" aria-label="Más grueso (+0.1)" onClick={() => { const v = Math.min(13.0, parseFloat((kUltraDial + 0.1).toFixed(1))); setKUltraDial(v); updateManualGrinder('k_ultra', v); }}>+</button>
+              <button type="button" aria-label="Más fino (-0.1)" onClick={() => { const v = Math.max(2.0, parseFloat((safeKUltra - 0.1).toFixed(1))); setKUltraDial(v); updateManualGrinder('k_ultra', v); }}>−</button>
+              <button type="button" aria-label="Más grueso (+0.1)" onClick={() => { const v = Math.min(13.0, parseFloat((safeKUltra + 0.1).toFixed(1))); setKUltraDial(v); updateManualGrinder('k_ultra', v); }}>+</button>
             </div>
           </div>
         )}
@@ -98,10 +102,10 @@ export default function GrinderSyncMatrix({
         {/* 3. Fellow Ode Gen 2 */}
         {grinderType === 'ode_gen2' && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-            <span className="barista-metric-val" style={{ fontSize: '24px' }}>Ajuste {parseFloat(odeDial).toFixed(1)}</span>
+            <span className="barista-metric-val" style={{ fontSize: '24px' }}>Ajuste {safeOde.toFixed(1)}</span>
             <div className="bt-stepper-pill is-inline">
-              <button type="button" aria-label="Más fino (-0.1)" onClick={() => { const v = Math.max(1.0, parseFloat((odeDial - 0.1).toFixed(1))); setOdeDial(v); updateManualGrinder('ode_gen2', v); }}>−</button>
-              <button type="button" aria-label="Más grueso (+0.1)" onClick={() => { const v = Math.min(11.0, parseFloat((odeDial + 0.1).toFixed(1))); setOdeDial(v); updateManualGrinder('ode_gen2', v); }}>+</button>
+              <button type="button" aria-label="Más fino (-0.1)" onClick={() => { const v = Math.max(1.0, parseFloat((safeOde - 0.1).toFixed(1))); setOdeDial(v); updateManualGrinder('ode_gen2', v); }}>−</button>
+              <button type="button" aria-label="Más grueso (+0.1)" onClick={() => { const v = Math.min(11.0, parseFloat((safeOde + 0.1).toFixed(1))); setOdeDial(v); updateManualGrinder('ode_gen2', v); }}>+</button>
             </div>
           </div>
         )}
@@ -122,7 +126,7 @@ export default function GrinderSyncMatrix({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
             <div>
               <span className="barista-metric-val" style={{ fontSize: '24px' }}>{femobookClicks} clics</span>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>~{(femobookClicks / 40).toFixed(1)} Rotaciones</div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>~{(safeFemobook / 40).toFixed(1)} Rotaciones</div>
             </div>
             <div className="bt-stepper-pill is-inline">
               <button type="button" aria-label="Menos 1 clic" onClick={() => { const v = Math.max(6, femobookClicks - 1); setFemobookClicks(v); updateManualGrinder('femobook', v); }}>−</button>
@@ -168,48 +172,73 @@ export default function GrinderSyncMatrix({
         )}
       </div>
 
-      <details className="bt-more">
-        <summary>Cambiar molino</summary>
-        <div style={{
-          display: 'flex',
-          overflowX: 'auto',
-          gap: '6px',
-          padding: '3px',
-          backgroundColor: 'var(--bg-elevated)',
-          borderRadius: 'var(--radius-pill)',
-          border: '1px solid var(--border-subtle)',
-          marginTop: '8px',
-          scrollbarWidth: 'none'
-        }}>
-          {GRINDERS.map(g => {
-            const isSelected = grinderType === g.id;
-            return (
-              <button
-                type="button"
-                key={g.id}
-                onClick={() => setGrinderType(g.id)}
-                style={{
-                  flex: '0 0 auto',
-                  minHeight: '44px',
-                  padding: '6px 14px',
-                  borderRadius: 'var(--radius-pill)',
-                  border: isSelected ? '1px solid var(--border-subtle)' : '1px solid transparent',
-                  backgroundColor: isSelected ? 'var(--bg-surface)' : 'transparent',
-                  color: isSelected ? 'var(--accent-terracotta)' : 'var(--text-secondary)',
-                  fontWeight: isSelected ? '800' : '600',
-                  fontSize: 'var(--text-xs)',
-                  fontFamily: 'var(--font-display)',
-                  cursor: 'pointer',
-                  boxShadow: isSelected ? 'var(--shadow-sm)' : 'none',
-                  transition: 'var(--transition-ui)'
-                }}
-              >
-                {g.shortName}
-              </button>
-            );
-          })}
-        </div>
-      </details>
+      <div className="bt-more">
+        <button
+          type="button"
+          aria-expanded={showGrinderPicker}
+          onClick={() => setShowGrinderPicker((v) => !v)}
+          style={{
+            width: '100%',
+            minHeight: '44px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            background: 'transparent',
+            border: 0,
+            padding: 0,
+            cursor: 'pointer',
+            font: '500 var(--fs-14)/1 var(--font-body)',
+            color: 'var(--accent)',
+            textAlign: 'left'
+          }}
+        >
+          <span>Cambiar molino</span>
+          <span style={{ marginLeft: 'auto', font: '500 var(--fs-20)/1 var(--font-data)', color: 'var(--ink-muted)' }}>
+            {showGrinderPicker ? '−' : '+'}
+          </span>
+        </button>
+        {showGrinderPicker && (
+          <div style={{
+            display: 'flex',
+            overflowX: 'auto',
+            gap: '6px',
+            padding: '3px',
+            backgroundColor: 'var(--bg-elevated)',
+            borderRadius: 'var(--radius-pill)',
+            border: '1px solid var(--border-subtle)',
+            marginTop: '8px',
+            scrollbarWidth: 'none'
+          }}>
+            {GRINDERS.map(g => {
+              const isSelected = grinderType === g.id;
+              return (
+                <button
+                  type="button"
+                  key={g.id}
+                  onClick={() => setGrinderType(g.id)}
+                  style={{
+                    flex: '0 0 auto',
+                    minHeight: '44px',
+                    padding: '6px 14px',
+                    borderRadius: 'var(--radius-pill)',
+                    border: isSelected ? '1px solid var(--border-subtle)' : '1px solid transparent',
+                    backgroundColor: isSelected ? 'var(--bg-surface)' : 'transparent',
+                    color: isSelected ? 'var(--accent-terracotta)' : 'var(--text-secondary)',
+                    fontWeight: isSelected ? '800' : '600',
+                    fontSize: 'var(--text-xs)',
+                    fontFamily: 'var(--font-display)',
+                    cursor: 'pointer',
+                    boxShadow: isSelected ? 'var(--shadow-sm)' : 'none',
+                    transition: 'var(--transition-ui)'
+                  }}
+                >
+                  {g.shortName}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

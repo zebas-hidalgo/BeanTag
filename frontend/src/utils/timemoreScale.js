@@ -153,6 +153,7 @@ const scaleStore = {
   battery: null,
   error: null,
   device: null,
+  lastDeviceId: null,
   nativeDeviceId: null,
   nativeBleClient: null,
   notifyChar: null,
@@ -166,6 +167,7 @@ function notifyListeners() {
     connected: scaleStore.connected,
     connecting: scaleStore.connecting,
     deviceName: scaleStore.deviceName,
+    lastDeviceId: scaleStore.lastDeviceId,
     protocol: scaleStore.protocol,
     transport: scaleStore.transport,
     weightG: scaleStore.weightG,
@@ -231,11 +233,22 @@ function handleCharacteristicValueChanged(event) {
 }
 
 function handleGattDisconnected() {
+  const prevDeviceId = scaleStore.nativeDeviceId || scaleStore.device?.id || scaleStore.lastDeviceId || null;
+  if (scaleStore.notifyChar) {
+    try { scaleStore.notifyChar.removeEventListener('characteristicvaluechanged', handleCharacteristicValueChanged); } catch (e) {}
+  }
+  if (scaleStore.device) {
+    try { scaleStore.device.removeEventListener('gattserverdisconnected', handleGattDisconnected); } catch (e) {}
+  }
+  scaleStore.lastDeviceId = prevDeviceId;
   scaleStore.connected = false;
   scaleStore.connecting = false;
   scaleStore.notifyChar = null;
   scaleStore.cmdChar = null;
+  scaleStore.device = null;
   scaleStore.nativeDeviceId = null;
+  scaleStore.weightG = 0.0;
+  scaleStore.battery = null;
   scaleStore.flowRate = 0.0;
   scaleStore.weightHistory = [];
   notifyListeners();
@@ -295,26 +308,33 @@ async function connectViaCapacitorNative() {
 
   let protocol = 'dot';
   try {
-    await BleClient.startNotifications(
-      device.deviceId,
-      DOT_SERVICE_UUID,
-      DOT_NOTIFY_UUID,
-      (value) => processIncomingDataView(value)
-    );
-    protocol = 'dot';
-  } catch (dotErr) {
-    await BleClient.startNotifications(
-      device.deviceId,
-      LEGACY_SERVICE_UUID,
-      LEGACY_NOTIFY_UUID,
-      (value) => processIncomingDataView(value)
-    );
-    protocol = 'legacy';
+    try {
+      await BleClient.startNotifications(
+        device.deviceId,
+        DOT_SERVICE_UUID,
+        DOT_NOTIFY_UUID,
+        (value) => processIncomingDataView(value)
+      );
+      protocol = 'dot';
+    } catch (dotErr) {
+      await BleClient.startNotifications(
+        device.deviceId,
+        LEGACY_SERVICE_UUID,
+        LEGACY_NOTIFY_UUID,
+        (value) => processIncomingDataView(value)
+      );
+      protocol = 'legacy';
+    }
+  } catch (handshakeErr) {
+    try { await BleClient.disconnect(device.deviceId); } catch (e) {}
+    scaleStore.lastDeviceId = device.deviceId || scaleStore.lastDeviceId;
+    throw handshakeErr;
   }
 
   scaleStore.transport = 'capacitor';
   scaleStore.nativeBleClient = BleClient;
   scaleStore.nativeDeviceId = device.deviceId;
+  scaleStore.lastDeviceId = device.deviceId || scaleStore.lastDeviceId;
   scaleStore.deviceName = device.name || 'Timemore Dot';
   scaleStore.protocol = protocol;
   scaleStore.connected = true;
@@ -333,9 +353,15 @@ async function connectViaCapacitorNative() {
 }
 
 export async function connectTimemoreScale() {
+  if (scaleStore.connecting) {
+    return false;
+  }
   scaleStore.connecting = true;
   scaleStore.error = null;
   notifyListeners();
+
+  let webDevice = null;
+  let webNotifyChar = null;
 
   try {
     // 1. Direct Native iOS / Android CoreBluetooth via Capacitor
@@ -373,8 +399,14 @@ export async function connectTimemoreScale() {
         optionalServices: [DOT_SERVICE_UUID, LEGACY_SERVICE_UUID, 0xfff0, 0x181d]
       });
     } catch (filterErr) {
-      if (filterErr && filterErr.name === 'NotFoundError') {
+      if (filterErr && (filterErr.name === 'NotFoundError' || filterErr.name === 'AbortError')) {
         throw new Error('Selección de balanza cancelada.');
+      }
+      if (filterErr && filterErr.name === 'NotAllowedError') {
+        throw new Error('Permiso de Bluetooth denegado.');
+      }
+      if (filterErr && filterErr.name === 'SecurityError') {
+        throw filterErr;
       }
       device = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true,
@@ -389,6 +421,7 @@ export async function connectTimemoreScale() {
       } catch (e) {}
     }
 
+    webDevice = device;
     device.addEventListener('gattserverdisconnected', handleGattDisconnected);
     const server = await device.gatt.connect();
 
@@ -437,11 +470,13 @@ export async function connectTimemoreScale() {
       } catch (e) {}
     }
 
+    webNotifyChar = notifyChar;
     await notifyChar.startNotifications();
     notifyChar.addEventListener('characteristicvaluechanged', handleCharacteristicValueChanged);
 
     scaleStore.transport = 'web';
     scaleStore.device = device;
+    scaleStore.lastDeviceId = device.id || scaleStore.lastDeviceId;
     scaleStore.deviceName = device.name || 'Timemore Dot';
     scaleStore.protocol = protocol;
     scaleStore.notifyChar = notifyChar;
@@ -461,6 +496,22 @@ export async function connectTimemoreScale() {
 
     return true;
   } catch (err) {
+    if (webNotifyChar) {
+      try { webNotifyChar.removeEventListener('characteristicvaluechanged', handleCharacteristicValueChanged); } catch (e) {}
+      try { if (webDevice?.gatt?.connected) await webNotifyChar.stopNotifications(); } catch (e) {}
+    }
+    if (webDevice) {
+      try { webDevice.removeEventListener('gattserverdisconnected', handleGattDisconnected); } catch (e) {}
+      try { if (webDevice.gatt?.connected) webDevice.gatt.disconnect(); } catch (e) {}
+      scaleStore.lastDeviceId = webDevice.id || scaleStore.lastDeviceId;
+    }
+    scaleStore.notifyChar = null;
+    scaleStore.cmdChar = null;
+    scaleStore.device = null;
+    scaleStore.weightG = 0.0;
+    scaleStore.battery = null;
+    scaleStore.flowRate = 0.0;
+    scaleStore.weightHistory = [];
     scaleStore.connecting = false;
     scaleStore.connected = false;
     scaleStore.error = err?.message || 'No se pudo conectar con la Timemore Dot.';
@@ -525,6 +576,7 @@ export function useTimemoreScale() {
     connected: scaleStore.connected,
     connecting: scaleStore.connecting,
     deviceName: scaleStore.deviceName,
+    lastDeviceId: scaleStore.lastDeviceId,
     protocol: scaleStore.protocol,
     transport: scaleStore.transport,
     weightG: scaleStore.weightG,
