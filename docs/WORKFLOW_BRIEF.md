@@ -13,7 +13,7 @@ Documento vivo de referencia rápida operativa para diseño, desarrollo, pruebas
   - **Forma unificada:** Full-Pill (`var(--r-pill)`) en botones, chips, navegación y controles flotantes.
   - **Profundidad:** Elevación tonal (`--bg` → `--surface` → `--fill`) y sombras suaves sin doble borde.
   - **Tipografía:** `Bricolage Grotesque` con eje variable (`font-variation-settings: "opsz" 72`) para títulos + `Inter` para lectura + `JetBrains Mono` con `tabular-nums` para toda cifra.
-  - **Temas:** Todo componente debe respetar los 6 temas activos (`Crema`, `Matcha`, `Gesha`, `Nórdico`, `Kissaten`, `Espresso`) y modo oscuro; **prohibido** hardcodear colores/glows `rgba(...)` fuera de tokens.
+  - **Temas:** Todo componente debe respetar los 17 temas activos (`Automático`, 9 claros y 7 oscuros incluyendo `Crema`, `Matcha Uji`, `Terracota`, `Gesha Floral`, `Nórdico`, `Kissaten`, `Espresso OLED`) y **Modo Barra OLED**; **prohibido** hardcodear colores/glows `rgba(...)` fuera de tokens.
 - **Principio técnico:** Solución mínima y limpia que resuelva el problema real (sin dependencias nuevas ni capas innecesarias).
 
 ---
@@ -25,7 +25,7 @@ Documento vivo de referencia rápida operativa para diseño, desarrollo, pruebas
 | **Tokens y Estilos** | `frontend/src/styles/tokens.css`, `barista-ui.css`, `index.css` | Tokens semánticos + utilidades `.bt-*`. |
 | **Vistas Core** | `Inventory.jsx`, `BatchDetail.jsx`, `QuickBrewView.jsx`, `BrewGuideModal.jsx`, `BrewHistory.jsx` | Mobile-first (`390×844` iPhone). |
 | **Hardware BLE Global** | `frontend/src/context/TimemoreScaleContext.jsx` | Instancia única compartida de Timemore Dot BLE (sin reconexiones entre vistas). |
-| **Motor IA y API** | `backend/server.js`, `backend/aiEngine.js` | Cascada Gemini (`2.5-flash-lite` → `2.5-flash` → `3-flash-preview`) + Groq (`openai/gpt-oss-120b`). |
+| **Motor IA y API** | `backend/server.js`, `backend/aiEngine.js` | Cascada Gemini (`2.5-flash-lite` → `2.5-flash` → `3-flash-preview`) + Groq (`openai/gpt-oss-120b` → `openai/gpt-oss-20b`). |
 | **App iOS (Sideloadly)** | `frontend/ios/App/App/Info.plist`, `SceneDelegate.swift`, `.github/workflows/build-ios.yml` | Esquema `beantag://batch/<id>` para salto desde Safari iOS/NFC; `.ipa` sin firma generado por GitHub Actions. |
 | **Producción (VPS)** | `5.189.152.68` · `/var/www/beantag` · `./deploy.sh` | PM2 proceso `beantag` en puerto `5000`; `.env` en `/var/www/beantag/backend/.env`. |
 
@@ -76,7 +76,7 @@ plutil -lint frontend/ios/App/App/Info.plist
    - **Cambios en `frontend/ios/` o plugins Capacitor:** descargar el nuevo `BeanTag.ipa` desde GitHub Releases (`ios-latest`) e instalar con Sideloadly.
 
 ### Fase 5 · Smoke Test en iPhone (60 segundos)
-- [ ] **Cava:** carga de lotes, tarjeta *Siguiente taza*, toggle *Buscar y filtrar*.
+- [ ] **Cava:** carga de lotes, cambio *Lotes / Portatubos*, toggle *Buscar y filtrar*, notas de cata y stock.
 - [ ] **Ficha de Café:** stock + acciones en 1 fila, steppers `[ − | + ]`, *Empezar* sticky sin tapar *Registrar sin cronómetro* ni *Enlace NFC*.
 - [ ] **Preparación Rápida:** foto/OCR, modo *Por tazas / Manual*, ajuste rápido post-taza y guardar en Mis Cafés.
 - [ ] **Cronómetro:** inicio, toggle *Modo Barra OLED*, y conexión/tara BLE (si aplica).

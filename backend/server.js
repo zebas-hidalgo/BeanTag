@@ -1792,23 +1792,27 @@ app.post('/api/backup/import', requireAuth, async (req, res) => {
 
 // R7: PWA manifest
 const sendManifest = (req, res) => {
-  res.json({
+  const manifestPath = path.join(__dirname, 'public', 'manifest.json');
+  const contentType = 'application/manifest+json; charset=utf-8';
+  if (fs.existsSync(manifestPath)) {
+    return res.sendFile(manifestPath, { headers: { 'Content-Type': contentType } });
+  }
+  res.setHeader('Content-Type', contentType);
+  return res.send(JSON.stringify({
     name: 'BeanTag',
     short_name: 'BeanTag',
-    description: 'Gestión de café specialty congelado con NFC',
+    description: 'Gestión de café specialty congelado con NFC.',
     start_url: '/beantag/',
     scope: '/beantag/',
     display: 'standalone',
     background_color: '#EEECE8',
     theme_color: '#EEECE8',
     icons: [
-      {
-        src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="35" y="10" width="30" height="12" rx="4" fill="%23E53E3E" stroke="%23000000" stroke-width="5"/><path d="M40 22V72C40 80.28 44.48 87 50 87C55.52 87 60 80.28 60 72V22" fill="%23FFFFFF" stroke="%23000000" stroke-width="5"/><ellipse cx="50" cy="55" rx="7" ry="11" transform="rotate(-15 50 55)" fill="%23000000" stroke="%23000000" stroke-width="4"/></svg>',
-        sizes: '192x192',
-        type: 'image/svg+xml'
-      }
+      { src: 'logo-192.png', type: 'image/png', sizes: '192x192', purpose: 'any maskable' },
+      { src: 'logo-512.png', type: 'image/png', sizes: '512x512', purpose: 'any maskable' },
+      { src: 'logo.svg', type: 'image/svg+xml', sizes: 'any' }
     ]
-  });
+  }));
 };
 app.get('/manifest.json', sendManifest);
 app.get('/beantag/manifest.json', sendManifest);

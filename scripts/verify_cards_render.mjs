@@ -1,10 +1,11 @@
 // --- BEANTAG AUTOMATED CARD RENDERING VERIFICATION SCRIPT ---
 // Headless DOM verification of production bundle card generation:
-// Tests 5 styles x 2 modes (Con Receta, Solo Grano) = 10 variants
-// Tests 5 styles cellar menu cards = 5 variants
-// Tests 5 styles x 4 story sticker variants = 20 variants
-// Tests 5 styles sticker radar = 5 variants
-// Total: 40 configurations verified against Canvas 2D operations.
+// Tests 8 styles x 2 modes (Con Receta, Solo Grano) = 16 variants
+// Tests 8 styles cellar menu cards = 8 variants
+// Tests 8 styles x 4 story sticker variants = 32 variants
+// Tests 8 styles sticker radar = 8 variants
+// Tests 8 styles sticker brew telemetry = 8 variants
+// Total: 72 configurations verified against Canvas 2D operations.
 
 import fs from 'fs';
 import path from 'path';
@@ -308,7 +309,7 @@ const sampleBatches = [
   { batch_name: 'Chiroso Finca Los Alpes', origin: 'Colombia', process: 'Lavado Frío', remaining_doses: 6, roaster: 'Los Alpes' }
 ];
 
-const STYLES = ['stretch', 'zine', 'lata', 'etiqueta', 'origen'];
+const STYLES = ['kissa', 'ceramica', 'botanico', 'etiqueta', 'origen', 'stretch', 'zine', 'lata'];
 
 async function verify() {
   const bundleUrl = pathToFileURL(latestBundle.fullPath).href;
@@ -334,7 +335,7 @@ async function verify() {
   console.log('│ Style           │ Variant Type │ Mode / Brew  │ Canvas Ops │ Status │');
   console.log('├─────────────────┼──────────────┼──────────────┼────────────┼────────┤');
 
-  // A. Verify 10 Card Configurations: 5 styles x 2 modes (Con Receta, Solo Grano)
+  // A. Verify 16 Card Configurations: 8 styles x 2 modes (Con Receta, Solo Grano)
   for (const style of STYLES) {
     // Mode 1: Con Receta (includeBrew = true)
     try {
@@ -397,7 +398,7 @@ async function verify() {
     }
   }
 
-  // B. Verify 5 Cellar Menu Variants
+  // B. Verify 8 Cellar Menu Variants
   for (const style of STYLES) {
     try {
       mockOps.length = 0;
@@ -430,7 +431,7 @@ async function verify() {
     }
   }
 
-  // C. Verify 20 Story Sticker Variants (5 styles x 2 orientations [Horizontal, Vertical] x 2 modes [Solid, Transparent])
+  // C. Verify 32 Story Sticker Variants (8 styles x 2 orientations [Horizontal, Vertical] x 2 modes [Solid, Transparent])
   for (const style of STYLES) {
     for (const orientation of ['horizontal', 'vertical']) {
       for (const transparent of [false, true]) {

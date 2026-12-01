@@ -3,8 +3,8 @@
  * Tests:
  * 1. callGroqWithRetry is exported by backend/aiEngine.js
  * 2. Captures missing or invalid API key throwing a descriptive error
- * 3. Formats text requests correctly: model='llama-3.3-70b-versatile', response_format={ type: 'json_object' }, timeout 12000ms
- * 4. Formats vision requests (isVision=true): model='llama-3.2-11b-vision-preview', image_url payload, timeout 25000ms
+ * 3. Formats text requests correctly: model='openai/gpt-oss-120b', response_format={ type: 'json_object' }, timeout 20000ms
+ * 4. Formats vision requests (isVision=true): model='qwen/qwen3.8-27b', image_url payload, timeout 25000ms
  * 5. Extracts and sanitizes structured JSON from content (including markdown blocks and prose wrapper), injecting _source: 'groq' and _model
  * 6. AbortController cancels request on timeout with descriptive error
  */
@@ -83,10 +83,10 @@ async function run() {
   }
 
   // ==========================================
-  // Test 3: Text Request Formatting (model, response_format, 12000ms timeout)
+  // Test 3: Text Request Formatting (model, response_format, 20000ms timeout)
   // ==========================================
   try {
-    console.log('🧪 Test 3: Testing text request formatting and 12000ms timeout...');
+    console.log('🧪 Test 3: Testing text request formatting and 20000ms timeout...');
     const { callGroqWithRetry } = aiEngine;
     if (typeof callGroqWithRetry !== 'function') {
       throw new Error('callGroqWithRetry is not defined');
@@ -101,7 +101,7 @@ async function run() {
 
     global.setTimeout = (fn, delay, ...args) => {
       // Capture the timeout registered for AbortController
-      if (delay === 12000 || delay === 25000) {
+      if (delay === 20000 || delay === 25000) {
         capturedTimeoutDelay = delay;
       }
       return originalSetTimeout(fn, delay, ...args);
@@ -153,7 +153,7 @@ async function run() {
         'Messages should format prompt into user role'
       );
       assert.ok(capturedOptions.signal, 'Must pass AbortSignal to fetch options');
-      assert.strictEqual(capturedTimeoutDelay, 12000, 'AbortController timeout for text must be 12000ms');
+      assert.strictEqual(capturedTimeoutDelay, 20000, 'AbortController timeout for text must be 20000ms');
 
       assert.strictEqual(result.recipe, 'V60 Pour Over');
       assert.strictEqual(result._source, 'groq');
@@ -163,7 +163,7 @@ async function run() {
       global.setTimeout = originalSetTimeout;
     }
 
-    console.log('✅ Test 3 PASSED: Text request correctly formatted with openai/gpt-oss-120b, json_object, and 12s timeout.\n');
+    console.log('✅ Test 3 PASSED: Text request correctly formatted with openai/gpt-oss-120b, json_object, and 20s timeout.\n');
     passed++;
   } catch (err) {
     console.error('❌ Test 3 FAILED:', err.message, '\n');
@@ -410,10 +410,10 @@ async function run() {
   }
 
   // ==========================================
-  // Test 8: Gemini Realistic Timeouts (12s text, 25s multimodal)
+  // Test 8: Gemini Realistic Timeouts (12s text, 18s multimodal)
   // ==========================================
   try {
-    console.log('🧪 Test 8: Testing callGeminiWithRetry timeouts (12s text, 25s multimodal)...');
+    console.log('🧪 Test 8: Testing callGeminiWithRetry timeouts (12s text, 18s multimodal)...');
     const { callGeminiWithRetry } = aiEngine;
 
     const originalFetch = global.fetch;
@@ -421,7 +421,7 @@ async function run() {
 
     let capturedDelays = [];
     global.setTimeout = (fn, delay, ...args) => {
-      if (delay === 12000 || delay === 25000) {
+      if (delay === 12000 || delay === 18000) {
         capturedDelays.push(delay);
       }
       return originalSetTimeout(fn, delay, ...args);
@@ -450,13 +450,13 @@ async function run() {
         }
       ];
       await callGeminiWithRetry(multimodalContents, 'test_key');
-      assert.ok(capturedDelays.includes(25000), 'Multimodal request must set 25000ms timeout');
+      assert.ok(capturedDelays.includes(18000), 'Multimodal request must set 18000ms timeout');
     } finally {
       global.fetch = originalFetch;
       global.setTimeout = originalSetTimeout;
     }
 
-    console.log('✅ Test 8 PASSED: callGeminiWithRetry configures 12s for text and 25s for multimodal.\n');
+    console.log('✅ Test 8 PASSED: callGeminiWithRetry configures 12s for text and 18s for multimodal.\n');
     passed++;
   } catch (err) {
     console.error('❌ Test 8 FAILED:', err.message, '\n');

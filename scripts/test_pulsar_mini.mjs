@@ -89,8 +89,8 @@ assert.ok(
   `Expected Natural Pulsar Mini microns to be ~800-825 µm, got ${naturalMicrons} µm`
 );
 
-// Verify valve instructions contain explicit 3 phases (closed bloom, 45-50% percolation, 100% drawdown)
-assert.strictEqual(washedRecipe.pours.length, 3, 'Pulsar Mini recipe must have 3 pour stages');
+// Verify valve instructions contain explicit 4 phases (closed bloom, 45-50% percolation, 100% pour, 100% drawdown)
+assert.strictEqual(washedRecipe.pours.length, 4, 'Pulsar Mini recipe must have 4 pour stages (including drawdown)');
 assert.ok(
   /cerrada|closed/i.test(washedRecipe.pours[0].label + ' ' + washedRecipe.pours[0].description),
   'Phase 1 must be closed bloom'
@@ -101,8 +101,13 @@ assert.ok(
 );
 assert.ok(
   /100%|abierta/i.test(washedRecipe.pours[2].label + ' ' + washedRecipe.pours[2].description),
-  'Phase 3 must be 100% drawdown'
+  'Phase 3 must open valve to 100%'
 );
-console.log('✅ Pulsar Mini offline recipe calculations and 3-phase valve instructions verified.');
+assert.strictEqual(washedRecipe.pours[3].phase_type, 'drawdown', 'Phase 4 must be explicit drawdown');
+assert.ok(
+  /100%|drenado|drawdown/i.test(washedRecipe.pours[3].label + ' ' + washedRecipe.pours[3].description),
+  'Phase 4 must be 100% open drawdown'
+);
+console.log('✅ Pulsar Mini offline recipe calculations and 4-phase valve + drawdown instructions verified.');
 
 console.log('\n🎉 ALL NEXTLEVEL PULSAR MINI TESTS PASSED!');

@@ -3,18 +3,19 @@ import { sanitizeModel, computeOfflineRecipe, computeOfflineTuning } from '../ba
 
 console.log('🧪 Running AI Reliability & Fallback Engine Unit Tests...\n');
 
-// 1. Test Model Sanitization
+// 1. Test Model Sanitization (active cascade: gemini-2.5-flash-lite -> gemini-2.5-flash -> gemini-3-flash-preview)
 console.log('Test 1: Model Sanitization');
-assert.equal(sanitizeModel('gemini-3.7-flash'), 'gemini-3.8-flash', 'Should map gemini-3.7-flash to gemini-3.8-flash');
-assert.equal(sanitizeModel('gemini-3.7-pro'), 'gemini-3.1-pro-preview', 'Should map gemini-3.7-pro to gemini-3.1-pro-preview');
-assert.equal(sanitizeModel('gemini-3.6-flash'), 'gemini-3.6-flash', 'Should preserve valid gemini-3.6-flash');
-assert.equal(sanitizeModel('gemini-3.5-flash-lite'), 'gemini-3.5-flash-lite', 'Should preserve valid gemini-3.5-flash-lite');
-assert.equal(sanitizeModel('gemini-2.5-flash'), 'gemini-3.1-pro-preview', 'Should map gemini-2.5-flash to gemini-3.1-pro-preview');
-assert.equal(sanitizeModel('gemini-2.0-flash'), 'gemini-3.8-flash', 'Should map gemini-2.0-flash to gemini-3.8-flash');
-assert.equal(sanitizeModel('gemini-1.5-flash'), 'gemini-3.8-flash', 'Should map gemini-1.5-flash to gemini-3.8-flash');
-assert.equal(sanitizeModel('gemini-1.5-pro'), 'gemini-3.1-pro-preview', 'Should map deprecated gemini-1.5-pro to gemini-3.1-pro-preview');
-assert.equal(sanitizeModel(null), 'gemini-3.8-flash', 'Should default null to gemini-3.8-flash');
-assert.equal(sanitizeModel(''), 'gemini-3.8-flash', 'Should default empty to gemini-3.8-flash');
+assert.equal(sanitizeModel('gemini-3.7-flash'), 'gemini-3-flash-preview', 'Should map gemini-3.7-flash to gemini-3-flash-preview');
+assert.equal(sanitizeModel('gemini-3.7-pro'), 'gemini-3-flash-preview', 'Should map gemini-3.7-pro to gemini-3-flash-preview');
+assert.equal(sanitizeModel('gemini-3-flash-preview'), 'gemini-3-flash-preview', 'Should preserve valid gemini-3-flash-preview');
+assert.equal(sanitizeModel('gemini-3.5-flash-lite'), 'gemini-2.5-flash-lite', 'Should map lite variants to gemini-2.5-flash-lite');
+assert.equal(sanitizeModel('gemini-2.5-flash'), 'gemini-2.5-flash', 'Should preserve valid gemini-2.5-flash');
+assert.equal(sanitizeModel('gemini-2.5-flash-lite'), 'gemini-2.5-flash-lite', 'Should preserve valid gemini-2.5-flash-lite');
+assert.equal(sanitizeModel('gemini-2.0-flash'), 'gemini-2.5-flash-lite', 'Should map deprecated gemini-2.0-flash to gemini-2.5-flash-lite');
+assert.equal(sanitizeModel('gemini-1.5-flash'), 'gemini-2.5-flash-lite', 'Should map deprecated gemini-1.5-flash to gemini-2.5-flash-lite');
+assert.equal(sanitizeModel('gemini-1.5-pro'), 'gemini-2.5-flash-lite', 'Should map deprecated gemini-1.5-pro to gemini-2.5-flash-lite');
+assert.equal(sanitizeModel(null), 'gemini-2.5-flash-lite', 'Should default null to gemini-2.5-flash-lite');
+assert.equal(sanitizeModel(''), 'gemini-2.5-flash-lite', 'Should default empty to gemini-2.5-flash-lite');
 console.log('✅ Model sanitization tests passed.\n');
 
 // 2. Test Offline Recipe Computation for V60 (Dynamic Terroir & Roast Adaptive)
@@ -31,13 +32,14 @@ const v60Recipe = computeOfflineRecipe({
 });
 
 assert.equal(v60Recipe.method, 'V60 (Filtrado)');
-assert.equal(v60Recipe.ratio, '1:16.6', 'Light roast washed specialty should adapt ratio to 1:16.6');
-assert.equal(v60Recipe.water_total_g, 332, 'Water should be 20 * 16.6 = 332g');
+assert.equal(v60Recipe.water_total_g, 330, 'Water should round 20 * 16.6 = 332g to nearest 5g multiple (330g)');
+assert.equal(v60Recipe.ratio, '1:16.5', 'Normalized ratio should reflect 330g / 20g = 1:16.5');
 assert.equal(v60Recipe._source, 'barista_fallback');
 assert.ok(v60Recipe.grinders.jmax, 'Should include J-Max grind dial');
 assert.ok(v60Recipe.grinders.femobook_a2, 'Should include Femobook A2 grind');
 assert.ok(v60Recipe.grinders.comandante, 'Should include Comandante grind');
-assert.equal(v60Recipe.pours.length, 4, 'Light roast washed should use 4-pour high extraction method');
+assert.equal(v60Recipe.pours.length, 5, 'Light roast washed should use 4 wet pours + 1 drawdown stage');
+assert.equal(v60Recipe.pours[4].phase_type, 'drawdown', 'Final pour stage must be explicit drawdown');
 assert.equal(v60Recipe.temperature, 96, 'High altitude light roast should extract at 96°C');
 console.log('✅ V60 light washed offline calculation passed:', v60Recipe.grind, '| Ratio:', v60Recipe.ratio, '| Temp:', v60Recipe.temperature + '°C');
 
@@ -71,8 +73,9 @@ const pulsarRecipe = computeOfflineRecipe({
 });
 
 assert.equal(pulsarRecipe.method, 'NextLevel Pulsar Mini');
-assert.equal(pulsarRecipe.water_total_g, 288); // 1:16 ratio with 18g
+assert.equal(pulsarRecipe.water_total_g, 290); // 1:16 * 18g = 288g -> rounded to nearest 5g multiple (290g)
 assert.ok(pulsarRecipe.pours.some(p => p.description.toLowerCase().includes('válvula') || p.label.toLowerCase().includes('bloom')), 'Should mention valve instructions');
+assert.equal(pulsarRecipe.pours.length, 4, 'Pulsar Mini should include 3 wet pours + 1 drawdown stage');
 
 const pulsarMicrons = parseInt(pulsarRecipe.active_grinder_dial?.microns || pulsarRecipe.grind_microns, 10);
 assert.ok(pulsarMicrons >= 740 && pulsarMicrons <= 900, `Pulsar microns must be 740-900 µm to prevent filter stalling, got ${pulsarMicrons}`);
@@ -95,8 +98,8 @@ const goRecipe = computeOfflineRecipe({
 });
 
 assert.equal(goRecipe.method, 'AeroPress Go');
-assert.equal(goRecipe.ratio, '1:14.5', 'AeroPress Go light roast ratio');
-assert.equal(goRecipe.water_total_g, 203, 'AeroPress Go water within 220ml chamber');
+assert.equal(goRecipe.water_total_g, 205, 'AeroPress Go water rounded to 5g multiple (205g) within 210ml chamber');
+assert.equal(goRecipe.ratio, '1:14.6', 'AeroPress Go normalized ratio reflects 205g / 14g');
 assert.ok(goRecipe.water_total_g <= 215, 'Must respect AeroPress Go chamber capacity limit');
 assert.equal(goRecipe.brew_time, '1:45 min', 'AeroPress Go extraction time');
 assert.ok(goRecipe.pours.some(p => p.label.toLowerCase().includes('cámara go') || p.description.toLowerCase().includes('paleta')), 'Should feature Go chamber instructions');

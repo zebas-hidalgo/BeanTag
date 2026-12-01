@@ -55,14 +55,15 @@ assert.ok(
   `Pulsar Mini grind must be >= 740 µm to prevent no-bypass filter clogging, got ${pulsarMicrons} µm`
 );
 
-// Safeguard 2B: Pulsar Mini 3 valve phases (closed, half, open)
-assert.strictEqual(pulsarRecipe.pours.length, 3, 'Pulsar Mini recipe must define 3 pour stages');
+// Safeguard 2B: Pulsar Mini 4 valve phases (closed, half, open, open drawdown)
+assert.strictEqual(pulsarRecipe.pours.length, 4, 'Pulsar Mini recipe must define 4 pour stages (including drawdown)');
 const valvePhases = pulsarRecipe.pours.map(p => p.valve);
 assert.deepStrictEqual(
   valvePhases,
-  ['closed', 'half', 'open'],
-  `Pulsar Mini pours must have 3 valve phases: closed, half, open; got ${JSON.stringify(valvePhases)}`
+  ['closed', 'half', 'open', 'open'],
+  `Pulsar Mini pours must have 4 valve phases: closed, half, open, open (drawdown); got ${JSON.stringify(valvePhases)}`
 );
+assert.strictEqual(pulsarRecipe.pours[3].phase_type, 'drawdown', 'Final Pulsar Mini stage must be drawdown');
 console.log(`  ✓ Pulsar Mini safeguards verified: grind=${pulsarMicrons}µm (>= 740µm), valves=${valvePhases.join(' -> ')}`);
 
 // Safeguard 2C: AeroPress Go water <= 215g (compact chamber limit)

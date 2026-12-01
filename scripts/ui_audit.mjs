@@ -17,7 +17,7 @@ const VIEWS = [
   { name: 'Perfil', nav: 'Perfil' }
 ];
 const THEMES = ['light', 'dark'];
-const STYLES = ['stretch', 'zine', 'lata', 'etiqueta', 'origen'];
+const STYLES = ['kissa', 'ceramica', 'botanico', 'etiqueta', 'origen', 'stretch', 'zine', 'lata'];
 // Stickers are pasted at ~86% (horizontal) / ~58% (vertical) of the story width
 const MIN_PX = { horizontal: 38, vertical: 44 };
 const MIN_TARGET = 44;

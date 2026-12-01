@@ -33,10 +33,10 @@ const kUltraMicrons = kUltra.calculateMicrons(8.0);
 assert.ok(kUltraMicrons >= 700 && kUltraMicrons <= 820, `Expected 700-820 µm for K-Ultra 8.0, got ${kUltraMicrons}`);
 assert.ok(kUltra.formatDial(8.0).includes('8.0'), 'K-Ultra dial should format 8.0');
 
-// Ode Gen 2 (4.2) -> V60 Pour-over ~732 µm
+// Ode Gen 2 (4.2 -> 4.667 in thirds scale) -> V60 Pour-over ~786 µm
 const ode = getGrinderConfig('ode_gen2');
 const odeMicrons = ode.calculateMicrons(4.2);
-assert.ok(odeMicrons >= 680 && odeMicrons <= 780, `Expected 680-780 µm for Ode 4.2, got ${odeMicrons}`);
+assert.ok(odeMicrons >= 680 && odeMicrons <= 800, `Expected 680-800 µm for Ode 4.2, got ${odeMicrons}`);
 assert.strictEqual(ode.formatDial(4.2), 'Ode Gen 2: Ajuste 4.2');
 
 // Comandante (23 clicks) -> V60 Pour-over ~747 µm

@@ -4,11 +4,12 @@
  * 1. computeOfflineSommelier generates valid deterministic recommendations for morning, afternoon, night (_source: 'barista_fallback')
  * 2. computeOfflineSommelier ignores out-of-stock batches (remaining_doses <= 0)
  * 3. callGeminiWithRetry aborts with AbortController after 4000ms
- * 4. POST /api/ai/sommelier endpoint returns HTTP 200 and valid JSON even with invalid API key or offline
+ * 4. POST /api/ai/sommelier requires JWT (401 without token) and returns HTTP 200 offline fallback with valid JWT
  */
 
 const http = require('http');
 const assert = require('assert');
+const jwt = require('jsonwebtoken');
 const { computeOfflineSommelier, callGeminiWithRetry } = require('../backend/aiEngine.js');
 const app = require('../backend/server.js');
 
@@ -206,14 +207,15 @@ async function run() {
   }
 
   // ==========================================
-  // Test 4: /api/ai/sommelier HTTP 200 fallback behavior
+  // Test 4: /api/ai/sommelier auth gate (401) + HTTP 200 fallback with valid JWT
   // ==========================================
   try {
-    console.log('🧪 Test 4: Testing /api/ai/sommelier HTTP 200 with invalid API key or offline...');
+    console.log('🧪 Test 4: Testing /api/ai/sommelier 401 without JWT and HTTP 200 fallback with valid JWT...');
     const server = http.createServer(app);
     await new Promise(resolve => server.listen(0, resolve));
     const port = server.address().port;
     const baseUrl = `http://127.0.0.1:${port}`;
+    const testToken = jwt.sign({ id: 'qa-resilience-user', email: 'qa@beantag.test' }, process.env.JWT_SECRET, { expiresIn: '1h' });
 
     async function postJson(path, body, headers = {}) {
       return new Promise((resolve, reject) => {
@@ -242,28 +244,40 @@ async function run() {
       });
     }
 
-    // Case A: No API key header
-    const resNoKey = await postJson('/api/ai/sommelier', {
-      batches: mockBatches,
-      timeOfDay: 'mañana'
-    });
-    assert.strictEqual(resNoKey.status, 200, `Expected HTTP 200 when no API key provided, got ${resNoKey.status}`);
-    assert.strictEqual(resNoKey.body._source, 'barista_fallback', 'Response must be from barista_fallback');
-    assert.strictEqual(resNoKey.body.recommended_batch_id, 'batch_colombia', 'Should select morning batch');
+    try {
+      // Case A: Unauthenticated call must be rejected with 401
+      const resUnauth = await postJson('/api/ai/sommelier', {
+        batches: mockBatches,
+        timeOfDay: 'mañana'
+      });
+      assert.strictEqual(resUnauth.status, 401, `Expected HTTP 401 without JWT, got ${resUnauth.status}`);
 
-    // Case B: Invalid API key header (simulating Google AI auth/connection rejection)
-    const resBadKey = await postJson('/api/ai/sommelier', {
-      batches: mockBatches,
-      timeOfDay: 'tarde'
-    }, {
-      'x-gemini-key': 'INVALID_EXPIRED_KEY_XYZ999'
-    });
-    assert.strictEqual(resBadKey.status, 200, `Expected HTTP 200 when invalid API key provided, got ${resBadKey.status}`);
-    assert.strictEqual(resBadKey.body._source, 'barista_fallback', 'Response must fall back to barista_fallback');
-    assert.strictEqual(resBadKey.body.recommended_batch_id, 'batch_ethiopia', 'Should select afternoon batch');
+      // Case B: Authenticated with no API key header -> offline barista fallback
+      const resNoKey = await postJson('/api/ai/sommelier', {
+        batches: mockBatches,
+        timeOfDay: 'mañana'
+      }, {
+        Authorization: `Bearer ${testToken}`
+      });
+      assert.strictEqual(resNoKey.status, 200, `Expected HTTP 200 when no API key provided, got ${resNoKey.status}`);
+      assert.strictEqual(resNoKey.body._source, 'barista_fallback', 'Response must be from barista_fallback');
+      assert.strictEqual(resNoKey.body.recommended_batch_id, 'batch_colombia', 'Should select morning batch');
 
-    await new Promise(resolve => server.close(resolve));
-    console.log('✅ Test 4 PASSED: /api/ai/sommelier always responds with HTTP 200 and offline sommelier fallback.\n');
+      // Case C: Authenticated with invalid API key header (simulating Google AI auth/connection rejection)
+      const resBadKey = await postJson('/api/ai/sommelier', {
+        batches: mockBatches,
+        timeOfDay: 'tarde'
+      }, {
+        Authorization: `Bearer ${testToken}`,
+        'x-gemini-key': 'INVALID_EXPIRED_KEY_XYZ999'
+      });
+      assert.strictEqual(resBadKey.status, 200, `Expected HTTP 200 when invalid API key provided, got ${resBadKey.status}`);
+      assert.strictEqual(resBadKey.body._source, 'barista_fallback', 'Response must fall back to barista_fallback');
+      assert.strictEqual(resBadKey.body.recommended_batch_id, 'batch_ethiopia', 'Should select afternoon batch');
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+    console.log('✅ Test 4 PASSED: /api/ai/sommelier enforces 401 without JWT and returns offline sommelier fallback with JWT.\n');
     passed++;
   } catch (err) {
     console.error('❌ Test 4 FAILED:', err.message, '\n');

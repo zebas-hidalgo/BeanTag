@@ -87,14 +87,14 @@ assert.strictEqual(kUltraSour.newGrindText, '7.8');
 assert.strictEqual(kUltraSour.clickDelta, -2);
 console.log('  ✓ k_ultra: 8.0 -> 8.2 (bitter), 8.0 -> 7.8 (sour)');
 
-// Ode Gen 2: 4.2 -> 4.4 on bitter; 4.2 -> 4.0 on sour
+// Ode Gen 2 (thirds .0/.1/.2): 4.2 -> 5.0 (+1 click) on bitter; 4.2 -> 4.1 (-1 click) on sour
 const odeBitter = computeSensoryCorrection('ode_gen2', '4.2', 93, { taste: 'bitter' });
-assert.strictEqual(odeBitter.newGrindText, '4.4');
-assert.strictEqual(odeBitter.clickDelta, 2);
+assert.strictEqual(odeBitter.newGrindText, '5.0');
+assert.strictEqual(odeBitter.clickDelta, 1);
 const odeSour = computeSensoryCorrection('ode_gen2', '4.2', 93, { taste: 'sour' });
-assert.strictEqual(odeSour.newGrindText, '4.0');
-assert.strictEqual(odeSour.clickDelta, -2);
-console.log('  ✓ ode_gen2: 4.2 -> 4.4 (bitter), 4.2 -> 4.0 (sour)');
+assert.strictEqual(odeSour.newGrindText, '4.1');
+assert.strictEqual(odeSour.clickDelta, -1);
+console.log('  ✓ ode_gen2: 4.2 -> 5.0 (bitter), 4.2 -> 4.1 (sour)');
 
 // Comandante: 23 clics -> 25 clics on bitter; 23 clics -> 21 clics on sour
 const comBitter = computeSensoryCorrection('comandante', '23 clics', 93, { taste: 'bitter' });
@@ -141,20 +141,26 @@ const femoFormatted = computeSensoryCorrection('femobook', 'Femobook A2: 68 clic
 assert.strictEqual(femoFormatted.newGrindText, 'Femobook A2: 66 clics (~1.7 Rot.)');
 
 const odeFormatted = computeSensoryCorrection('ode_gen2', 'Fellow Ode Gen 2: Ajuste 4.2', 93, { taste: 'bitter' });
-assert.strictEqual(odeFormatted.newGrindText, 'Fellow Ode Gen 2: Ajuste 4.4');
+assert.strictEqual(odeFormatted.newGrindText, 'Fellow Ode Gen 2: Ajuste 5.0');
 
 const baratzaFormatted = computeSensoryCorrection('baratza', 'Baratza: Ajuste 15', 93, { taste: 'sour' });
 assert.strictEqual(baratzaFormatted.newGrindText, 'Baratza: Ajuste 14');
 
 console.log('✅ Passed Test 4: All 8 grinders correctly calibrated.\n');
 
-// 5. Verification of boundary clamping, safe parsing, and null feedback
-console.log('Test 5: Boundary clamping, safe decimal parsing, and null feedback guard');
+// 5. Verification of boundary clamping, channeling detection, safe parsing, and null feedback
+console.log('Test 5: Boundary clamping, sour+slow channeling, safe decimal parsing, and null feedback guard');
 
-// Temp at 96°C on sub-extraction remains at 96°C (effectiveTempDelta === 0)
-const maxTempRes = computeSensoryCorrection('femobook', '68 clics (~1.7 Rot.)', 96, { taste: 'sour' });
-assert.strictEqual(maxTempRes.newTemp, 96, 'Temperature should clamp at 96°C');
-assert.strictEqual(maxTempRes.tempDelta, 0, 'effectiveTempDelta should be 0 when at max ceiling');
+// Temp at 100°C (MAX_TEMP = 100) on sub-extraction remains at 100°C (effectiveTempDelta === 0)
+const maxTempRes = computeSensoryCorrection('femobook', '68 clics (~1.7 Rot.)', 100, { taste: 'sour' });
+assert.strictEqual(maxTempRes.newTemp, 100, 'Temperature should clamp at MAX_TEMP = 100°C');
+assert.strictEqual(maxTempRes.tempDelta, 0, 'effectiveTempDelta should be 0 when at MAX_TEMP ceiling');
+
+// Mixed signals (sour + slow) diagnose channeling and keep grind/temp steady
+const channelingRes = computeSensoryCorrection('femobook', '68 clics (~1.7 Rot.)', 93, { taste: 'sour', flow: 'slow', body: 'thin' });
+assert.strictEqual(channelingRes.diagnosis, 'channeling', 'sour + slow must diagnose channeling');
+assert.strictEqual(channelingRes.clickDelta, 0, 'Channeling should not change grind');
+assert.strictEqual(channelingRes.tempDelta, 0, 'Channeling should not change temperature');
 
 // Decimal temp string "93.5°C" parses as 94°C
 const decimalTempRes = computeSensoryCorrection('femobook', '68 clics (~1.7 Rot.)', '93.5°C', { taste: 'balanced' });

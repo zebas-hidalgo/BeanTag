@@ -58,9 +58,9 @@ assert.equal(Number(kUltraAdj.newVal.toFixed(1)), 8.2, 'K-Ultra should scale fro
 assert.equal(Number(kUltraAdj.delta.toFixed(1)), 0.2, 'K-Ultra delta should be +0.2');
 assert.equal(kUltraAdj.direction, 'coarser', 'Direction should be coarser');
 
-// Fellow Ode Gen 2: 35 µm/division -> +40 µm / 35 = 1.14 clicks -> +0.1 or +0.2 dial (4.2 -> 4.3 or 4.4)
+// Fellow Ode Gen 2: thirds scale (.0/.1/.2), 30 µm/click -> +40 µm / 30 = +1 click (4.2 -> 5.0)
 const odeAdj = scaleGrinderSettingForDose('ode_gen2', 4.2, 15, 20, 'V60 (Filtrado)');
-assert.ok([4.3, 4.4].includes(Number(odeAdj.newVal.toFixed(1))), `Ode Gen 2 should scale to 4.3 or 4.4, got ${odeAdj.newVal}`);
+assert.equal(Number(odeAdj.newVal.toFixed(1)), 5.0, `Ode Gen 2 should scale to 5.0, got ${odeAdj.newVal}`);
 assert.equal(odeAdj.direction, 'coarser', 'Direction should be coarser');
 
 // Comandante C40: 30 µm/click -> +40 µm / 30 = 1.33 -> +1 click (23 -> 24)
