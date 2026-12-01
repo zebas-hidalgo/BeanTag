@@ -25,6 +25,7 @@ frontend/ios/App/App/public/
 
 # OS files
 .DS_Store
+._*
 Thumbs.db
 
 # Agent files & Temp / Log files
