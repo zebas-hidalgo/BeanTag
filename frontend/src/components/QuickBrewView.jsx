@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo, lazy, Suspense } from 'react';
 import {
-  ArrowLeft, Camera, Upload, Sparkles, Play, Share2, Loader2,
+  Camera, Upload, Sparkles, Play, Share2, Loader2,
   Minus, Plus, Coffee, CheckCircle2, AlertTriangle, Lock, Zap, Unlock, Droplet,
   BookmarkPlus, Sliders, Check
 } from 'lucide-react';
@@ -84,15 +84,7 @@ const QUICK_TASTE_PRESETS = [
   { id: 'balanced', label: 'Equilibrada', feedback: { taste: 'balanced', flow: 'on_time', body: 'balanced' } }
 ];
 
-function slugifyBatchId(name) {
-  const base = String(name || 'cafe')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'cafe';
-  return `${base}-${Date.now().toString(36).slice(-4)}`;
-}
-
 export default function QuickBrewView({
-  onBack,
   showToast,
   currentUser,
   onRequireAuth,
@@ -479,7 +471,7 @@ export default function QuickBrewView({
       {/* Editorial Top Header (first-level tab — no redundant Back button) */}
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
         <h2 className="bt-page-title" style={{ margin: 0, fontSize: '24px', fontVariationSettings: '"opsz" 72' }}>Preparación Rápida</h2>
-        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', padding: '3px 9px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)' }}>
+        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', padding: '3px 9px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)' }}>
           {outputMode === 'cups' ? `Ref. ${CUP_ML} ml/taza` : 'Modo manual'}
         </span>
       </div>
@@ -704,7 +696,7 @@ export default function QuickBrewView({
                   }}
                 >
                   <span>{n} {isEspresso ? (n === 1 ? 'shot' : 'shots') : (n === 1 ? 'taza' : 'tazas')}</span>
-                  <small style={{ fontSize: '10px', opacity: 0.78, fontFamily: 'var(--font-mono)' }}>
+                  <small style={{ fontSize: '10px', opacity: 0.78, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
                     {isEspresso ? `${n * 36}g` : `${n * CUP_ML} ml`}
                   </small>
                 </button>
@@ -718,7 +710,7 @@ export default function QuickBrewView({
               <span>{isEspresso ? 'Yield objetivo' : 'Agua objetivo'}</span>
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', fontWeight: 700, textAlign: 'right' }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, textAlign: 'right' }}>
                 {targetWaterMl} {isEspresso ? 'g' : 'ml'}
               </span>
               <div className="bt-stepper-pill is-inline">
@@ -780,7 +772,7 @@ export default function QuickBrewView({
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', fontWeight: 700, textAlign: 'right', color: doseOverride === null ? 'var(--accent-text)' : 'var(--ink)' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, textAlign: 'right', color: doseOverride === null ? 'var(--accent-text)' : 'var(--ink)' }}>
               {doseOverride === null ? (aiRecipe?.dose_in_g ? `${aiRecipe.dose_in_g}g` : 'Auto') : `${doseInG}g`}
             </span>
             <div className="bt-stepper-pill is-inline">
@@ -935,10 +927,10 @@ export default function QuickBrewView({
                 {aiRecipe.active_grinder_dial?.grinder_name || activeGrinderMeta.name}
               </span>
               {cleanMicrons && (
-                <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--ink-muted)' }}>{cleanMicrons}</span>
+                <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--ink-muted)' }}>{cleanMicrons}</span>
               )}
             </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', fontWeight: 700, color: 'var(--accent-text)', marginTop: '2px' }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, color: 'var(--accent-text)', marginTop: '2px' }}>
               {aiRecipe.active_grinder_dial?.dial || syntheticRecipe.grind}
             </div>
           </div>
@@ -1016,12 +1008,12 @@ export default function QuickBrewView({
                           </span>
                         )}
                       </div>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', fontWeight: 700, color: 'var(--accent-text)', whiteSpace: 'nowrap' }}>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', fontWeight: 700, color: 'var(--accent-text)', whiteSpace: 'nowrap' }}>
                         {p.time}
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--ink-muted)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--ink-muted)' }}>
                       {isDry ? (
                         <span>Sin vertido · Acum: {p.total_water_g}g</span>
                       ) : (
@@ -1178,7 +1170,7 @@ export default function QuickBrewView({
                 gap: '6px'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', fontWeight: 700, color: 'var(--ink)' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '13px', fontWeight: 700, color: 'var(--ink)' }}>
                     {tunerPreview.newGrindText} · {tunerPreview.newTemp}°C
                   </span>
                   {tunerPreview.diagnosis !== 'balanced' && (

@@ -117,7 +117,6 @@ export default function BrewGuideModal({
     body: 'balanced'
   });
   const [isSaving, setIsSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
 
   // Timing & Audio Tracking Refs
   const startTimestampRef = useRef(null);
@@ -273,7 +272,6 @@ export default function BrewGuideModal({
       targetBeepedStageRef.current = -1;
       setCurrentStageIndex(0);
       setFeedback({ taste: 'balanced', flow: 'on_time', body: 'balanced' });
-      setSaveSuccess(false);
       setIsSaving(false);
       autoStartedPourRef.current = false;
       taredReadyRef.current = false;
@@ -587,7 +585,6 @@ export default function BrewGuideModal({
       };
 
       const result = await onSaveTunedRecipe(tunedData);
-      setSaveSuccess(true);
       return { ...(result || { success: true }), correction: corr };
     } catch (err) {
       console.error('Error al guardar la extracción:', err);
@@ -983,7 +980,7 @@ export default function BrewGuideModal({
                   }}
                 >
                   <span>Tiempo</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', color: elapsedSeconds > totalBrewDuration ? 'var(--warn-text, var(--warn))' : 'inherit' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: elapsedSeconds > totalBrewDuration ? 'var(--warn-text, var(--warn))' : 'inherit' }}>
                     {elapsedSeconds > totalBrewDuration
                       ? `+${Math.round(elapsedSeconds - totalBrewDuration)}s extra (Meta ${formatTime(totalBrewDuration)})`
                       : `Total ${formatTime(totalBrewDuration)}`}
@@ -1035,7 +1032,7 @@ export default function BrewGuideModal({
                       }}
                     >
                       <span>Peso en balanza</span>
-                      <span style={{ fontFamily: 'var(--font-mono)' }}>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
                         {targetWater > 0 ? `Meta ${targetWater}g` : 'Libre'} · {scale.flowRate.toFixed(1)} g/s
                       </span>
                     </div>
@@ -1100,7 +1097,7 @@ export default function BrewGuideModal({
                     <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: 'var(--barista-accent-mint)' }} />
                     <span>{scale.deviceName || 'Timemore'}</span>
                     {scale.battery !== null && (
-                      <span style={{ fontFamily: 'var(--font-mono)', opacity: 0.75 }}>{scale.battery}%</span>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', opacity: 0.75 }}>{scale.battery}%</span>
                     )}
                   </div>
 
@@ -1245,6 +1242,7 @@ export default function BrewGuideModal({
                     <span
                       style={{
                         fontFamily: 'var(--font-mono)',
+                        fontVariantNumeric: 'tabular-nums',
                         fontSize: '12px',
                         fontWeight: 700,
                         color: isWaitingForWeight
@@ -1260,7 +1258,7 @@ export default function BrewGuideModal({
 
               {/* Middle row: Target water + Live scale delta */}
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--color-text)' }}>
+                <div style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '18px', fontWeight: 700, color: 'var(--color-text)' }}>
                   Hasta {currentStage.total_water_g}g{' '}
                   <span style={{ fontSize: '14px', color: 'var(--color-crimson)' }}>(+{currentStage.water_g}g)</span>
                 </div>
@@ -1274,6 +1272,7 @@ export default function BrewGuideModal({
                         alignItems: 'center',
                         gap: '4px',
                         fontFamily: 'var(--font-mono)',
+                        fontVariantNumeric: 'tabular-nums',
                         fontSize: '14px',
                         fontWeight: 700,
                         color: reached ? 'var(--barista-accent-mint-text)' : 'var(--color-text-muted)'
@@ -1284,7 +1283,7 @@ export default function BrewGuideModal({
                   );
                 })() : (
                   suggestedFlowRate && (
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', color: 'var(--color-text-muted)' }}>
                       ~{suggestedFlowRate} g/s
                     </span>
                   )
@@ -1365,7 +1364,7 @@ export default function BrewGuideModal({
                     }}
                   >
                     <span>{idx + 1}. {stg.label}</span>
-                    <span style={{ fontFamily: 'var(--font-mono)', opacity: 0.85 }}>+{stg.water_g}g</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', opacity: 0.85 }}>+{stg.water_g}g</span>
                     {isPast && <CheckCircle2 size={11} color="var(--barista-accent-mint)" />}
                   </div>
                 );

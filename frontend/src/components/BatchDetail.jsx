@@ -183,7 +183,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   };
 
   useEffect(() => {
-    if (!isIosBrowser || !autoOpenApp || !activeBatchIdForDeepLink) return;
+    if (!currentUser || !isIosBrowser || !autoOpenApp || !activeBatchIdForDeepLink) return;
     const key = `beantag-auto-opened-${activeBatchIdForDeepLink}`;
     try {
       if (sessionStorage.getItem(key)) return;
@@ -269,7 +269,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   const [shareImage, setShareImage] = useState(null);
   const [shareScope, setShareScope] = useState('sticker'); // sticker over a photo (default) | 'single' | 'menu'
   const [stickerTransparent, setStickerTransparent] = useState(false);
-  const [cardFormat, setCardFormat] = useState('story'); // KISS: one size
   const [stickerOrientation, setStickerOrientation] = useState('horizontal'); // 'horizontal' | 'vertical'
   const [shareIncludeRecipe, setShareIncludeRecipe] = useState(false); // Default to bean-only for batch detail
   const [shareTemplate, setShareTemplate] = useState(() => {
@@ -426,7 +425,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   // AI Recommendation States
   const [aiLoading, setAiLoading] = useState(false);
   const [aiRecommendation, setAiRecommendation] = useState(null);
-  const [aiError, setAiError] = useState('');
   const [cupStyle, setCupStyle] = useState('balanced'); // 'clarity' | 'balanced' | 'body'
 
   const handleAiRecommend = (overrideStyle = null) => {
@@ -436,7 +434,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     const groqModel = (!rawGroqModel || rawGroqModel.includes('llama')) ? 'openai/gpt-oss-120b' : rawGroqModel;
 
     setAiLoading(true);
-    setAiError('');
     setAiRecommendation(null);
 
     const token = localStorage.getItem('beantag-token');
@@ -479,15 +476,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     })
     .then(data => {
       setAiRecommendation(data);
-      if (data._source === 'barista_fallback') {
-        if (showToast) {
-        }
-      } else if (data._source === 'groq') {
-      } else {
-      }
     })
     .catch(err => {
-      setAiError(err.message);
       if (showToast) showToast('Error al obtener receta de IA: ' + err.message, { type: 'error', duration: 4000 });
     })
     .finally(() => {
@@ -895,47 +885,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         rack_slots: Array.isArray(data?.rack_slots) ? data.rack_slots : prev.rack_slots
       }));
     }, { preferredRackId: selectedPullRackId });
-  };
-
-  // 1-Click logging of last recipe
-  const [repeating, setRepeating] = useState(false);
-
-  const handleRepeatLastRecipe = () => {
-    if (!batch.recipes || batch.recipes.length === 0) return;
-    const last = batch.recipes[0];
-    const doseInVal = last.dose_in_g !== null && last.dose_in_g !== undefined ? last.dose_in_g : (parseFloat(batch.dose_weight) || 20.0);
-    const skipDeduct = Boolean(doseAlreadyConsumed);
-    
-    // Save recipe (POST /api/recipes updates batch doses and weight unless skip_deduction is true)
-    onSaveRecipe({
-      batch_id: batch.id,
-      method: last.method,
-      ratio: last.ratio,
-      grind: last.grind,
-      temperature: last.temperature,
-      brew_time: last.brew_time,
-      notes: `${last.notes || ''} (Repetición rápida)`.trim(),
-      sensory_balance: last.sensory_balance || 'Dulce',
-      sensory_body: last.sensory_body || 'Medio',
-      sensory_extraction: last.sensory_extraction || 'En Punto',
-      dose_in_g: doseInVal,
-      dose_out_g: last.dose_out_g !== null && last.dose_out_g !== undefined ? last.dose_out_g : null,
-      espresso_pressure: last.espresso_pressure !== null && last.espresso_pressure !== undefined ? last.espresso_pressure : null,
-      espresso_preinfusion: last.espresso_preinfusion !== null && last.espresso_preinfusion !== undefined ? last.espresso_preinfusion : null,
-      skip_deduction: skipDeduct
-    });
-    
-    if (skipDeduct) {
-      setDoseAlreadyConsumed(false);
-      if (typeof onConsumeHandled === 'function') onConsumeHandled();
-    } else {
-      // Update UI remaining stock locally
-      setBatch(prev => ({
-        ...prev,
-        remaining_doses: Math.max(0, prev.remaining_doses - 1),
-        remaining_weight_g: Math.max(0.0, (prev.remaining_weight_g || 0) - doseInVal)
-      }));
-    }
   };
 
   const handleLoadRecipeToForm = (rec) => {
@@ -1539,7 +1488,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
           <ArrowLeft size={16} strokeWidth={2.5} />
           <span>Volver</span>
         </button>
-        {isIosBrowser && appDeepLinkUrl && (
+        {currentUser && isIosBrowser && appDeepLinkUrl && (
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
             <label
               title="Intentar abrir automáticamente en la app BeanTag al escanear desde Safari"
@@ -1768,11 +1717,11 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <Scale size={15} style={{ color: 'var(--ok, #10B981)' }} />
                     <strong style={{ color: 'var(--ink)' }}>{scale.deviceName || 'Timemore Dot'}</strong>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
                       {Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'} g
                     </span>
                     {scale.battery !== null && (
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--ink-muted)' }}>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '11px', color: 'var(--ink-muted)' }}>
                         {scale.battery}%
                       </span>
                     )}
@@ -1898,7 +1847,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                   <Sparkles size={14} style={{ color: 'var(--accent-text)', flexShrink: 0 }} aria-hidden="true" />
                   <span style={{ lineHeight: 1.3 }}>
                     <strong>Calibrada de tu última taza:</strong>{' '}
-                    <span style={{ fontFamily: 'var(--font-mono)' }}>{dialInBadge.grind} · {dialInBadge.temperature}°C</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>{dialInBadge.grind} · {dialInBadge.temperature}°C</span>
                   </span>
                 </div>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
@@ -2246,7 +2195,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       )}
 
       {/* Enlace / NFC y App iOS (toggle React determinístico) */}
-      {(isOwner || isIosBrowser) && (
+      {(isOwner || (currentUser && isIosBrowser)) && (
       <div className="bt-more" style={{ marginBottom: '24px' }}>
         <button
           type="button"
@@ -2281,7 +2230,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         </button>
         {showNfcPanel && (
           <div style={{ paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {isIosBrowser && appDeepLinkUrl && (
+            {currentUser && isIosBrowser && appDeepLinkUrl && (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',

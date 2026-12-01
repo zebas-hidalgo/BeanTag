@@ -8,6 +8,155 @@ import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 
 const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
 
+// Organized Official SCA / World Coffee Research (WCR) Flavor Wheel Structure (9 Main Categories)
+const SCA_FLAVOR_STRUCTURE = [
+  {
+    category: 'Floral',
+    subcategories: [
+      {
+        name: 'Flores',
+        tags: ['Manzanilla', 'Rosa', 'Jazmín', 'Flor de café', 'Lavanda', 'Hibisco']
+      },
+      {
+        name: 'Té',
+        tags: ['Té negro', 'Té verde', 'Té de manzanilla', 'Bergamota / Earl Grey']
+      }
+    ]
+  },
+  {
+    category: 'Afrutado',
+    subcategories: [
+      {
+        name: 'Bayas / Frutos rojos',
+        tags: ['Mora', 'Frambuesa', 'Arándano', 'Fresa (Frutilla)', 'Grosella negra', 'Cereza silvestre']
+      },
+      {
+        name: 'Cítricos',
+        tags: ['Limón', 'Lima', 'Naranja', 'Mandarina', 'Pomelo (Toronja)', 'Bergamota']
+      },
+      {
+        name: 'Fruta deshidratada',
+        tags: ['Uvas pasas', 'Ciruela pasa', 'Higo seco', 'Dátil']
+      },
+      {
+        name: 'Frutas de Hueso (Carozo)',
+        tags: ['Melocotón (Durazno)', 'Albaricoque (Damasco)', 'Ciruela', 'Cereza']
+      },
+      {
+        name: 'Frutas Tropicales',
+        tags: ['Mango', 'Maracuyá (Parchita)', 'Papaya', 'Piña', 'Guayaba', 'Lichi', 'Coco']
+      },
+      {
+        name: 'Otras Frutas',
+        tags: ['Manzana roja', 'Manzana verde', 'Pera', 'Uva verde', 'Uva negra', 'Granada']
+      }
+    ]
+  },
+  {
+    category: 'Dulce',
+    subcategories: [
+      {
+        name: 'Azúcares integrales',
+        tags: ['Melaza', 'Jarabe de arce (Maple)', 'Caramelo', 'Miel de abejas', 'Panela / Chancaca', 'Azúcar moreno', 'Mascabado']
+      },
+      {
+        name: 'Aromas dulces & Confitería',
+        tags: ['Vainilla', 'Algodón de azúcar', 'Malvavisco (Marshmallow)', 'Dulce de leche (Arequipe)', 'Turrón']
+      }
+    ]
+  },
+  {
+    category: 'Frutos Secos y Cacao',
+    subcategories: [
+      {
+        name: 'Frutos secos',
+        tags: ['Almendra', 'Avellana', 'Nuez', 'Nuez pecana', 'Anacardo (Castaña de cajú)', 'Pistacho', 'Macadamia', 'Maní (Cacahuate)']
+      },
+      {
+        name: 'Cacao & Chocolate',
+        tags: ['Chocolate con leche', 'Chocolate negro (70%+)', 'Cacao en polvo', 'Nibs de cacao', 'Licor de cacao', 'Manteca de cacao']
+      }
+    ]
+  },
+  {
+    category: 'Especias',
+    subcategories: [
+      {
+        name: 'Especias dulces',
+        tags: ['Canela', 'Clavo de olor', 'Nuez moscada', 'Anís estrellado', 'Cardamomo']
+      },
+      {
+        name: 'Picantes / Aromáticos',
+        tags: ['Pimienta negra', 'Pimienta blanca', 'Jengibre', 'Curri']
+      }
+    ]
+  },
+  {
+    category: 'Tostado',
+    subcategories: [
+      {
+        name: 'Cereales',
+        tags: ['Malta', 'Cebada', 'Avena', 'Pan tostado', 'Grano tostado', 'Galleta graham']
+      },
+      {
+        name: 'Ahumado / Quemado',
+        tags: ['Humo de leña', 'Ceniza', 'Madera quemada', 'Carbón', 'Acre']
+      },
+      {
+        name: 'Tabaco & Cuero',
+        tags: ['Tabaco de pipa', 'Hojas secas de tabaco', 'Cuero']
+      }
+    ]
+  },
+  {
+    category: 'Verde / Vegetal',
+    subcategories: [
+      {
+        name: 'Hierbas & Botánicos',
+        tags: ['Hierba fresca cortada', 'Heno', 'Menta', 'Eucalipto', 'Romero', 'Salvia', 'Lúpulo']
+      },
+      {
+        name: 'Vegetales',
+        tags: ['Vaina de guisante (Arveja)', 'Aceite de oliva', 'Alcachofa']
+      },
+      {
+        name: 'Tierra & Madera',
+        tags: ['Tierra húmeda', 'Madera fresca', 'Cedro', 'Musgo']
+      }
+    ]
+  },
+  {
+    category: 'Ácido / Fermentado',
+    subcategories: [
+      {
+        name: 'Alcohol & Fermentaciones',
+        tags: ['Vino tinto', 'Vino blanco', 'Champagne', 'Whiskey / Bourbon', 'Ron', 'Kombucha', 'Fruta licorosa (Sobremadurada)']
+      },
+      {
+        name: 'Ácidos Aromáticos',
+        tags: ['Ácido cítrico', 'Ácido málico (Manzana verde)', 'Ácido acético (Vinagre)', 'Ácido láctico (Yogur / Queso suave)', 'Ácido fosfórico']
+      }
+    ]
+  },
+  {
+    category: 'Defectos / Desviaciones SCA',
+    subcategories: [
+      {
+        name: 'Papel & Madera Rancia',
+        tags: ['Cartón húmedo', 'Papel de filtro', 'Madera rancia']
+      },
+      {
+        name: 'Químico & Medicamento',
+        tags: ['Medicamento / Fenol', 'Caucho / Goma quemada', 'Petróleo / Queroseno']
+      },
+      {
+        name: 'Humos & Mohos',
+        tags: ['Moho / Enmohecido', 'Sucio / Polvo', 'Tierra seca']
+      }
+    ]
+  }
+];
+
 export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBatches, onBack, onCancel, showToast }) {
   const handleCancel = onBack || onCancel;
   const scale = useSharedTimemoreScale();
@@ -65,155 +214,6 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
   const [scaScore, setScaScore] = useState(batchToEdit ? (batchToEdit.sca_score !== null && batchToEdit.sca_score !== undefined ? String(batchToEdit.sca_score) : '') : '');
   const [selectedFlavorTags, setSelectedFlavorTags] = useState(getInitialFlavorTags());
   const [activeTab, setActiveTab] = useState('Floral');
-
-  // Organized Official SCA / World Coffee Research (WCR) Flavor Wheel Structure (9 Main Categories)
-  const scaFlavorStructure = [
-    {
-      category: 'Floral',
-      subcategories: [
-        {
-          name: 'Flores',
-          tags: ['Manzanilla', 'Rosa', 'Jazmín', 'Flor de café', 'Lavanda', 'Hibisco']
-        },
-        {
-          name: 'Té',
-          tags: ['Té negro', 'Té verde', 'Té de manzanilla', 'Bergamota / Earl Grey']
-        }
-      ]
-    },
-    {
-      category: 'Afrutado',
-      subcategories: [
-        {
-          name: 'Bayas / Frutos rojos',
-          tags: ['Mora', 'Frambuesa', 'Arándano', 'Fresa (Frutilla)', 'Grosella negra', 'Cereza silvestre']
-        },
-        {
-          name: 'Cítricos',
-          tags: ['Limón', 'Lima', 'Naranja', 'Mandarina', 'Pomelo (Toronja)', 'Bergamota']
-        },
-        {
-          name: 'Fruta deshidratada',
-          tags: ['Uvas pasas', 'Ciruela pasa', 'Higo seco', 'Dátil']
-        },
-        {
-          name: 'Frutas de Hueso (Carozo)',
-          tags: ['Melocotón (Durazno)', 'Albaricoque (Damasco)', 'Ciruela', 'Cereza']
-        },
-        {
-          name: 'Frutas Tropicales',
-          tags: ['Mango', 'Maracuyá (Parchita)', 'Papaya', 'Piña', 'Guayaba', 'Lichi', 'Coco']
-        },
-        {
-          name: 'Otras Frutas',
-          tags: ['Manzana roja', 'Manzana verde', 'Pera', 'Uva verde', 'Uva negra', 'Granada']
-        }
-      ]
-    },
-    {
-      category: 'Dulce',
-      subcategories: [
-        {
-          name: 'Azúcares integrales',
-          tags: ['Melaza', 'Jarabe de arce (Maple)', 'Caramelo', 'Miel de abejas', 'Panela / Chancaca', 'Azúcar moreno', 'Mascabado']
-        },
-        {
-          name: 'Aromas dulces & Confitería',
-          tags: ['Vainilla', 'Algodón de azúcar', 'Malvavisco (Marshmallow)', 'Dulce de leche (Arequipe)', 'Turrón']
-        }
-      ]
-    },
-    {
-      category: 'Frutos Secos y Cacao',
-      subcategories: [
-        {
-          name: 'Frutos secos',
-          tags: ['Almendra', 'Avellana', 'Nuez', 'Nuez pecana', 'Anacardo (Castaña de cajú)', 'Pistacho', 'Macadamia', 'Maní (Cacahuate)']
-        },
-        {
-          name: 'Cacao & Chocolate',
-          tags: ['Chocolate con leche', 'Chocolate negro (70%+)', 'Cacao en polvo', 'Nibs de cacao', 'Licor de cacao', 'Manteca de cacao']
-        }
-      ]
-    },
-    {
-      category: 'Especias',
-      subcategories: [
-        {
-          name: 'Especias dulces',
-          tags: ['Canela', 'Clavo de olor', 'Nuez moscada', 'Anís estrellado', 'Cardamomo']
-        },
-        {
-          name: 'Picantes / Aromáticos',
-          tags: ['Pimienta negra', 'Pimienta blanca', 'Jengibre', 'Curri']
-        }
-      ]
-    },
-    {
-      category: 'Tostado',
-      subcategories: [
-        {
-          name: 'Cereales',
-          tags: ['Malta', 'Cebada', 'Avena', 'Pan tostado', 'Grano tostado', 'Galleta graham']
-        },
-        {
-          name: 'Ahumado / Quemado',
-          tags: ['Humo de leña', 'Ceniza', 'Madera quemada', 'Carbón', 'Acre']
-        },
-        {
-          name: 'Tabaco & Cuero',
-          tags: ['Tabaco de pipa', 'Hojas secas de tabaco', 'Cuero']
-        }
-      ]
-    },
-    {
-      category: 'Verde / Vegetal',
-      subcategories: [
-        {
-          name: 'Hierbas & Botánicos',
-          tags: ['Hierba fresca cortada', 'Heno', 'Menta', 'Eucalipto', 'Romero', 'Salvia', 'Lúpulo']
-        },
-        {
-          name: 'Vegetales',
-          tags: ['Vaina de guisante (Arveja)', 'Aceite de oliva', 'Alcachofa']
-        },
-        {
-          name: 'Tierra & Madera',
-          tags: ['Tierra húmeda', 'Madera fresca', 'Cedro', 'Musgo']
-        }
-      ]
-    },
-    {
-      category: 'Ácido / Fermentado',
-      subcategories: [
-        {
-          name: 'Alcohol & Fermentaciones',
-          tags: ['Vino tinto', 'Vino blanco', 'Champagne', 'Whiskey / Bourbon', 'Ron', 'Kombucha', 'Fruta licorosa (Sobremadurada)']
-        },
-        {
-          name: 'Ácidos Aromáticos',
-          tags: ['Ácido cítrico', 'Ácido málico (Manzana verde)', 'Ácido acético (Vinagre)', 'Ácido láctico (Yogur / Queso suave)', 'Ácido fosfórico']
-        }
-      ]
-    },
-    {
-      category: 'Defectos / Desviaciones SCA',
-      subcategories: [
-        {
-          name: 'Papel & Madera Rancia',
-          tags: ['Cartón húmedo', 'Papel de filtro', 'Madera rancia']
-        },
-        {
-          name: 'Químico & Medicamento',
-          tags: ['Medicamento / Fenol', 'Caucho / Goma quemada', 'Petróleo / Queroseno']
-        },
-        {
-          name: 'Humos & Mohos',
-          tags: ['Moho / Enmohecido', 'Sucio / Polvo', 'Tierra seca']
-        }
-      ]
-    }
-  ];
 
   const toggleFlavorTag = (tagLabel) => {
     const cleanLabel = stripEmojis(tagLabel);
@@ -815,7 +815,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                   scrollbarWidth: 'none',
                   msOverflowStyle: 'none'
                 }} className="hide-scrollbar">
-                  {scaFlavorStructure.map((catGroup) => {
+                  {SCA_FLAVOR_STRUCTURE.map((catGroup) => {
                     const isActive = activeTab === catGroup.category;
                     return (
                       <button
@@ -849,7 +849,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
 
                 {/* Active Tab Panel */}
                 {(() => {
-                  const activeCatGroup = scaFlavorStructure.find(c => c.category === activeTab);
+                  const activeCatGroup = SCA_FLAVOR_STRUCTURE.find(c => c.category === activeTab);
                   if (!activeCatGroup) return null;
                   return (
                     <div style={{

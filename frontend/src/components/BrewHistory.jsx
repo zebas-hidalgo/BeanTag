@@ -6,6 +6,7 @@ import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw
 import { stripEmojis, RenderScaChips } from '../utils/scaIcons';
 import { apiUrl } from '../utils/api';
 import { generateRecipeCardImage, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
+import { copyOrShareImage, STICKER_HINTS } from '../utils/clipboard';
 import { parseGrindToMicrons } from '../utils/grinders';
 import StickerShareModal from './StickerShareModal';
 import { MethodIcon } from './icons/CoffeeIcons';
@@ -170,18 +171,6 @@ export default function BrewHistory({
   }, [currentUser?.id, reloadKey]);
 
 
-  const dataURLtoBlob = (dataurl) => {
-    const arr = dataurl.split(',');
-    const mime = arr[0].match(/:(.*?);/)[1];
-    const bstr = atob(arr[1]);
-    let n = bstr.length;
-    const u8arr = new Uint8Array(n);
-    while (n--) {
-      u8arr[n] = bstr.charCodeAt(n);
-    }
-    return new Blob([u8arr], { type: mime });
-  };
-
   const loadTexture = () => {
     return new Promise((resolve) => {
       const img = new Image();
@@ -221,120 +210,21 @@ export default function BrewHistory({
   const handleNativeShare = async () => {
     if (!shareImage || !selectedRecipe) return;
     setShareStatus('Intentando compartir...');
-
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-    const isStandalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
-
-    console.log("[BeanTag] NativeShare triggered. Env:", { isIOS, isStandalone, hasShare: !!navigator.share, hasClipboard: !!navigator.clipboard });
+    const suffix = shareFormat === 'sticker' ? 'sticker' : 'receta';
+    const baseName = (selectedRecipe.batch_name || 'cafe').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const filename = `${baseName}_${suffix}.png`;
 
     try {
-      const blob = dataURLtoBlob(shareImage);
-      const suffix = shareFormat === 'sticker' ? 'sticker' : 'receta';
-      const filename = `${selectedRecipe.batch_name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}_${suffix}.png`;
-      const file = new File([blob], filename, { type: 'image/png' });
-
-      // Fallback 1: Web Share API with File
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          console.log("[BeanTag] Attempting Web Share with file...");
-          await navigator.share({
-            files: [file],
-            title: `Receta de ${selectedRecipe.batch_name}`,
-            text: `Calibración de café: ${selectedRecipe.method}`
-          });
-          setShareStatus('Compartido con éxito');
-          return;
-        } catch (shareErr) {
-          if (shareErr.name === 'AbortError') {
-            setShareStatus('Compartido cancelado por el usuario.');
-            return;
-          }
-          console.warn("[BeanTag] Web Share con archivos falló:", shareErr);
-        }
-      }
-
-      // Fallback 2: Web Share API con solo texto
-      if (navigator.share) {
-        try {
-          console.log("[BeanTag] Attempting Web Share with text/link...");
-          await navigator.share({
-            title: `Receta de ${selectedRecipe.batch_name}`,
-            text: `☕ Bitácora de Café: ${selectedRecipe.batch_name} - Método: ${selectedRecipe.method}\nMolienda: ${selectedRecipe.grind || 'N/A'}\nRatio: ${selectedRecipe.ratio || 'N/A'}`
-          });
-          setShareStatus('Compartido enlace/texto con éxito');
-          return;
-        } catch (shareTextErr) {
-          if (shareTextErr.name === 'AbortError') {
-            setShareStatus('Compartido cancelado por el usuario.');
-            return;
-          }
-          console.warn("[BeanTag] Web Share de texto falló:", shareTextErr);
-        }
-      }
-
-      // Fallback 3: Copiar imagen al portapapeles (directo o con Promise)
-      if (navigator.clipboard && window.ClipboardItem) {
-        try {
-          console.log("[BeanTag] Attempting Clipboard copy (direct blob)...");
-          await navigator.clipboard.write([
-            new window.ClipboardItem({
-              [blob.type]: blob
-            })
-          ]);
-          setShareStatus('¡Imagen copiada al portapapeles! Puedes pegarla directamente.');
-          return;
-        } catch (clipImgErr) {
-          console.warn("[BeanTag] Copiar imagen al portapapeles (directo) falló, intentando con Promise...", clipImgErr);
-          try {
-            console.log("[BeanTag] Attempting Clipboard copy (promise wrapped)...");
-            await navigator.clipboard.write([
-              new window.ClipboardItem({
-                [blob.type]: Promise.resolve(blob)
-              })
-            ]);
-            setShareStatus('¡Imagen copiada al portapapeles! Puedes pegarla directamente.');
-            return;
-          } catch (clipImgErrPromise) {
-            console.warn("[BeanTag] Copiar imagen al portapapeles (con Promise) falló:", clipImgErrPromise);
-          }
-        }
-      }
-
-      // Fallback 4: Copiar texto al portapapeles
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        try {
-          console.log("[BeanTag] Attempting Clipboard text copy...");
-          const recipeText = `☕ RECETA DE CAFÉ (BeanTag)\n` +
-            `Café: ${selectedRecipe.batch_name}\n` +
-            `Método: ${selectedRecipe.method}\n` +
-            `Molienda: ${selectedRecipe.grind || 'N/A'}\n` +
-            `Ratio: ${selectedRecipe.ratio || 'N/A'}\n` +
-            `Tiempo: ${selectedRecipe.brew_time || 'N/A'}\n` +
-            `Notas: ${selectedRecipe.notes || ''}`;
-          await navigator.clipboard.writeText(recipeText);
-          setShareStatus('¡Datos de la receta copiados como texto!');
-          return;
-        } catch (clipTextErr) {
-          console.warn("[BeanTag] Copiar texto al portapapeles falló:", clipTextErr);
-        }
-      }
-
-      // Fallback 5: Descarga directa (si no es iOS standalone)
-      console.log("[BeanTag] Attempting direct anchor download...");
-      const link = document.createElement('a');
-      link.download = filename;
-      link.href = shareImage;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      if (isIOS && isStandalone) {
-        setShareStatus('Safari PWA: Mantén presionada la imagen para guardarla.');
+      const how = await copyOrShareImage(shareImage, filename);
+      if (how === 'cancelled') {
+        setShareStatus('Compartido cancelado por el usuario.');
+      } else if (STICKER_HINTS[how]) {
+        setShareStatus(STICKER_HINTS[how]);
       } else {
         setShareStatus('Descarga iniciada.');
       }
     } catch (e) {
-      console.error("[BeanTag] All share and download attempts failed", e);
+      console.error('[BeanTag] Share failed', e);
       setShareStatus('Error al compartir. Mantén presionada la imagen para guardarla.');
     }
   };
@@ -629,7 +519,7 @@ export default function BrewHistory({
                     {item.batch_name}
                   </span>
                 </div>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', color: 'var(--color-text-muted)' }}>
                   {new Date(item.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
                 </span>
               </div>
@@ -758,7 +648,7 @@ export default function BrewHistory({
                   {selectedRecipe.batch_name}
                 </span>
               </div>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--color-text-muted)', background: 'var(--fill)', padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', color: 'var(--color-text-muted)', background: 'var(--fill)', padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>
                 {new Date(selectedRecipe.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}
               </span>
             </div>
