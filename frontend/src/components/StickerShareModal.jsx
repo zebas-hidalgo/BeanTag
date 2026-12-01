@@ -70,7 +70,7 @@ export default function StickerShareModal({
               className="bt-icon-btn"
               onClick={onClose}
               aria-label="Cerrar vista previa"
-              style={{ width: '32px', height: '32px', minHeight: '32px' }}
+              style={{ width: '44px', height: '44px', minWidth: '44px', minHeight: '44px' }}
             >
               <X size={16} aria-hidden="true" />
             </button>

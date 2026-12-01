@@ -121,8 +121,8 @@
     --valve-closed-bg: rgba(239, 68, 68, 0.18); --valve-closed-text: #FCA5A5;
     --valve-half-bg: rgba(245, 158, 11, 0.18);  --valve-half-text: #FDE68A;
     --valve-open-bg: rgba(16, 185, 129, 0.18);  --valve-open-text: #A7F3D0;
-    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line);
-    --shadow-2: 0 12px 32px -10px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--line);
+    --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.48);
+    --shadow-2: 0 12px 32px -10px rgba(0, 0, 0, 0.78);
     --shadow-float: 0 14px 34px -10px rgba(0, 0, 0, 0.8);
   }
 }

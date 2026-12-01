@@ -1,18 +1,20 @@
 /**
- * BeanTag 2027 trend card styles (feed 4:5, drawn in 1080x1350 pixel space).
- *
- * squishy  – inflated / tactile surfaces, Luminous Blue accent
- * stretch  – expressive stretched display type on Cloud Dancer
- * zine     – lo-fi collage: torn paper, tape, stamp, handwritten note
- * vhs      – retro-future cassette label with chrome type
- * lata     – unrolled craft-can label with round badge
+ * BeanTag 2027/2028 card styles (cellar menus & legacy 4:5 layouts).
+ * Supports all 8 official styles:
+ *   kissa, ceramica, botanico, etiqueta, origen, stretch, zine, lata
+ * plus legacy styles: squishy, vhs.
  */
 import { getScaCanvasPalette } from './scaIcons';
 
-export const TREND_STYLES = ['squishy', 'stretch', 'zine', 'vhs', 'lata'];
+export const TREND_STYLES = ['kissa', 'ceramica', 'botanico', 'etiqueta', 'origen', 'stretch', 'zine', 'lata'];
 
 // Minimal theme info used by the story wrapper and by legacy fallbacks
 export const TREND_THEMES = {
+  kissa: { bg: '#151210', textSecondary: '#B5A89A', fontMono: '"JetBrains Mono", monospace', legacy: 'kissaten' },
+  ceramica: { bg: '#F7F0E6', textSecondary: '#6E5648', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
+  botanico: { bg: '#EEF4EE', textSecondary: '#4A6354', fontMono: '"JetBrains Mono", monospace', legacy: 'diner' },
+  etiqueta: { bg: '#EFEAE2', textSecondary: '#5C554D', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
+  origen: { bg: '#EEE8DC', textSecondary: '#5C554D', fontMono: '"JetBrains Mono", monospace', legacy: 'kissaten' },
   squishy: { bg: '#F4EFE8', textSecondary: '#8A84AA', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
   stretch: { bg: '#F0EEE9', textSecondary: '#555555', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
   zine: { bg: '#E9E2D3', textSecondary: '#3B3B3B', fontMono: '"JetBrains Mono", monospace', legacy: 'kissaten' },
@@ -23,6 +25,7 @@ export const TREND_THEMES = {
 const W = 1080;
 const H = 1350;
 const SANS = '"Inter", -apple-system, "Helvetica Neue", Arial, sans-serif';
+const DISPLAY = '"Bricolage Grotesque", "Inter", Arial, sans-serif';
 const MONO = '"JetBrains Mono", "SF Mono", Menlo, monospace';
 const SERIF = '"Playfair Display", Georgia, serif';
 const HAND = '"Caveat", "Bradley Hand", "Segoe Print", cursive';
@@ -618,6 +621,317 @@ const SKINS = {
       ctx.fillStyle = '#1C3A24'; ctx.textAlign = 'right'; setFont(ctx, 900, 22, SANS);
       ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 60, h - 40); ctx.textAlign = 'left';
     }
+  },
+
+  // ------------------------------------------------------------------ KISSA
+  kissa: {
+    text: '#F6EFE7', muted: '#B5A89A', accent: '#E2A96F', tagGap: 10,
+    page(ctx, w, h) {
+      ctx.fillStyle = '#151210'; ctx.fillRect(0, 0, w, h);
+      const g = ctx.createRadialGradient(w * 0.85, 160, 20, w * 0.85, 160, Math.max(w, h) * 0.7);
+      g.addColorStop(0, 'rgba(226,169,111,0.16)'); g.addColorStop(1, 'rgba(226,169,111,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(226,169,111,0.36)'; ctx.lineWidth = 2;
+      rr(ctx, 28, 28, w - 56, h - 56, 26); ctx.stroke();
+    },
+    title(ctx, text, x, y, maxW, maxLines, maxSize) {
+      const { size, lines } = fitTitle(ctx, text, maxW, maxLines, maxSize, Math.round(maxSize * 0.5), 700, SERIF);
+      const lh = Math.round(size * 1.04);
+      ctx.fillStyle = '#F6EFE7'; setFont(ctx, 700, size, SERIF);
+      lines.forEach((l, i) => ctx.fillText(l, x, y + size * 0.84 + i * lh));
+      return y + size * 0.84 + (lines.length - 1) * lh;
+    },
+    meta(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#B5A89A'; fitText(ctx, text, x, y, maxW, size, 15, 500, MONO); },
+    small(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#E2A96F'; spaced(ctx, 2); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 14, 500, MONO); spaced(ctx, 0); },
+    tagH: 40,
+    tagW(ctx, tag) { setFont(ctx, 500, 22, MONO); return ctx.measureText(titleCase(tag)).width + 36; },
+    tag(ctx, tag, x, y) {
+      const w = this.tagW(ctx, tag);
+      ctx.fillStyle = 'rgba(226,169,111,0.14)'; rr(ctx, x, y + 6, w, 40, 20); ctx.fill();
+      ctx.fillStyle = '#F6EFE7'; setFont(ctx, 500, 22, MONO); ctx.textBaseline = 'middle';
+      ctx.fillText(titleCase(tag), x + 18, y + 27); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    badge(ctx, text, rightX, y) {
+      setFont(ctx, 700, 22, MONO);
+      const w = ctx.measureText(text).width + 36;
+      ctx.fillStyle = 'rgba(226,169,111,0.16)'; rr(ctx, rightX - w, y, w, 46, 23); ctx.fill();
+      ctx.strokeStyle = 'rgba(226,169,111,0.45)'; ctx.lineWidth = 1.5; rr(ctx, rightX - w, y, w, 46, 23); ctx.stroke();
+      ctx.fillStyle = '#E2A96F'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, rightX - w + 18, y + 24); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    row(ctx, x, y, w, h) {
+      ctx.fillStyle = '#1E1916'; rr(ctx, x, y, w, h, 22); ctx.fill();
+      ctx.strokeStyle = 'rgba(226,169,111,0.26)'; ctx.lineWidth = 1.5; rr(ctx, x, y, w, h, 22); ctx.stroke();
+    },
+    index(ctx, i, x, y) {
+      ctx.strokeStyle = '#E2A96F'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x + 32, y + 32, 31, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#E2A96F'; setFont(ctx, 700, 26, MONO); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + 32, y + 33); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    },
+    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = '#F6EFE7'; fitText(ctx, text, x, y, maxW, 40, 24, 700, SERIF); },
+    header(ctx, w, n) {
+      this.small(ctx, 'BEANTAG · KISSATEN', 68, 92, w - 136, 22);
+      this.title(ctx, 'Carta de la cava', 68, 128, w - 136, 1, 92);
+      this.meta(ctx, `${n} ${n === 1 ? 'lote disponible' : 'lotes disponibles'}`, 68, 286, w - 136, 24);
+      ctx.fillStyle = 'rgba(226,169,111,0.28)'; ctx.fillRect(68, 316, w - 136, 2);
+      return 340;
+    },
+    footer(ctx, w, h) {
+      ctx.fillStyle = '#B5A89A'; setFont(ctx, 500, 22, MONO);
+      ctx.fillText('BEANTAG · CAVA', 68, h - 54);
+      ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 68, h - 54); ctx.textAlign = 'left';
+    }
+  },
+
+  // ------------------------------------------------------------------ CERAMICA
+  ceramica: {
+    text: '#261812', muted: '#6E5648', accent: '#B84A2E', tagGap: 10,
+    page(ctx, w, h) {
+      ctx.fillStyle = '#F7F0E6'; ctx.fillRect(0, 0, w, h);
+      const g = ctx.createRadialGradient(w * 0.16, 180, 20, w * 0.16, 180, Math.max(w, h) * 0.65);
+      g.addColorStop(0, 'rgba(184,74,46,0.10)'); g.addColorStop(1, 'rgba(184,74,46,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(184,74,46,0.34)'; ctx.lineWidth = 2; rr(ctx, 26, 26, w - 52, h - 52, 28); ctx.stroke();
+      ctx.strokeStyle = 'rgba(184,74,46,0.18)'; ctx.lineWidth = 1.5; rr(ctx, 38, 38, w - 76, h - 76, 20); ctx.stroke();
+    },
+    title(ctx, text, x, y, maxW, maxLines, maxSize) {
+      const { size, lines } = fitTitle(ctx, text, maxW, maxLines, maxSize, Math.round(maxSize * 0.5), 700, SERIF);
+      const lh = Math.round(size * 1.03);
+      ctx.fillStyle = '#261812'; setFont(ctx, 700, size, SERIF);
+      lines.forEach((l, i) => ctx.fillText(l, x, y + size * 0.84 + i * lh));
+      return y + size * 0.84 + (lines.length - 1) * lh;
+    },
+    meta(ctx, text, x, y, maxW, size = 24) { ctx.fillStyle = '#6E5648'; fitText(ctx, text, x, y, maxW, size, 16, 500, SANS); },
+    small(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#B84A2E'; spaced(ctx, 2); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 14, 600, MONO); spaced(ctx, 0); },
+    tagH: 40,
+    tagW(ctx, tag) { setFont(ctx, 600, 22, SANS); return ctx.measureText(titleCase(tag)).width + 36; },
+    tag(ctx, tag, x, y) {
+      const w = this.tagW(ctx, tag);
+      ctx.fillStyle = '#EDE1D2'; rr(ctx, x, y + 6, w, 40, 20); ctx.fill();
+      ctx.fillStyle = '#261812'; setFont(ctx, 600, 22, SANS); ctx.textBaseline = 'middle';
+      ctx.fillText(titleCase(tag), x + 18, y + 27); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    badge(ctx, text, rightX, y) {
+      setFont(ctx, 700, 22, MONO);
+      const w = ctx.measureText(text).width + 36;
+      ctx.fillStyle = '#EDE1D2'; rr(ctx, rightX - w, y, w, 46, 23); ctx.fill();
+      ctx.fillStyle = '#B84A2E'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, rightX - w + 18, y + 24); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    row(ctx, x, y, w, h) {
+      ctx.fillStyle = '#FDF9F3'; rr(ctx, x, y, w, h, 22); ctx.fill();
+      ctx.strokeStyle = 'rgba(184,74,46,0.22)'; ctx.lineWidth = 1.5; rr(ctx, x, y, w, h, 22); ctx.stroke();
+    },
+    index(ctx, i, x, y) {
+      ctx.fillStyle = '#B84A2E'; ctx.beginPath(); ctx.arc(x + 32, y + 32, 31, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#F7F0E6'; setFont(ctx, 700, 28, SERIF); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + 32, y + 33); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    },
+    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = '#261812'; fitText(ctx, text, x, y, maxW, 40, 24, 700, SERIF); },
+    header(ctx, w, n) {
+      ctx.fillStyle = '#B84A2E'; ctx.fillRect(68, 72, 64, 4);
+      this.small(ctx, 'BEANTAG · CERÁMICA', 68, 106, w - 136, 22);
+      this.title(ctx, 'Carta de la cava', 68, 134, w - 136, 1, 92);
+      this.meta(ctx, `${n} ${n === 1 ? 'lote disponible' : 'lotes disponibles'}`, 68, 286, w - 136, 26);
+      return 340;
+    },
+    footer(ctx, w, h) {
+      ctx.fillStyle = '#6E5648'; setFont(ctx, 500, 22, MONO);
+      ctx.fillText('BEANTAG · CAVA', 68, h - 54);
+      ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 68, h - 54); ctx.textAlign = 'left';
+    }
+  },
+
+  // ------------------------------------------------------------------ BOTANICO
+  botanico: {
+    text: '#15241B', muted: '#4A6354', accent: '#2D6A4F', tagGap: 10,
+    page(ctx, w, h) {
+      ctx.fillStyle = '#EEF4EE'; ctx.fillRect(0, 0, w, h);
+      const g = ctx.createRadialGradient(w * 0.86, h * 0.85, 20, w * 0.86, h * 0.85, Math.max(w, h) * 0.6);
+      g.addColorStop(0, 'rgba(45,106,79,0.12)'); g.addColorStop(1, 'rgba(45,106,79,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#2D6A4F'; ctx.fillRect(0, 0, w, 16);
+    },
+    title(ctx, text, x, y, maxW, maxLines, maxSize) {
+      const { size, lines } = fitTitle(ctx, text, maxW, maxLines, maxSize, Math.round(maxSize * 0.5), 700, DISPLAY);
+      const lh = Math.round(size * 1.0);
+      ctx.fillStyle = '#15241B'; setFont(ctx, 700, size, DISPLAY);
+      lines.forEach((l, i) => ctx.fillText(l, x, y + size * 0.82 + i * lh));
+      return y + size * 0.82 + (lines.length - 1) * lh;
+    },
+    meta(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#4A6354'; fitText(ctx, text, x, y, maxW, size, 15, 500, MONO); },
+    small(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#2D6A4F'; spaced(ctx, 2); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 14, 600, MONO); spaced(ctx, 0); },
+    tagH: 40,
+    tagW(ctx, tag) { setFont(ctx, 600, 22, SANS); return ctx.measureText(titleCase(tag)).width + 36; },
+    tag(ctx, tag, x, y) {
+      const w = this.tagW(ctx, tag);
+      ctx.fillStyle = '#DDEADF'; rr(ctx, x, y + 6, w, 40, 20); ctx.fill();
+      ctx.fillStyle = '#15241B'; setFont(ctx, 600, 22, SANS); ctx.textBaseline = 'middle';
+      ctx.fillText(titleCase(tag), x + 18, y + 27); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    badge(ctx, text, rightX, y) {
+      setFont(ctx, 700, 22, MONO);
+      const w = ctx.measureText(text).width + 36;
+      ctx.fillStyle = '#DDEADF'; rr(ctx, rightX - w, y, w, 46, 23); ctx.fill();
+      ctx.fillStyle = '#2D6A4F'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, rightX - w + 18, y + 24); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    row(ctx, x, y, w, h) {
+      ctx.fillStyle = '#F7FAF7'; rr(ctx, x, y, w, h, 22); ctx.fill();
+      ctx.strokeStyle = 'rgba(45,106,79,0.20)'; ctx.lineWidth = 1.5; rr(ctx, x, y, w, h, 22); ctx.stroke();
+    },
+    index(ctx, i, x, y) {
+      ctx.fillStyle = '#2D6A4F'; ctx.beginPath(); ctx.arc(x + 32, y + 32, 31, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#EEF4EE'; setFont(ctx, 700, 26, MONO); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + 32, y + 33); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    },
+    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = '#15241B'; fitText(ctx, text, x, y, maxW, 40, 24, 700, DISPLAY); },
+    header(ctx, w, n) {
+      this.small(ctx, 'BEANTAG · BOTÁNICO', 60, 86, w - 120, 22);
+      this.title(ctx, 'Carta de la cava', 60, 124, w - 120, 1, 94);
+      this.meta(ctx, `${n} ${n === 1 ? 'lote disponible' : 'lotes disponibles'}`, 60, 282, w - 120, 24);
+      ctx.fillStyle = 'rgba(45,106,79,0.22)'; ctx.fillRect(60, 312, w - 120, 2);
+      return 340;
+    },
+    footer(ctx, w, h) {
+      ctx.fillStyle = '#4A6354'; setFont(ctx, 500, 22, MONO);
+      ctx.fillText('BEANTAG · BOTÁNICO', 60, h - 46);
+      ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 60, h - 46); ctx.textAlign = 'left';
+    }
+  },
+
+  // ------------------------------------------------------------------ ETIQUETA
+  etiqueta: {
+    text: '#1B1411', muted: '#5C554D', accent: '#C23B22', tagGap: 10,
+    page(ctx, w, h) {
+      ctx.fillStyle = '#EFEAE2'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#C23B22'; ctx.fillRect(0, 0, 18, h);
+    },
+    title(ctx, text, x, y, maxW, maxLines, maxSize) {
+      const { size, lines } = fitTitle(ctx, text, maxW, maxLines, maxSize, Math.round(maxSize * 0.5), 700, DISPLAY);
+      const lh = Math.round(size * 1.0);
+      ctx.fillStyle = '#1B1411'; setFont(ctx, 700, size, DISPLAY);
+      lines.forEach((l, i) => ctx.fillText(l, x, y + size * 0.82 + i * lh));
+      return y + size * 0.82 + (lines.length - 1) * lh;
+    },
+    meta(ctx, text, x, y, maxW, size = 24) { ctx.fillStyle = '#5C554D'; fitText(ctx, text, x, y, maxW, size, 16, 500, SANS); },
+    small(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#5C554D'; spaced(ctx, 2); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 14, 600, MONO); spaced(ctx, 0); },
+    tagH: 40,
+    tagW(ctx, tag) { setFont(ctx, 600, 22, SANS); return ctx.measureText(titleCase(tag)).width + 36; },
+    tag(ctx, tag, x, y) {
+      const w = this.tagW(ctx, tag);
+      ctx.fillStyle = '#EFEAE2'; rr(ctx, x, y + 6, w, 40, 20); ctx.fill();
+      ctx.fillStyle = '#1B1411'; setFont(ctx, 600, 22, SANS); ctx.textBaseline = 'middle';
+      ctx.fillText(titleCase(tag), x + 18, y + 27); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    badge(ctx, text, rightX, y) {
+      setFont(ctx, 700, 22, MONO);
+      const w = ctx.measureText(text).width + 36;
+      ctx.fillStyle = '#EFEAE2'; rr(ctx, rightX - w, y, w, 46, 23); ctx.fill();
+      ctx.fillStyle = '#1B1411'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, rightX - w + 18, y + 24); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    row(ctx, x, y, w, h) {
+      ctx.fillStyle = '#FBFAF8'; rr(ctx, x, y, w, h, 20); ctx.fill();
+      ctx.strokeStyle = '#DED7CC'; ctx.lineWidth = 1.5; rr(ctx, x, y, w, h, 20); ctx.stroke();
+    },
+    index(ctx, i, x, y) {
+      ctx.fillStyle = '#C23B22'; ctx.beginPath(); ctx.arc(x + 32, y + 32, 31, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FBFAF8'; setFont(ctx, 700, 26, MONO); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + 32, y + 33); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    },
+    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = '#1B1411'; fitText(ctx, text, x, y, maxW, 40, 24, 700, DISPLAY); },
+    header(ctx, w, n) {
+      this.small(ctx, 'BEANTAG · ETIQUETA', 64, 86, w - 128, 22);
+      this.title(ctx, 'Carta de la cava', 64, 124, w - 128, 1, 94);
+      this.meta(ctx, `${n} ${n === 1 ? 'lote disponible' : 'lotes disponibles'}`, 64, 282, w - 128, 26);
+      ctx.fillStyle = '#D6CFC4'; for (let xx = 64; xx < w - 64; xx += 20) ctx.fillRect(xx, 314, 10, 3);
+      return 340;
+    },
+    footer(ctx, w, h) {
+      ctx.fillStyle = '#5C554D'; setFont(ctx, 500, 22, MONO);
+      ctx.fillText('BEANTAG · CAVA', 64, h - 46);
+      ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 64, h - 46); ctx.textAlign = 'left';
+    }
+  },
+
+  // ------------------------------------------------------------------ ORIGEN
+  origen: {
+    text: '#1B1411', muted: '#5C554D', accent: '#C23B22', tagGap: 10,
+    page(ctx, w, h) {
+      ctx.fillStyle = '#EEE8DC'; ctx.fillRect(0, 0, w, h);
+      const sx = w - 180, sy = 160;
+      ctx.strokeStyle = 'rgba(120,96,64,0.22)'; ctx.lineWidth = 2;
+      for (let k = 0; k < 12; k++) {
+        const base = 34 + k * 42, amp = 6 + k * 3.5;
+        ctx.beginPath();
+        for (let a = 0; a <= 48; a++) {
+          const th = (a / 48) * Math.PI * 2;
+          const r = base + amp * (Math.sin(3 * th) * 0.5 + Math.cos(5 * th) * 0.3);
+          const px = sx + Math.cos(th) * r * 1.15, py = sy + Math.sin(th) * r * 0.9;
+          if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath(); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(194,59,34,0.18)'; ctx.beginPath(); ctx.arc(sx, sy, 24, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#C23B22'; ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI * 2); ctx.fill();
+    },
+    title(ctx, text, x, y, maxW, maxLines, maxSize) {
+      const { size, lines } = fitTitle(ctx, text, maxW, maxLines, maxSize, Math.round(maxSize * 0.5), 700, DISPLAY);
+      const lh = Math.round(size * 1.0);
+      ctx.fillStyle = '#1B1411'; setFont(ctx, 700, size, DISPLAY);
+      lines.forEach((l, i) => ctx.fillText(l, x, y + size * 0.82 + i * lh));
+      return y + size * 0.82 + (lines.length - 1) * lh;
+    },
+    meta(ctx, text, x, y, maxW, size = 24) { ctx.fillStyle = '#5C554D'; fitText(ctx, text, x, y, maxW, size, 16, 500, SANS); },
+    small(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#5C554D'; spaced(ctx, 2); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 14, 600, MONO); spaced(ctx, 0); },
+    tagH: 40,
+    tagW(ctx, tag) { setFont(ctx, 600, 22, SANS); return ctx.measureText(titleCase(tag)).width + 36; },
+    tag(ctx, tag, x, y) {
+      const w = this.tagW(ctx, tag);
+      ctx.fillStyle = '#E2D9C8'; rr(ctx, x, y + 6, w, 40, 20); ctx.fill();
+      ctx.fillStyle = '#1B1411'; setFont(ctx, 600, 22, SANS); ctx.textBaseline = 'middle';
+      ctx.fillText(titleCase(tag), x + 18, y + 27); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    badge(ctx, text, rightX, y) {
+      setFont(ctx, 700, 22, MONO);
+      const w = ctx.measureText(text).width + 36;
+      ctx.fillStyle = '#E2D9C8'; rr(ctx, rightX - w, y, w, 46, 23); ctx.fill();
+      ctx.fillStyle = '#1B1411'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, rightX - w + 18, y + 24); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    row(ctx, x, y, w, h) {
+      ctx.fillStyle = 'rgba(251,250,248,0.92)'; rr(ctx, x, y, w, h, 24); ctx.fill();
+      ctx.strokeStyle = 'rgba(27,20,17,0.14)'; ctx.lineWidth = 1.5; rr(ctx, x, y, w, h, 24); ctx.stroke();
+    },
+    index(ctx, i, x, y) {
+      ctx.fillStyle = '#8E5226'; ctx.beginPath(); ctx.arc(x + 32, y + 32, 31, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FAF9F7'; setFont(ctx, 700, 26, MONO); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + 32, y + 33); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    },
+    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = '#1B1411'; fitText(ctx, text, x, y, maxW, 40, 24, 700, DISPLAY); },
+    header(ctx, w, n) {
+      this.small(ctx, 'BEANTAG · ORIGEN', 60, 86, w - 260, 22);
+      this.title(ctx, 'Carta de la cava', 60, 124, w - 260, 1, 92);
+      this.meta(ctx, `${n} ${n === 1 ? 'lote disponible' : 'lotes disponibles'}`, 60, 282, w - 260, 26);
+      return 340;
+    },
+    footer(ctx, w, h) {
+      ctx.fillStyle = '#5C554D'; setFont(ctx, 500, 22, MONO);
+      ctx.fillText('BEANTAG · CAVA', 60, h - 46);
+      ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 60, h - 46); ctx.textAlign = 'left';
+    }
   }
 };
 
@@ -637,12 +951,13 @@ function rowSkinText(skin) {
 }
 
 function drawTagRow(ctx, skin, tags, x, y, maxW, override) {
+  const gap = skin.tagGap ?? (skin === SKINS.squishy || skin === SKINS.vhs ? 12 : 0);
   let cx = x;
   tags.forEach((tag, i) => {
     const w = override ? override.tagW(ctx, tag, i) : skin.tagW(ctx, tag, i);
     if (cx + w > x + maxW) return;
     if (override) override.tag(ctx, tag, cx, y, i); else skin.tag(ctx, tag, cx, y, i);
-    cx += w + (skin === SKINS.squishy || skin === SKINS.vhs ? 12 : 0);
+    cx += w + gap;
   });
 }
 
@@ -651,7 +966,18 @@ function drawTagRow(ctx, skin, tags, x, y, maxW, override) {
 // ---------------------------------------------------------------------------
 export const TREND_MENU_ROW_H = 200;
 export function trendMenuSize(style, count) {
-  const headers = { squishy: 340, stretch: 380, zine: 350, vhs: 380, lata: 330 };
+  const headers = {
+    kissa: 340,
+    ceramica: 340,
+    botanico: 340,
+    etiqueta: 340,
+    origen: 340,
+    squishy: 340,
+    stretch: 380,
+    zine: 350,
+    vhs: 380,
+    lata: 330
+  };
   const n = Math.max(1, count);
   return { width: 1080, height: (headers[style] || 360) + n * TREND_MENU_ROW_H + 130 };
 }

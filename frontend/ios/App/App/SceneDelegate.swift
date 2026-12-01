@@ -52,14 +52,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let targetURL = resolveWebURL(from: incomingURL) else { return }
         if let bridgeVC = window?.rootViewController as? CAPBridgeViewController,
            let webView = bridgeVC.webView {
-            if webView.url == nil && attempt < 15 {
+            if webView.url == nil && attempt < 40 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                     self?.openDeepLink(incomingURL, attempt: attempt + 1)
                 }
                 return
             }
             webView.load(URLRequest(url: targetURL))
-        } else if attempt < 20 {
+        } else if attempt < 40 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                 self?.openDeepLink(incomingURL, attempt: attempt + 1)
             }

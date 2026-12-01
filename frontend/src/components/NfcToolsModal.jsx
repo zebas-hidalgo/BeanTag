@@ -186,7 +186,7 @@ export default function NfcToolsModal({ onClose, batches: propBatches, showToast
         backgroundColor: 'rgba(18, 10, 8, 0.65)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
-        zIndex: 120, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        zIndex: 'var(--z-modal)', display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: '16px', boxSizing: 'border-box',
         overflowY: 'auto',
         WebkitOverflowScrolling: 'touch'
@@ -209,17 +209,17 @@ export default function NfcToolsModal({ onClose, batches: propBatches, showToast
             <Nfc size={18} color="var(--color-crimson)" />
             Herramientas NFC {isIos ? '(iPhone / iOS)' : ''}
           </h3>
-          <button type="button" className="btn-candy" style={{ padding: '4px 8px', margin: 0 }} onClick={onClose} aria-label="Cerrar modal de herramientas NFC">
+          <button type="button" className="btn-candy" style={{ minWidth: '44px', minHeight: '44px', padding: '6px 10px', margin: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose} aria-label="Cerrar modal de herramientas NFC">
             <X size={16} />
           </button>
         </div>
 
         {/* Hardware Status Banner */}
         <div style={{
-          padding: '8px 12px', borderRadius: 'var(--r-control)', border: '2px solid var(--border-color)',
+          padding: '8px 12px', borderRadius: 'var(--r-control)', border: '1px solid var(--border-color)',
           fontSize: '12px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '8px',
-          backgroundColor: hasNfc ? '#C6F6D5' : 'var(--cryo-bg)',
-          color: hasNfc ? '#22543D' : '#2B6CB0'
+          backgroundColor: hasNfc ? 'var(--ok-bg)' : 'var(--cryo-bg)',
+          color: hasNfc ? 'var(--ok-text)' : 'var(--cryo-text)'
         }}>
           {hasNfc ? <CheckCircle size={14} /> : <Smartphone size={14} />}
           <span>
@@ -230,36 +230,40 @@ export default function NfcToolsModal({ onClose, batches: propBatches, showToast
         </div>
 
         {/* Action Tabs */}
-        <div className="filter-scroll-container">
+        <div className="filter-scroll-container" style={{ gap: '6px' }}>
           <button
             type="button"
             className={`filter-chip ${activeTab === 'ios' ? 'active' : ''}`}
+            style={{ minWidth: '44px', minHeight: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
             onClick={() => setActiveTab('ios')}
           >
-             Modo iPhone
+            <Smartphone size={14} aria-hidden="true" /> Modo iPhone
           </button>
           {hasNfc && (
             <>
               <button
                 type="button"
                 className={`filter-chip ${activeTab === 'scan' ? 'active' : ''}`}
+                style={{ minWidth: '44px', minHeight: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                 onClick={() => { setActiveTab('scan'); setStatusMessage(''); }}
               >
-                <Search size={14} style={{marginRight:'4px',verticalAlign:'middle'}} /> Diagnosticar
+                <Search size={14} aria-hidden="true" /> Diagnosticar
               </button>
               <button
                 type="button"
                 className={`filter-chip ${activeTab === 'format' ? 'active' : ''}`}
+                style={{ minWidth: '44px', minHeight: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                 onClick={() => { setActiveTab('format'); setStatusMessage(''); }}
               >
-                <Eraser size={14} style={{marginRight:'4px',verticalAlign:'middle'}} /> Formatear
+                <Eraser size={14} aria-hidden="true" /> Formatear
               </button>
               <button
                 type="button"
                 className={`filter-chip ${activeTab === 'clone' ? 'active' : ''}`}
+                style={{ minWidth: '44px', minHeight: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                 onClick={() => { setActiveTab('clone'); setStatusMessage(''); }}
               >
-                <Copy size={14} style={{marginRight:'4px',verticalAlign:'middle'}} /> Clonar Lote
+                <Copy size={14} aria-hidden="true" /> Clonar Lote
               </button>
             </>
           )}

@@ -13,7 +13,8 @@
  * Every sticker is measured first (nothing drawn) at decreasing density levels; the first level
  * whose content fits the card is drawn. Never an ellipsis: words wrap, then sizes step down.
  *
- * Styles: stretch (Tipográfica), zine (Collage), lata (Lata), etiqueta (Etiqueta), origen (Origen).
+ * Styles: kissa (Kissa), ceramica (Cerámica), botanico (Botánico), etiqueta (Etiqueta),
+ *         origen (Origen), stretch (Tipográfica), zine (Collage), lata (Lata).
  */
 
 export const STICKER_STYLES = ['stretch', 'zine', 'lata', 'etiqueta', 'origen', 'kissa', 'ceramica', 'botanico'];
@@ -164,16 +165,26 @@ function draw(ctx, f, x, y, align = 'left') {
   return f.height;
 }
 
-// One-line uppercase label; drops whole trailing words (never letters) until it fits.
+// One-line uppercase label; drops trailing words first, then shrinks/truncates if one word exceeds maxW.
 function oneLine(ctx, text, maxW, size, color, x, y, align = 'left', track = 2) {
   let words = String(text || '').toUpperCase().split(/\s+/).filter(Boolean);
-  font(ctx, 500, size, MONO);
+  let drawSize = size;
+  font(ctx, 500, drawSize, MONO);
   spaced(ctx, track);
   while (words.length > 1 && ctx.measureText(words.join(' ')).width > maxW) words = words.slice(0, -1);
   let str = words.join(' ').replace(/[·—,-]$/, '').trim();
+  const minSize = Math.max(22, Math.round(size * 0.65));
+  while (drawSize > minSize && ctx.measureText(str).width > maxW) {
+    drawSize -= 2;
+    font(ctx, 500, drawSize, MONO);
+  }
+  if (ctx.measureText(str).width > maxW) {
+    while (str.length > 1 && ctx.measureText(`${str}…`).width > maxW) str = str.slice(0, -1);
+    str = `${str.trimEnd()}…`;
+  }
   ctx.fillStyle = color;
   ctx.textAlign = align;
-  ctx.fillText(str, x, y + Math.round(size * 0.8));
+  ctx.fillText(str, x, y + Math.round(drawSize * 0.8));
   ctx.textAlign = 'left';
   spaced(ctx, 0);
   return size;
@@ -561,12 +572,13 @@ function stamp(ctx, th, sp, sca, cx, cy) {
 }
 
 function altitudeHero(ctx, th, sp, d, x, y, k, vertical) {
-  const alt = String(d.altitude || '').match(/\d[\d.,]*/);
+  const alt = String(d.altitude || '').match(/\d[\d.,–-]*/);
   if (!alt) return 0;
+  const altNum = alt[0].replace(/[–-]+$/, '');
   const hs = Math.round((vertical ? 170 : 128) * Math.max(0.8, k));
   font(ctx, 800, hs, DISPLAY); spaced(ctx, -5);
-  ctx.fillStyle = th.ink; ctx.fillText(alt[0], x - 4, y + Math.round(hs * 0.84));
-  const aw = ctx.measureText(alt[0]).width; spaced(ctx, 0);
+  ctx.fillStyle = th.ink; ctx.fillText(altNum, x - 4, y + Math.round(hs * 0.84));
+  const aw = ctx.measureText(altNum).width; spaced(ctx, 0);
   ctx.fillStyle = th.muted; font(ctx, 500, sp.label, SANS); ctx.fillText('msnm', x + aw + 14, y + Math.round(hs * 0.82));
   return hs;
 }
@@ -702,11 +714,6 @@ export function drawSticker(ctx, style, d, incRecipe, orientation, width, height
   }
   ctx.save();
   const r = shape(ctx, st, d, sp, width, height, vertical, transparent);
-  if (transparent) {
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-    ctx.shadowBlur = 16;
-    ctx.shadowOffsetY = 3;
-  }
   layout(ctx, st, d, incRecipe, sp, r, level, transparent);
   spaced(ctx, 0);
   ctx.restore();

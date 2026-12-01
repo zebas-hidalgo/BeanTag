@@ -1,12 +1,15 @@
-// --- BEANTAG SHARE CARDS ENGINE (2027 collection) ---
-// Every image the app shares is drawn here with one of 5 styles:
-//   squishy  – inflated / tactile, Luminous Blue accent
+// --- BEANTAG SHARE CARDS ENGINE (2028 collection) ---
+// Every image the app shares is drawn here with one of 8 official styles:
+//   kissa    – Japanese night salon (#151210, gold #E2A96F, serif + mono)
+//   ceramica – artisan linen paper (#F7F0E6, terracotta #B84A2E, double frame)
+//   botanico – ceremonial sage (#EEF4EE, matcha #2D6A4F, clean top bar)
+//   etiqueta – BeanTag hang-tag on roast-colored ground
+//   origen   – topographic contour lines from farm altitude
 //   stretch  – expressive stretched type on Cloud Dancer
 //   zine     – lo-fi collage: torn paper, tape, stamp, handwriting
-//   vhs      – retro-future cassette label
 //   lata     – unrolled craft-can label
-// Layouts live in trendCards.js; this module extracts truthful data and
-// handles formats (feed 4:5, story 9:16, cellar menu, stickers).
+// Story 9:16 layouts live in storyCards.js, menus in trendCards.js,
+// stickers in stickerCards.js; this module extracts truthful data and coordinates exports.
 
 import { cleanNotesString } from './scaIcons';
 import { GRINDERS } from './grinders';
@@ -35,10 +38,6 @@ export const CARD_STYLE_OPTIONS = [
   { id: 'zine', label: 'Collage' },
   { id: 'lata', label: 'Lata' }
 ];
-
-// Menus and stickers still use the trend skins: new story styles borrow the closest one
-const SKIN_FOR = { etiqueta: 'stretch', origen: 'zine', kissa: 'zine', ceramica: 'stretch', botanico: 'lata' };
-function skinStyle(style) { return SKIN_FOR[style] || (TREND_STYLES.includes(style) ? style : DEFAULT_CARD_STYLE); }
 
 // Old style ids (saved preferences, old links) map to their closest current style
 const LEGACY_STYLE_MAP = {
@@ -294,7 +293,7 @@ export async function generateRecipeCardImage(recipe, template = DEFAULT_CARD_ST
  * Cellar menu: every coffee with stock, height adapts to the list.
  */
 export async function generateCoffeeMenuCardImage(batches, template = DEFAULT_CARD_STYLE) {
-  const style = skinStyle(normalizeCardStyle(template));
+  const style = normalizeCardStyle(template);
   await ensureFontsLoaded();
   const all = Array.isArray(batches) ? batches : [];
   const withStock = all.filter(b => (b.remaining_doses || b.remaining_weight_g || b.weight_current_g || 0) > 0);

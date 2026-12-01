@@ -10,7 +10,8 @@
  *  - Vertical budget: each style is measured first (nothing drawn) at decreasing
  *    density levels; the first level that fits its frame is the one drawn.
  *
- * Styles: stretch (Tipográfica), zine (Collage), lata (Lata), etiqueta (Etiqueta), origen (Origen).
+ * Styles: kissa (Kissa), ceramica (Cerámica), botanico (Botánico), etiqueta (Etiqueta),
+ *         origen (Origen), stretch (Tipográfica), zine (Collage), lata (Lata).
  */
 
 export const STORY_STYLES = ['stretch', 'zine', 'lata', 'etiqueta', 'origen', 'kissa', 'ceramica', 'botanico'];
@@ -71,13 +72,20 @@ function rr(ctx, x, y, w, h, r) {
 }
 
 function wrap(ctx, text, maxW) {
-  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const words = String(text || '').trim().split(/[ \t\n]+/).filter(Boolean);
   const out = [];
   let cur = '';
   words.forEach((w) => {
     const cand = cur ? `${cur} ${w}` : w;
     if (!cur || ctx.measureText(cand).width <= maxW) cur = cand;
     else { out.push(cur); cur = w; }
+    // a single word wider than the column is split rather than allowed to overflow
+    while (ctx.measureText(cur).width > maxW && cur.length > 1) {
+      let i = cur.length - 1;
+      while (i > 1 && ctx.measureText(cur.slice(0, i)).width > maxW) i--;
+      out.push(cur.slice(0, i));
+      cur = cur.slice(i);
+    }
   });
   if (cur) out.push(cur);
   return out;
@@ -191,25 +199,37 @@ function grid(ctx, cells, x, y, w, c) {
   return yy - y;
 }
 
-// Pills that wrap onto more rows. Returns the height used.
+// Pills that wrap onto more rows. Stops before exceeding c.maxY (if provided). Returns the height used.
 function pills(ctx, items, x, y, maxW, c) {
   const size = c.size || 36;
   const padX = 24;
   const h = Math.round(size * 1.9);
+  const maxY = c.maxY ?? Infinity;
   let cx = x;
   let cy = y;
+  let bottom = y;
   font(ctx, c.weight || 500, size, c.family || SANS);
-  items.forEach((t) => {
-    const w = Math.ceil(ctx.measureText(t).width) + padX * 2;
+  for (const raw of items) {
+    let t = String(raw || '');
+    let w = Math.ceil(ctx.measureText(t).width) + padX * 2;
+    if (w > maxW) {
+      while (t.length > 1 && Math.ceil(ctx.measureText(`${t}…`).width) + padX * 2 > maxW) {
+        t = t.slice(0, -1);
+      }
+      t = `${t.trimEnd()}…`;
+      w = Math.min(maxW, Math.ceil(ctx.measureText(t).width) + padX * 2);
+    }
     if (cx > x && cx + w > x + maxW) { cx = x; cy += h + 12; }
+    if (cy + h > maxY) break;
     ctx.fillStyle = c.bg;
     rr(ctx, cx, cy, w, h, h / 2);
     ctx.fill();
     ctx.fillStyle = c.ink;
     ctx.fillText(t, cx + padX, cy + Math.round(h / 2 + size * 0.36));
+    bottom = cy + h;
     cx += w + 12;
-  });
-  return items.length ? cy + h - y : 0;
+  }
+  return bottom > y ? bottom - y : 0;
 }
 
 /** The BeanTag mark: a coffee bean with a hang-tag punch. size = box in px. */
@@ -627,19 +647,25 @@ function drawEtiqueta(ctx, d, inc, lv) {
   });
   y += 36; dash(y); y += 36;
 
+  const safeBottom = tb - (d.sca ? 112 : 64);
   const tags = (d.tags || []).map(cap).filter(Boolean).slice(0, lv.tags);
-  if (tags.length) y += pills(ctx, tags, x, y, w, { bg: '#EFEAE2', ink: INK, size: 36 }) + 32;
-  if (inc && d.note && lv.note) {
+  if (tags.length && y < safeBottom) {
+    const ph = pills(ctx, tags, x, y, w, { bg: '#EFEAE2', ink: INK, size: 36, maxY: safeBottom });
+    if (ph) y += ph + 32;
+  }
+  if (inc && d.note && lv.note && y < safeBottom) {
     ctx.fillStyle = MUTED;
     const nf = fit(ctx, `“${d.note}”`, { maxW: w, maxLines: 2, max: BODY, min: BODY, weight: 400, family: SANS, style: 'italic', lh: 1.3 });
-    font(ctx, 400, BODY, SANS, 'italic');
-    y += draw(ctx, nf, x, y);
+    if (y + nf.height <= safeBottom) {
+      font(ctx, 400, BODY, SANS, 'italic');
+      y += draw(ctx, nf, x, y);
+    }
   }
   if (d.sca) {
     ctx.fillStyle = MUTED; font(ctx, 500, LABEL, MONO); spaced(ctx, 1.5); ctx.textAlign = 'right';
     ctx.fillText(`SCA ${d.sca}`, x + w, tb - 56); ctx.textAlign = 'left'; spaced(ctx, 0);
   }
-  return { fits: t.ok && y <= tb - (d.sca ? 112 : 64) };
+  return { fits: t.ok && y <= safeBottom };
 }
 
 // ---------------------------------------------------------------------------
@@ -713,15 +739,220 @@ function drawOrigen(ctx, d, inc, lv) {
 }
 
 // ---------------------------------------------------------------------------
+// 6. Kissa: Japanese night salon, gold hairline frame, Playfair Display + Mono
+// ---------------------------------------------------------------------------
+function drawKissa(ctx, d, inc, lv) {
+  const BG = '#151210', INK = '#F6EFE7', MUTED = '#B5A89A', GOLD = '#E2A96F';
+  const RULE = 'rgba(226,169,111,0.28)', CHIP_BG = 'rgba(226,169,111,0.14)';
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  // subtle warm lamp glow
+  const glow = ctx.createRadialGradient(W * 0.85, 320, 20, W * 0.85, 320, 760);
+  glow.addColorStop(0, 'rgba(226,169,111,0.16)');
+  glow.addColorStop(1, 'rgba(226,169,111,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // fine gold frame inside safe zone
+  const fx = 56, fy = 260, fw = W - 112, fh = FOOT_Y + 36 - fy;
+  ctx.strokeStyle = 'rgba(226,169,111,0.45)';
+  ctx.lineWidth = 2;
+  rr(ctx, fx, fy, fw, fh, 28);
+  ctx.stroke();
+
+  const safeBottom = FOOT_Y - 76;
+  let y = 312;
+
+  const top = [d.roaster, first(d.origin)].filter(Boolean).join(' · ') || 'Kissaten';
+  const topF = fit(ctx, top, { maxW: d.sca ? CW - 260 : CW, maxLines: 2, max: LABEL, min: LABEL, weight: 500, family: MONO, lh: 1.3, upper: true });
+  ctx.fillStyle = MUTED; spaced(ctx, 2); draw(ctx, topF, M, y); spaced(ctx, 0);
+  if (d.sca) label(ctx, `SCA ${d.sca}`, W - M, y, GOLD, 'right');
+  y += topF.height + 28;
+
+  ctx.fillStyle = RULE; ctx.fillRect(M, y, CW, 2); y += 36;
+
+  const tf = fit(ctx, d.name, { maxW: CW, maxLines: 4, maxH: 340 * lv.k, max: 112 * lv.k, min: 56, weight: 700, family: SERIF, lh: 1.04 });
+  ctx.fillStyle = INK; font(ctx, 700, tf.size, SERIF);
+  y += draw(ctx, tf, M, y) + 24;
+
+  const place = placeOf(d);
+  if (place) {
+    ctx.fillStyle = MUTED;
+    const pf = fit(ctx, place, { maxW: CW, maxLines: 2, max: BODY, min: BODY, weight: 500, family: MONO, lh: 1.3 });
+    font(ctx, 500, BODY, MONO);
+    y += draw(ctx, pf, M, y) + 32;
+  } else {
+    y += 12;
+  }
+
+  ctx.fillStyle = RULE; ctx.fillRect(M, y, CW, 2); y += 36;
+  y += grid(ctx, cellsOf(d, inc), M, y, CW, { label: GOLD, ink: INK, family: MONO, weight: 600, value: 46 * lv.k, rule: RULE }) + 36;
+  ctx.fillStyle = RULE; ctx.fillRect(M, y, CW, 2); y += 36;
+
+  const tags = (d.tags || []).map(cap).filter(Boolean).slice(0, lv.tags);
+  if (tags.length && y < safeBottom) {
+    const ph = pills(ctx, tags, M, y, CW, { bg: CHIP_BG, ink: INK, size: 34, family: MONO, weight: 500, maxY: safeBottom });
+    if (ph) y += ph + 28;
+  }
+  if (inc && d.note && lv.note && y < safeBottom) {
+    ctx.fillStyle = MUTED;
+    const nf = fit(ctx, `“${d.note}”`, { maxW: CW, maxLines: 2, max: BODY, min: BODY, weight: 400, family: SANS, style: 'italic', lh: 1.3 });
+    if (y + nf.height <= safeBottom) {
+      font(ctx, 400, BODY, SANS, 'italic');
+      y += draw(ctx, nf, M, y);
+    }
+  }
+
+  footer(ctx, FOOT_Y, { ink: INK, muted: MUTED, markFill: GOLD, markCut: BG }, inc ? d.extractionLabel || dateLabel() : `Tueste ${roastOf(d).word}`);
+  return { fits: tf.ok && y <= safeBottom };
+}
+
+// ---------------------------------------------------------------------------
+// 7. Cerámica: artisan linen paper, terracotta accent, double editorial frame
+// ---------------------------------------------------------------------------
+function drawCeramica(ctx, d, inc, lv) {
+  const BG = '#F7F0E6', INK = '#261812', MUTED = '#6E5648', ACCENT = '#B84A2E';
+  const RULE = 'rgba(184,74,46,0.22)', CHIP_BG = '#EDE1D2';
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  const wash = ctx.createRadialGradient(W * 0.16, 340, 20, W * 0.16, 340, 720);
+  wash.addColorStop(0, 'rgba(184,74,46,0.10)');
+  wash.addColorStop(1, 'rgba(184,74,46,0)');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W, H);
+
+  // double editorial frame
+  const fx = 50, fy = 258, fw = W - 100, fh = FOOT_Y + 38 - fy;
+  ctx.strokeStyle = 'rgba(184,74,46,0.34)'; ctx.lineWidth = 2.5;
+  rr(ctx, fx, fy, fw, fh, 30); ctx.stroke();
+  ctx.strokeStyle = 'rgba(184,74,46,0.18)'; ctx.lineWidth = 1.5;
+  rr(ctx, fx + 14, fy + 14, fw - 28, fh - 28, 20); ctx.stroke();
+
+  const safeBottom = FOOT_Y - 76;
+  let y = 318;
+
+  const top = [d.roaster || 'Café de especialidad', inc ? d.method : `Tueste ${roastOf(d).word}`].filter(Boolean).join(' · ');
+  const topF = fit(ctx, top, { maxW: d.sca ? CW - 260 : CW, maxLines: 2, max: LABEL, min: LABEL, weight: 500, family: MONO, lh: 1.3, upper: true });
+  ctx.fillStyle = MUTED; spaced(ctx, 1.5); draw(ctx, topF, M, y); spaced(ctx, 0);
+  if (d.sca) label(ctx, `SCA ${d.sca}`, W - M, y, ACCENT, 'right');
+  y += topF.height + 28;
+
+  ctx.fillStyle = ACCENT; ctx.fillRect(M, y, 84, 4); y += 36;
+
+  const tf = fit(ctx, d.name, { maxW: CW, maxLines: 4, maxH: 340 * lv.k, max: 112 * lv.k, min: 56, weight: 700, family: SERIF, lh: 1.03 });
+  ctx.fillStyle = INK; font(ctx, 700, tf.size, SERIF);
+  y += draw(ctx, tf, M, y) + 24;
+
+  const place = placeOf(d);
+  if (place) {
+    ctx.fillStyle = MUTED;
+    const pf = fit(ctx, place, { maxW: CW, maxLines: 2, max: BODY, min: BODY, weight: 400, family: SANS, lh: 1.3 });
+    font(ctx, 400, BODY, SANS);
+    y += draw(ctx, pf, M, y) + 32;
+  } else {
+    y += 12;
+  }
+
+  ctx.fillStyle = RULE; ctx.fillRect(M, y, CW, 2); y += 36;
+  y += grid(ctx, cellsOf(d, inc), M, y, CW, { label: MUTED, ink: INK, family: SANS, weight: 600, value: 48 * lv.k, rule: RULE }) + 36;
+  ctx.fillStyle = RULE; ctx.fillRect(M, y, CW, 2); y += 36;
+
+  const tags = (d.tags || []).map(cap).filter(Boolean).slice(0, lv.tags);
+  if (tags.length && y < safeBottom) {
+    const ph = pills(ctx, tags, M, y, CW, { bg: CHIP_BG, ink: INK, size: 36, maxY: safeBottom });
+    if (ph) y += ph + 28;
+  }
+  if (inc && d.note && lv.note && y < safeBottom) {
+    ctx.fillStyle = MUTED;
+    const nf = fit(ctx, `“${d.note}”`, { maxW: CW, maxLines: 2, max: BODY, min: BODY, weight: 400, family: SANS, style: 'italic', lh: 1.3 });
+    if (y + nf.height <= safeBottom) {
+      font(ctx, 400, BODY, SANS, 'italic');
+      y += draw(ctx, nf, M, y);
+    }
+  }
+
+  footer(ctx, FOOT_Y, { ink: INK, muted: MUTED, markFill: ACCENT, markCut: BG }, inc ? d.extractionLabel || dateLabel() : roastOf(d).word);
+  return { fits: tf.ok && y <= safeBottom };
+}
+
+// ---------------------------------------------------------------------------
+// 8. Botánico: ceremonial sage paper, matcha green accent, clean top bar
+// ---------------------------------------------------------------------------
+function drawBotanico(ctx, d, inc, lv) {
+  const BG = '#EEF4EE', INK = '#15241B', MUTED = '#4A6354', ACCENT = '#2D6A4F';
+  const RULE = 'rgba(45,106,79,0.22)', CHIP_BG = '#DDEADF';
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  const wash = ctx.createRadialGradient(W * 0.86, 1380, 20, W * 0.86, 1380, 760);
+  wash.addColorStop(0, 'rgba(45,106,79,0.12)');
+  wash.addColorStop(1, 'rgba(45,106,79,0)');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W, H);
+
+  // clean top bar inside safe zone
+  ctx.fillStyle = ACCENT;
+  rr(ctx, M, 266, CW, 14, 7);
+  ctx.fill();
+
+  const safeBottom = FOOT_Y - 76;
+  let y = 316;
+
+  const top = [d.roaster || 'Botánico', inc ? d.method : `Tueste ${roastOf(d).word}`].filter(Boolean).join(' · ');
+  const topF = fit(ctx, top, { maxW: d.sca ? CW - 260 : CW, maxLines: 2, max: LABEL, min: LABEL, weight: 500, family: MONO, lh: 1.3, upper: true });
+  ctx.fillStyle = MUTED; spaced(ctx, 1.5); draw(ctx, topF, M, y); spaced(ctx, 0);
+  if (d.sca) label(ctx, `SCA ${d.sca}`, W - M, y, ACCENT, 'right');
+  y += topF.height + 32;
+
+  const tf = fit(ctx, d.name, { maxW: CW, maxLines: 4, maxH: 340 * lv.k, max: 112 * lv.k, min: 56, weight: 700, family: DISPLAY, lh: 1.0 });
+  ctx.fillStyle = INK; font(ctx, 700, tf.size, DISPLAY); spaced(ctx, -2);
+  y += draw(ctx, tf, M, y) + 22;
+  spaced(ctx, 0);
+
+  const place = placeOf(d);
+  if (place) {
+    ctx.fillStyle = MUTED;
+    const pf = fit(ctx, place, { maxW: CW, maxLines: 2, max: BODY, min: BODY, weight: 400, family: SANS, lh: 1.3 });
+    font(ctx, 400, BODY, SANS);
+    y += draw(ctx, pf, M, y) + 32;
+  } else {
+    y += 12;
+  }
+
+  ctx.fillStyle = RULE; ctx.fillRect(M, y, CW, 2); y += 36;
+  y += grid(ctx, cellsOf(d, inc), M, y, CW, { label: MUTED, ink: INK, family: MONO, weight: 600, value: 46 * lv.k, rule: RULE }) + 36;
+  ctx.fillStyle = RULE; ctx.fillRect(M, y, CW, 2); y += 36;
+
+  const tags = (d.tags || []).map(cap).filter(Boolean).slice(0, lv.tags);
+  if (tags.length && y < safeBottom) {
+    const ph = pills(ctx, tags, M, y, CW, { bg: CHIP_BG, ink: INK, size: 34, family: SANS, weight: 500, maxY: safeBottom });
+    if (ph) y += ph + 28;
+  }
+  if (inc && d.note && lv.note && y < safeBottom) {
+    ctx.fillStyle = MUTED;
+    const nf = fit(ctx, `“${d.note}”`, { maxW: CW, maxLines: 2, max: BODY, min: BODY, weight: 400, family: SANS, style: 'italic', lh: 1.3 });
+    if (y + nf.height <= safeBottom) {
+      font(ctx, 400, BODY, SANS, 'italic');
+      y += draw(ctx, nf, M, y);
+    }
+  }
+
+  footer(ctx, FOOT_Y, { ink: INK, muted: MUTED, markFill: ACCENT, markCut: BG }, inc ? d.extractionLabel || dateLabel() : roastOf(d).word);
+  return { fits: tf.ok && y <= safeBottom };
+}
+
+// ---------------------------------------------------------------------------
 const DRAW = {
   stretch: drawStretch,
   zine: drawZine,
   lata: drawLata,
   etiqueta: drawEtiqueta,
   origen: drawOrigen,
-  kissa: drawZine,
-  ceramica: drawEtiqueta,
-  botanico: drawOrigen
+  kissa: drawKissa,
+  ceramica: drawCeramica,
+  botanico: drawBotanico
 };
 
 export function drawStoryCard(ctx, style, d, incRecipe) {
