@@ -664,7 +664,6 @@ export default function BrewHistory({
                   </div>
                 )}
 
-                {item.notes && <p style={{ margin: '4px 0 2px 0', fontStyle: 'italic', color: 'var(--color-text)' }}><strong>Notas:</strong> {item.notes}</p>}
                 <RenderScaChips notesStr={item.batch_roaster_notes || item.notes} />
                 <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
                   <button
