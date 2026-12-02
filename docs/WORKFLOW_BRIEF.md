@@ -25,7 +25,7 @@ Documento vivo de referencia rápida operativa para diseño, desarrollo, pruebas
 | **Tokens y Estilos** | `frontend/src/styles/tokens.css`, `barista-ui.css`, `index.css` | Tokens semánticos + utilidades `.bt-*`. |
 | **Vistas Core** | `Inventory.jsx`, `BatchDetail.jsx`, `QuickBrewView.jsx`, `BrewGuideModal.jsx`, `BrewHistory.jsx` | Mobile-first (`390×844` iPhone). |
 | **Hardware BLE Global** | `frontend/src/context/TimemoreScaleContext.jsx` | Instancia única compartida de Timemore Dot BLE (sin reconexiones entre vistas). |
-| **Motor IA y API** | `backend/server.js`, `backend/aiEngine.js` | Cascada Gemini (`2.5-flash-lite` → `2.5-flash` → `3-flash-preview`) + Groq (`openai/gpt-oss-120b` → `openai/gpt-oss-20b`). |
+| **Motor IA y API** | `backend/server.js`, `backend/aiEngine.js` | Cascada Gemini (`2.5-flash` → `3-flash-preview` → `2.5-flash-lite`) + Groq (`openai/gpt-oss-120b` → `openai/gpt-oss-20b`). |
 | **App iOS (Sideloadly)** | `frontend/ios/App/App/Info.plist`, `SceneDelegate.swift`, `.github/workflows/build-ios.yml` | Esquema `beantag://batch/<id>` para salto desde Safari iOS/NFC; `.ipa` sin firma generado por GitHub Actions. |
 | **Producción (VPS)** | `5.189.152.68` · `/var/www/beantag` · `./deploy.sh` | PM2 proceso `beantag` en puerto `5000`; `.env` en `/var/www/beantag/backend/.env`. |
 

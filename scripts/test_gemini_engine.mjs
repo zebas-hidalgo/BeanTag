@@ -4,7 +4,7 @@ console.log('🧪 Testing AI Engine & Gemini Fallback Mechanisms...\n');
 
 let failed = false;
 
-// 1. Model Sanitization (2.5-flash-lite -> 2.5-flash -> 3-flash-preview)
+// 1. Model Sanitization (2.5-flash -> 3-flash-preview -> 2.5-flash-lite)
 console.log('1️⃣ Testing model sanitization...');
 if (sanitizeModel('') !== DEFAULT_GEMINI_MODEL) {
   console.error('❌ Empty model did not fallback to default');

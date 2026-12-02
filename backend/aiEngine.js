@@ -12,8 +12,8 @@ const VALID_GEMINI_MODELS = [
   'gemini-3.1-flash-lite'
 ];
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
-const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash';
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash-lite';
 
 /**
  * Sanitizes model name: maps deprecated/invalid model names to supported Google AI Studio models.
@@ -702,6 +702,13 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   else if (isChemex) { minSafeM = 760; maxSafeM = 1020; defaultM = 880; }
   else if (isFrench) { minSafeM = 900; maxSafeM = 1250; defaultM = 1050; }
 
+  const anchorM = Number(opts?.anchorMicrons);
+  if (Number.isFinite(anchorM) && anchorM > 0) {
+    minSafeM = Math.max(minSafeM, Math.round(anchorM - 50));
+    maxSafeM = Math.min(maxSafeM, Math.round(anchorM + 50));
+    defaultM = Math.max(minSafeM, Math.min(maxSafeM, Math.round(anchorM)));
+  }
+
   let microns = parseInt(String(rawRec.grind_microns || '').replace(/[^\d]/g, ''), 10);
   if (!Number.isFinite(microns) || microns <= 0) {
     microns = defaultM;
@@ -761,12 +768,28 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     microns: `${microns} µm`
   };
 
+  let minTemp = 86;
+  let maxTemp = 97;
+  let defaultTemp = 93;
+  if (isEspresso) { minTemp = 88; maxTemp = 95; defaultTemp = 92; }
+  else if (isAeroPress) { minTemp = 85; maxTemp = 96; defaultTemp = 90; }
+
+  const anchorTemp = Number(opts?.anchorTemp);
+  if (Number.isFinite(anchorTemp) && anchorTemp >= 80 && anchorTemp <= 100) {
+    const roundedAnchorT = Math.round(anchorTemp);
+    minTemp = Math.max(minTemp, roundedAnchorT - 3);
+    maxTemp = Math.min(maxTemp, roundedAnchorT + 3);
+    defaultTemp = Math.max(minTemp, Math.min(maxTemp, roundedAnchorT));
+  }
+
   let temp = rawRec.temperature;
   if (typeof temp === 'string') {
     temp = parseInt(temp.replace(/[^\d]/g, ''), 10);
   }
-  if (!Number.isFinite(temp) || temp < 80 || temp > 99) {
-    temp = isEspresso ? 92 : (isGo ? 90 : 93);
+  if (!Number.isFinite(temp)) {
+    temp = defaultTemp;
+  } else {
+    temp = Math.max(minTemp, Math.min(maxTemp, Math.round(temp)));
   }
 
   const physicsAnalysis = (rawRec.physics_analysis && typeof rawRec.physics_analysis === 'object')
@@ -1877,12 +1900,12 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
   const hasExplicitModel = typeof initialModel === 'string' && initialModel.trim() !== '';
   const modelToTry = hasExplicitModel ? sanitizeModel(initialModel) : null;
 
-  // Cascading priority aligned with PRODUCT.md (2.5-flash-lite -> 2.5-flash -> 3-flash-preview)
+  // Cascading priority: quality-first (2.5-flash -> 3-flash-preview -> 2.5-flash-lite)
   const cascadeOrder = [
     ...(modelToTry ? [modelToTry] : []),
-    'gemini-2.5-flash-lite',
     'gemini-2.5-flash',
-    'gemini-3-flash-preview'
+    'gemini-3-flash-preview',
+    'gemini-2.5-flash-lite'
   ];
   const models = [...new Set(cascadeOrder)];
 

@@ -20,7 +20,7 @@
    - Calibración física en micras ($D_{50}$) sincronizada entre **8 molinos** (`1Zpresso J-Max`, `K-Ultra`, `Fellow Ode Gen 2`, `Comandante C40`, `Femobook A2`, `Kingrinder K6`, `Timemore C2/C3`, `Baratza Encore/ESP`).
    - CTA sticky al pulgar para lanzar el cronómetro + registro manual plegado.
 3. **Preparación Rápida con IA (`QuickBrewView.jsx` + `aiEngine.js`):**
-   - Escaneo de foto de bolsa/tarjeta (OCR) + recomendación de receta con dosis optimizada al mínimo consumo mediante cascada **Gemini** (`2.5-flash-lite` → `2.5-flash` → `3-flash-preview`) + **Groq** (`openai/gpt-oss-120b`) y fallback físico offline.
+   - Escaneo de foto de bolsa/tarjeta (OCR) + recomendación de receta con dosis optimizada al mínimo consumo mediante cascada **Gemini** (`2.5-flash` → `3-flash-preview` → `2.5-flash-lite`) + **Groq** (`openai/gpt-oss-120b` → `20b`) y fallback físico offline.
    - Salida **Por tazas (200 ml)** o **Manual (ml / g)** con control de capacidad física de cámara y receta concentrada + **Bypass** automático (AeroPress Go `210 ml`, AeroPress `250 ml`, Pulsar Mini `400 ml`).
    - Preparación previa *Antes de 0:00*, pasos detallados con técnica por método y válvula, **Cronómetro guiado** directo, **Ajuste rápido post-taza** (`sensoryTuner.js`) y **Guardar en Mis Cafés** en 1 toque.
 4. **Cockpit de Barra y Hardware Ambiental (`BrewGuideModal.jsx` + `TimemoreScaleContext.jsx`):**

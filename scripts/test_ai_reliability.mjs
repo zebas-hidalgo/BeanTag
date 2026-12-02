@@ -3,7 +3,7 @@ import { sanitizeModel, computeOfflineRecipe, computeOfflineTuning } from '../ba
 
 console.log('🧪 Running AI Reliability & Fallback Engine Unit Tests...\n');
 
-// 1. Test Model Sanitization (active cascade: gemini-2.5-flash-lite -> gemini-2.5-flash -> gemini-3-flash-preview)
+// 1. Test Model Sanitization (active cascade: gemini-2.5-flash -> gemini-3-flash-preview -> gemini-2.5-flash-lite)
 console.log('Test 1: Model Sanitization');
 assert.equal(sanitizeModel('gemini-3.7-flash'), 'gemini-3-flash-preview', 'Should map gemini-3.7-flash to gemini-3-flash-preview');
 assert.equal(sanitizeModel('gemini-3.7-pro'), 'gemini-3-flash-preview', 'Should map gemini-3.7-pro to gemini-3-flash-preview');
@@ -11,11 +11,11 @@ assert.equal(sanitizeModel('gemini-3-flash-preview'), 'gemini-3-flash-preview', 
 assert.equal(sanitizeModel('gemini-3.5-flash-lite'), 'gemini-2.5-flash-lite', 'Should map lite variants to gemini-2.5-flash-lite');
 assert.equal(sanitizeModel('gemini-2.5-flash'), 'gemini-2.5-flash', 'Should preserve valid gemini-2.5-flash');
 assert.equal(sanitizeModel('gemini-2.5-flash-lite'), 'gemini-2.5-flash-lite', 'Should preserve valid gemini-2.5-flash-lite');
-assert.equal(sanitizeModel('gemini-2.0-flash'), 'gemini-2.5-flash-lite', 'Should map deprecated gemini-2.0-flash to gemini-2.5-flash-lite');
-assert.equal(sanitizeModel('gemini-1.5-flash'), 'gemini-2.5-flash-lite', 'Should map deprecated gemini-1.5-flash to gemini-2.5-flash-lite');
-assert.equal(sanitizeModel('gemini-1.5-pro'), 'gemini-2.5-flash-lite', 'Should map deprecated gemini-1.5-pro to gemini-2.5-flash-lite');
-assert.equal(sanitizeModel(null), 'gemini-2.5-flash-lite', 'Should default null to gemini-2.5-flash-lite');
-assert.equal(sanitizeModel(''), 'gemini-2.5-flash-lite', 'Should default empty to gemini-2.5-flash-lite');
+assert.equal(sanitizeModel('gemini-2.0-flash'), 'gemini-2.5-flash', 'Should map deprecated gemini-2.0-flash to gemini-2.5-flash');
+assert.equal(sanitizeModel('gemini-1.5-flash'), 'gemini-2.5-flash', 'Should map deprecated gemini-1.5-flash to gemini-2.5-flash');
+assert.equal(sanitizeModel('gemini-1.5-pro'), 'gemini-2.5-flash', 'Should map deprecated gemini-1.5-pro to gemini-2.5-flash');
+assert.equal(sanitizeModel(null), 'gemini-2.5-flash', 'Should default null to gemini-2.5-flash');
+assert.equal(sanitizeModel(''), 'gemini-2.5-flash', 'Should default empty to gemini-2.5-flash');
 console.log('✅ Model sanitization tests passed.\n');
 
 // 2. Test Offline Recipe Computation for V60 (Dynamic Terroir & Roast Adaptive)

@@ -16,7 +16,7 @@
 * **📦 Gestión de Inventario (Cava & Portatubos):** Control detallado de lotes de café (Tostador, Origen, Variedad, Proceso, Altitud, Fecha de tueste, Fecha de congelación, Puntaje SCA, Notas de cata con rueda SCA y stock por bolsas o portatubos).
 * **📱 Integración Web NFC, Códigos QR y Deep Link iOS (`beantag://`):** Vinculación instantánea de etiquetas NFC físicas (Web NFC API) a cada lote de café. Permite escanear tags desde el smartphone para abrir directamente la ficha del grano en modo lectura pública, con opción de códigos QR de respaldo y soporte iOS Capacitor/Sideloadly.
 * **⚙️ Asistente de Dial-In para 8 Molinos Calibrados:** Conversión física unificada por micras $D_{50}$ entre **8 molinos** (*1Zpresso J-Max, 1Zpresso K-Ultra, Fellow Ode Gen 2, Comandante C40, Femobook A2, Kingrinder K6, Timemore C2/C3, Baratza Encore / ESP*), compensación por profundidad de cama al cambiar dosis y ajuste sensorial post-extracción (`sensoryTuner`).
-* **🧠 Asistente Barista IA (Cascada Gemini + Groq):** Integración con Google Gemini en cascada automática (`gemini-2.5-flash-lite` → `gemini-2.5-flash` → `gemini-3-flash-preview`) y Groq (`openai/gpt-oss-120b` → `openai/gpt-oss-20b`, además de visión `qwen/qwen3.8-27b`), con respaldo físico determinístico *Barista Offline*. Analiza el perfil del grano, el método seleccionado (incluyendo límites de cámara y bypass en AeroPress Go 210 ml, AeroPress 250 ml y Pulsar Mini 400 ml) y la dosis exacta para recomendar y recalibrar recetas.
+* **🧠 Asistente Barista IA (Cascada Gemini + Groq):** Integración con Google Gemini en cascada automática (`gemini-2.5-flash` → `gemini-3-flash-preview` → `gemini-2.5-flash-lite`) y Groq (`openai/gpt-oss-120b` → `openai/gpt-oss-20b`, además de visión `qwen/qwen3.8-27b`), con respaldo físico determinístico *Barista Offline*. Analiza el perfil del grano, el método seleccionado (incluyendo límites de cámara y bypass en AeroPress Go 210 ml, AeroPress 250 ml y Pulsar Mini 400 ml) y la dosis exacta para recomendar y recalibrar recetas.
 * **🧾 Colección de 8 Tarjetas Exportables Canvas (Receta, Carta y Stories):** Generador de imágenes descargables en alta resolución con la API de HTML5 Canvas en **8 estilos oficiales** (*Kissa, Cerámica, Botánico, Etiqueta, Origen, Tipográfica, Collage, Lata*):
   * **Ficha de Receta / Solo Grano:** Tarjetas editoriales y tickets con tabla de parámetros (Origen, Proceso, Ratio, Dosis, Tiempo, Molino) y sello SCA.
   * **Carta de Cafés (Menú de Cava):** Resumen visual del inventario activo adaptado a los 8 estilos.
@@ -38,7 +38,7 @@
 ### Backend & Almacenamiento
 * **Node.js & Express** para la API REST del servidor.
 * **SQLite3** (modo WAL) como base de datos ligera, confiable y de alta velocidad.
-* **Google Gemini API (`gemini-2.5-flash-lite` → `gemini-2.5-flash` → `gemini-3-flash-preview`) y Groq (`openai/gpt-oss-120b` → `openai/gpt-oss-20b`)** para el motor de recomendación inteligente de barismo.
+* **Google Gemini API (`gemini-2.5-flash` → `gemini-3-flash-preview` → `gemini-2.5-flash-lite`) y Groq (`openai/gpt-oss-120b` → `openai/gpt-oss-20b`)** para el motor de recomendación inteligente de barismo.
 
 ---
 

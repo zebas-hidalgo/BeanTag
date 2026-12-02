@@ -2110,15 +2110,21 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
     recent_brews: recentBrews
   };
 
+  const anchorRec = computeOfflineRecipe(recipeParams);
+  const anchorMicrons = parseInt(String(anchorRec?.grind_microns || '').replace(/[^\d]/g, ''), 10);
+  const anchorTemp = Number(anchorRec?.temperature);
   const normOpts = {
     exactWaterG: optimizeMinDose && targetWaterG ? targetWaterG : null,
-    bypassWaterG: parseFloat(body.bypass_water_g) || null
+    bypassWaterG: parseFloat(body.bypass_water_g) || null,
+    anchorMicrons: Number.isFinite(anchorMicrons) && anchorMicrons > 0 ? anchorMicrons : null,
+    anchorTemp: Number.isFinite(anchorTemp) ? anchorTemp : null,
+    roastLevel: roast_level
   };
 
   const hasKey = Boolean(groqKey || geminiKey);
   // Anonymous callers without their own API key get the deterministic offline engine without spending server keys
   if ((!isAuthenticated && !hasClientKey) || !hasKey) {
-    const offlineRec = computeOfflineRecipe(recipeParams);
+    const offlineRec = anchorRec;
     offlineRec.is_frozen = isFrozen;
     offlineRec.days_since_roast = daysSinceRoast;
     offlineRec._source = 'barista_fallback';
