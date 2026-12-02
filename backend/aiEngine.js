@@ -80,21 +80,21 @@ function getChamberMaxForMethod(method) {
 }
 
 /**
- * Computes a deterministic mineral water profile (TDS/GH/KH) based on roast level and method.
+ * Computes a deterministic water guidance profile optimized for purified 20L / Benedictino water (<35 ppm TDS).
  */
 function computeWaterProfile(roastLevel, method) {
   const m = String(method || '').toLowerCase();
   const r = String(roastLevel || '').toLowerCase();
   if (m.includes('espresso')) {
-    return 'Agua balanceada 70-90 ppm TDS (GH 50-65 ppm, KH 35-45 ppm) para crema estable y dulzor redondo.';
+    return 'Bidón 20L / Benedictino (<35 ppm) · Pre-infusión 6-8s para dulzor y cuerpo';
   }
   if (/oscuro|dark|franc|italian/.test(r)) {
-    return 'Agua mineral media 75-95 ppm TDS (GH 45-60 ppm, KH 30-40 ppm) para amortiguar amargor y dar cuerpo.';
+    return 'Bidón 20L / Benedictino (<35 ppm) · Ideal para dulzor limpio sin amargor';
   }
   if (/claro|light|n[oó]rdico|nordic/.test(r)) {
-    return 'Agua blanda 50-70 ppm TDS, baja alcalinidad (KH 15-25 ppm, GH 35-45 ppm) para acidez floral y claridad.';
+    return 'Bidón 20L / Benedictino (<35 ppm) · Extracción fina y caliente para redondear acidez';
   }
-  return 'Agua equilibrada 60-80 ppm TDS (GH 40-55 ppm, KH 20-30 ppm) para balance limpio entre dulzor y acidez.';
+  return 'Bidón 20L / Benedictino (<35 ppm) · Calibrada para agua purificada ultra-blanda';
 }
 /**
  * Returns roast-level degassing window { readyFrom, peakUntil } in days.
@@ -1078,6 +1078,16 @@ function computeOfflineRecipe(batch) {
     reasons.push('Perfil Cuerpo/Dulzor (ratio más concentrado y pulsos cortos para textura sedosa)');
   }
 
+  // Base Bar Water Optimization: Purified 20L / Agua Benedictino (<35 ppm TDS, very low GH & KH)
+  if (!isDarkRoast && !isAnaerobic) {
+    if (!isPulsar) {
+      deltaMicrons -= isEspresso ? 5 : 15;
+    }
+    const maxWaterTempCap = isEspresso ? 94 : (isPulsar ? 95 : ((isAeropressGo || isAeropress) ? 91 : 96));
+    baseTemp = Math.min(maxWaterTempCap, baseTemp + 1);
+    reasons.push('Agua base purificada (Bidón 20L / Benedictino <35 ppm TDS): extracción compensada con mayor energía térmica/superficie para ganar dulzor y redondear acidez');
+  }
+
   // Clamping within safe physical SCA particle size boundaries
   let minSafeM = 200;
   let maxSafeM = 1250;
@@ -1713,6 +1723,7 @@ REGLAS INQUEBRANTABLES:
    - Anaeróbico / Maceración / Co-fermentado: ultra-soluble → 88-91°C, molienda abierta y vertidos laminares suaves para fruta limpia sin notas alcohólicas ni amargor.
    - Congelado (-18°C): fractura unimodal con menos finos → admite 10-15 µm más fino para mayor claridad y dulzor.
    - Variedades delicadas (Geisha, Pink Bourbon, Sidra, Chiroso) o SCA >= 88: vertidos laminares bajos (5-8 cm) y mínima turbulencia.
+   - AGUA BASE DE BARRA (Bidón clásico 20L o Agua Benedictino): agua purificada ultra-blanda (<35 ppm TDS, casi sin Ca²⁺/Mg²⁺ ni KH, libre de sodio). En tuestes claros/lavados sostén temperatura alta (93-96°C), molienda levemente más fina dentro del ancla y pulsos/swirl moderado para extraer dulzor y redondear la acidez filosa; evita ratios >1:16.5 en filtro que dejen la taza aguada. En naturales, anaeróbicos y oscuros mantén 88-92°C y baja turbulencia. En Espresso prioriza pre-infusión suave (6-8s).
 5. HISTORIAL DE EXTRACCIONES: Si se incluye historial previo de este lote, corrige explícitamente cualquier defecto (subextraída/ácida → afinar -15 a -25 µm o +1-2°C; sobreextraída/amarga → abrir +20 a +30 µm o -2°C) y explícalo en "notes".
 
 FORMATO DE SALIDA: Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves exactas:
@@ -1721,7 +1732,7 @@ FORMATO DE SALIDA: Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas clav
   "ratio": "1:X",
   "water_total_g": number,
   "temperature": number,
-  "water_profile": string (perfil mineral recomendado en español, ej. "Agua blanda 55-75 ppm TDS, baja alcalinidad (KH 20-30 ppm)"),
+  "water_profile": string (guía breve en español orientada a Bidón 20L / Benedictino <35 ppm, ej. "Bidón 20L / Benedictino (<35 ppm) · Extracción fina y caliente para redondear acidez"; menciona remineralización opcional solo en tuestes muy claros si resulta punzante),
   "brew_time": string,
   "grind_microns": number,
   "grind_adjustment_reason": string,
@@ -1873,6 +1884,7 @@ EQUIPO Y OBJETIVO SENSORIAL:
 - Método: "${targetMethod}"
 - Dosis: ${batch.optimize_min_dose && batch.target_water_g ? `Optimizar mínimo café para ${anchorWater}g de agua (${batch.cups || 1} taza/s), sugiere "dose_in_g" entre ${Math.max(5, Math.round((anchorWater / 17.5) * 2) / 2)}g y ${Math.round((anchorWater / 15.5) * 2) / 2}g` : `${dose}g`}
 - Molino del usuario: ${activeGrinderName} (${activeBurrType})
+- Agua habitual: Agua purificada (Bidón clásico 20L o Agua Benedictino — ultra-blanda <35 ppm TDS, baja dureza GH y muy bajo KH)
 - Perfil de taza buscado: ${cupStyleLabel}
 
 ANCLA FÍSICA PRE-CALCULADA (respeta estos límites reales):
