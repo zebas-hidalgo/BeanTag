@@ -14,6 +14,127 @@ const VALID_GEMINI_MODELS = [
 
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+const VALID_TTS_VOICES = new Set(['Kore', 'Aoede', 'Puck', 'Charon', 'Zephyr', 'Sulafat']);
+
+/**
+ * Wraps raw mono/stereo PCM bytes into a standard 44-byte RIFF/WAVE header buffer.
+ */
+function wrapPcmAsWav(pcmBuffer, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
+  const safePcm = Buffer.isBuffer(pcmBuffer) ? pcmBuffer : Buffer.from(pcmBuffer || []);
+  const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+  const blockAlign = numChannels * (bitsPerSample / 8);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + safePcm.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16); // PCM subchunk size
+  header.writeUInt16LE(1, 20);  // PCM format
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(safePcm.length, 40);
+  return Buffer.concat([header, safePcm]);
+}
+
+/**
+ * Generates natural Spanish barista speech audio (WAV) via Gemini TTS.
+ */
+async function callGeminiTts(text, apiKey, voiceName = 'Kore', timeoutMs = 10000) {
+  if (!apiKey || typeof apiKey !== 'string' || apiKey.trim() === '') {
+    throw new Error('No se ha configurado una clave API de Gemini válida para TTS.');
+  }
+  const cleanText = String(text || '').trim();
+  if (!cleanText) {
+    throw new Error('Texto vacío para síntesis de voz.');
+  }
+  const cleanKey = apiKey.trim();
+  const safeVoice = VALID_TTS_VOICES.has(voiceName) ? voiceName : 'Kore';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+  const payload = {
+    contents: [
+      {
+        parts: [
+          {
+            text: `Lee en voz alta exactamente esta instrucción de barista en español latinoamericano neutro, tono cálido, claro, tranquilo y natural, sin añadir ni cambiar palabras:\n\n${cleanText}`
+          }
+        ]
+      }
+    ],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: {
+            voiceName: safeVoice
+          }
+        }
+      }
+    }
+  };
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      const errMsg = errData.error?.message || `HTTP ${response.status}`;
+      const err = new Error(`Error TTS de Gemini (${response.status}): ${errMsg}`);
+      err.status = response.status;
+      throw err;
+    }
+
+    const data = await response.json();
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    const audioPart = parts.find(p => p?.inlineData?.data);
+    if (!audioPart) {
+      throw new Error('Respuesta TTS sin audio inlineData.');
+    }
+
+    const mimeType = String(audioPart.inlineData.mimeType || 'audio/pcm').toLowerCase();
+    const rawBuf = Buffer.from(audioPart.inlineData.data, 'base64');
+    if (rawBuf.length === 0) {
+      throw new Error('Buffer de audio TTS vacío.');
+    }
+
+    let audioBuffer = rawBuf;
+    let contentType = 'audio/wav';
+    if (mimeType.includes('mpeg') || mimeType.includes('mp3')) {
+      contentType = 'audio/mpeg';
+    } else if (!mimeType.includes('wav')) {
+      const rateMatch = mimeType.match(/rate=(\d+)/);
+      const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+      audioBuffer = wrapPcmAsWav(rawBuf, Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 24000, 1, 16);
+    }
+
+    return {
+      audioBuffer,
+      contentType,
+      voice: safeVoice,
+      model: GEMINI_TTS_MODEL
+    };
+  } catch (err) {
+    clearTimeout(timeoutId);
+    if (err.name === 'AbortError' || controller.signal.aborted) {
+      throw new Error(`Timeout de ${timeoutMs}ms excedido en Gemini TTS`);
+    }
+    throw err;
+  }
+}
 
 /**
  * Sanitizes model name: maps deprecated/invalid model names to supported Google AI Studio models.
@@ -2317,5 +2438,9 @@ module.exports = {
   computeOfflineSommelier,
   callGeminiWithRetry,
   callGroqWithRetry,
+  callGeminiTts,
+  wrapPcmAsWav,
+  VALID_TTS_VOICES,
+  GEMINI_TTS_MODEL,
   normalizeRecipe
 };

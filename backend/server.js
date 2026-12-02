@@ -46,6 +46,7 @@ const {
   generateAiRecipePrompt,
   callGeminiWithRetry,
   callGroqWithRetry,
+  callGeminiTts,
   normalizeRecipe
 } = require('./aiEngine');
 
@@ -1853,6 +1854,9 @@ function createAiRateLimiter({ windowMs = 60 * 1000, max = 20 } = {}) {
 
 const aiRateLimit = createAiRateLimiter({ windowMs: 60 * 1000, max: 20 });
 const aiScanRateLimit = createAiRateLimiter({ windowMs: 60 * 1000, max: 10 });
+const aiTtsRateLimit = createAiRateLimiter({ windowMs: 60 * 1000, max: 40 });
+const ttsCache = new Map();
+const TTS_CACHE_MAX = 100;
 
 function hasUsefulAiKeys(obj, keys) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
@@ -2500,6 +2504,48 @@ Selecciona el mejor lote para preparar ahora mismo y genera un JSON con esta est
     }
     fallbackResult._error = err.message;
     return res.json(fallbackResult);
+  }
+});
+
+// Neural Barista TTS via Gemini TTS with in-memory LRU cache
+app.post('/api/ai/tts', requireAuth, aiTtsRateLimit, async (req, res) => {
+  const text = String(req.body?.text || '').trim();
+  const voice = String(req.body?.voice || 'Kore').trim() || 'Kore';
+
+  if (text.length < 2 || text.length > 320) {
+    return res.status(400).json({ error: 'El texto para voz debe tener entre 2 y 320 caracteres.' });
+  }
+
+  const geminiKey = (req.headers['x-gemini-key'] || process.env.GEMINI_API_KEY || '').trim();
+  if (!geminiKey) {
+    return res.status(503).json({ fallback: true, error: 'TTS neural no disponible en el servidor.' });
+  }
+
+  const cacheKey = `${voice}::${text}`;
+  const cached = ttsCache.get(cacheKey);
+  if (cached) {
+    ttsCache.delete(cacheKey);
+    ttsCache.set(cacheKey, cached);
+    res.setHeader('Content-Type', cached.contentType || 'audio/wav');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.setHeader('X-TTS-Cache', 'HIT');
+    return res.send(cached.audioBuffer);
+  }
+
+  try {
+    const result = await callGeminiTts(text, geminiKey, voice);
+    if (ttsCache.size >= TTS_CACHE_MAX) {
+      const oldestKey = ttsCache.keys().next().value;
+      if (oldestKey !== undefined) ttsCache.delete(oldestKey);
+    }
+    ttsCache.set(cacheKey, { audioBuffer: result.audioBuffer, contentType: result.contentType });
+    res.setHeader('Content-Type', result.contentType || 'audio/wav');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.setHeader('X-TTS-Cache', 'MISS');
+    return res.send(result.audioBuffer);
+  } catch (err) {
+    console.warn(`[AI TTS Fallback] ${err.message}`);
+    return res.status(503).json({ fallback: true, error: 'Error temporal en TTS neural.' });
   }
 });
 

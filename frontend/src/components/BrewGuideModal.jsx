@@ -39,6 +39,7 @@ import {
   requestScreenWakeLock,
   releaseScreenWakeLock,
   getAudioContext,
+  preloadBaristaSpeech,
   speakBaristaGuidance,
   cancelSpeech,
   primeSpeechSynthesis
@@ -82,7 +83,7 @@ export default function BrewGuideModal({
         cancelSpeech();
       } else {
         primeSpeechSynthesis();
-        speakBaristaGuidance('Voz del barista activada.');
+        speakBaristaGuidance('Voz del barista lista.');
       }
       return nextVal;
     });
@@ -165,41 +166,49 @@ export default function BrewGuideModal({
     };
   }, [currentStage, currentStageIndex, stages, elapsedSeconds]);
 
-  // Dynamic Real-time Voice Coach instruction generator
+  // Dynamic Real-time Voice Coach instruction generator (natural phrasing & pacing)
   const getStageSpeechText = useCallback((stageIndex, stage) => {
     if (!stage) return '';
     const m = (recipe?.method || '').toLowerCase();
     const isPulsar = m.includes('pulsar');
     const isAero = m.includes('aero');
     const isEspresso = m.includes('espresso');
+    const isBypass = /bypass/i.test(`${stage.label || ''} ${stage.title || ''}`);
+
+    if (isBypass) {
+      return `Ahora añade ${stage.water_g} gramos de bypass directo a la taza, hasta completar ${stage.total_water_g} gramos.`;
+    }
 
     if (stageIndex === 0) {
       if (isPulsar) {
-        return `Iniciando extracción. Válvula de control cerrada. Vierte ${stage.water_g} gramos en el dispersor para el bloom.`;
+        return `Arrancamos. Válvula cerrada y vierte ${stage.water_g} gramos por el dispersor para el bloom.`;
       }
       if (isAero) {
-        return `Iniciando preparación. Vierte ${stage.water_g} gramos para pre-infusión y satura homogéneamente.`;
+        return `Empezamos. Vierte ${stage.water_g} gramos y satura todo el café de manera pareja.`;
       }
       if (isEspresso) {
-        return `Iniciando pre-infusión suave a baja presión.`;
+        return `Arrancamos con pre-infusión suave a baja presión.`;
       }
-      return `Iniciando extracción. Vierte ${stage.water_g} gramos en espiral suave para el bloom.`;
+      return `Empezamos el bloom. Vierte ${stage.water_g} gramos en espiral suave para saturar parejo.`;
     }
 
     if (isPulsar) {
       if (stage.valve === 'half') {
-        return `Etapa ${stage.step}: abre la válvula al cincuenta por ciento. Vierte ${stage.water_g} gramos hasta alcanzar ${stage.total_water_g} gramos.`;
+        return `Abre la válvula a la mitad y vierte ${stage.water_g} gramos, hasta llegar a ${stage.total_water_g}.`;
       }
       if (stage.valve === 'open') {
-        return `Etapa ${stage.step}: abre la válvula por completo. Caída final y drenaje libre.`;
+        return `Abre la válvula por completo y deja drenar hasta ver la cama plana.`;
       }
     }
 
     if (stage.water_g <= 0) {
-      return `Etapa ${stage.step}: ${stage.label || 'Caída final'}. Deja drenar libremente la columna de agua hasta formar cama plana.`;
+      const pt = String(stage.phase_type || '').toLowerCase();
+      if (pt === 'press') return `Presiona suave y constante hasta el primer siseo.`;
+      if (pt === 'steep') return `Deja reposar en inmersión.`;
+      return `Deja drenar por gravedad hasta tener una cama plana.`;
     }
 
-    return `Etapa ${stage.step}: ${stage.label || 'Vertido'}. Vierte ${stage.water_g} gramos hasta llegar a ${stage.total_water_g} gramos.`;
+    return `${stage.label || 'Siguiente vertido'}. Vierte ${stage.water_g} gramos hasta alcanzar ${stage.total_water_g}.`;
   }, [recipe]);
 
   // Grinder resolution for sensory tuner
@@ -277,8 +286,23 @@ export default function BrewGuideModal({
       taredReadyRef.current = false;
     } else {
       setIsActive(false);
+      cancelSpeech();
     }
   }, [isOpen]);
+
+  // 1b. Preload neural speech for current brew stages & ensure clean cancellation on unmount
+  useEffect(() => {
+    if (!isOpen || !isVoiceEnabled || isMuted || stages.length === 0) return;
+    const lines = [
+      ...stages.map((s, idx) => getStageSpeechText(idx, s)),
+      'Extracción lista. Disfruta tu café.'
+    ].filter(Boolean);
+    preloadBaristaSpeech(lines);
+  }, [isOpen, isVoiceEnabled, isMuted, stages, getStageSpeechText]);
+
+  useEffect(() => {
+    return () => cancelSpeech();
+  }, []);
 
   // 2. Screen Wake Lock & Tab Visibility
   useEffect(() => {
@@ -482,7 +506,7 @@ export default function BrewGuideModal({
       if (!isMuted) {
         playSuccessChime();
         if (isVoiceEnabled) {
-          speakBaristaGuidance('Extracción finalizada. Buen provecho con tu café.');
+          speakBaristaGuidance('Extracción lista. Disfruta tu café.');
         }
       }
       setViewMode('diagnostic');
