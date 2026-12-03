@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Moon, Sun, Download, Upload, Nfc, FileSpreadsheet, Activity, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Eye, EyeOff, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight } from 'lucide-react';
 import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
@@ -6,7 +6,7 @@ import NfcToolsModal from './NfcToolsModal';
 import { apiUrl } from '../utils/api';
 import { GRINDERS } from '../utils/grinders';
 import { CARD_STYLE_OPTIONS, generateCoffeeMenuCardImage, generateCoffeeMenuText, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
-import { copyToClipboard } from '../utils/clipboard';
+import { copyToClipboard, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { confirmDialog } from '../utils/confirmDialog';
 
 export default function Settings({ theme, setTheme, currentUser, batches = [], onLogout, onRequireAuth, onSelectBatch, showToast }) {
@@ -76,6 +76,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
     }
   });
   const [menuShareStatus, setMenuShareStatus] = useState('');
+  const menuSeqRef = useRef(0);
 
   const safeBatches = Array.isArray(batches) ? batches : [];
   const availableBatches = safeBatches.filter(b => b && (
@@ -90,13 +91,16 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
       if (showToast) showToast('No hay cafés en el inventario para generar la carta.', { type: 'info' });
       return;
     }
+    const seq = ++menuSeqRef.current;
     try {
       const imgData = await generateCoffeeMenuCardImage(targetList, template);
+      if (seq !== menuSeqRef.current) return;
       setMenuShareImage(imgData);
       setMenuShareTemplate(template);
       setShowMenuShareModal(true);
       setMenuShareStatus('');
     } catch (err) {
+      if (seq !== menuSeqRef.current) return;
       console.error("Menu card generation error:", err);
       if (showToast) showToast('Error al generar la carta: ' + err.message, { type: 'error' });
     }
@@ -116,46 +120,20 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
 
   const handleNativeMenuShare = async () => {
     if (!menuShareImage) return;
-    const targetList = availableBatches.length > 0 ? availableBatches : safeBatches;
-    const text = generateCoffeeMenuText(targetList);
-
     try {
-      const blob = await (await fetch(menuShareImage)).blob();
-      const file = new File([blob], `Carta_Cafes_BeanTag_${Date.now()}.png`, { type: 'image/png' });
-
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: 'Carta de Cafés de Especialidad • BeanTag',
-          text: `☕ Menú de Cafés congelados en cava (${targetList.length} variedades disponibles)`,
-          files: [file]
-        });
-        setMenuShareStatus('Compartido con éxito');
-        return;
+      const how = await shareImageNative(menuShareImage, {
+        filename: `Carta_Cafes_BeanTag_${Date.now()}.png`,
+        title: 'Carta de Cafés de Especialidad • BeanTag'
+      });
+      if (how === 'cancelled') {
+        setMenuShareStatus('Compartido cancelado.');
+      } else if (how === 'shared') {
+        setMenuShareStatus(STICKER_HINTS.shared);
+      } else {
+        setMenuShareStatus('Imagen de la carta descargada');
       }
-
-      if (navigator.share) {
-        await navigator.share({
-          title: 'Carta de Cafés • BeanTag',
-          text: text,
-          url: window.location.href
-        });
-        setMenuShareStatus('Carta compartida');
-        return;
-      }
-
-      const a = document.createElement('a');
-      a.href = menuShareImage;
-      a.download = `Carta_Cafes_BeanTag_${Date.now()}.png`;
-      a.click();
-      setMenuShareStatus('Imagen de la carta descargada');
     } catch (err) {
-      if (err.name !== 'AbortError') {
-        const a = document.createElement('a');
-        a.href = menuShareImage;
-        a.download = `Carta_Cafes_BeanTag_${Date.now()}.png`;
-        a.click();
-        setMenuShareStatus('Imagen descargada');
-      }
+      setMenuShareStatus('No se pudo compartir la carta: ' + (err.message || err));
     }
   };
 

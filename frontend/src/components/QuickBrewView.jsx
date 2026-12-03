@@ -12,8 +12,10 @@ import { MethodIcon } from './icons/CoffeeIcons';
 import StickerShareModal from './StickerShareModal';
 import {
   DEFAULT_CARD_STYLE,
+  normalizeCardStyle,
   generateCoffeeStickerImage
 } from '../utils/cardGenerator';
+import { copyToClipboard, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 
 const BrewGuideModal = lazy(() => import('./BrewGuideModal'));
 
@@ -290,7 +292,13 @@ export default function QuickBrewView({
 
   // Share card state
   const [shareImage, setShareImage] = useState(null);
-  const [shareTemplate, setShareTemplate] = useState(DEFAULT_CARD_STYLE);
+  const [shareTemplate, setShareTemplate] = useState(() => {
+    try {
+      return normalizeCardStyle(localStorage.getItem('beantag-share-style'));
+    } catch (e) {
+      return DEFAULT_CARD_STYLE;
+    }
+  });
   const [shareIncludeRecipe, setShareIncludeRecipe] = useState(true);
   const [stickerOrientation, setStickerOrientation] = useState('vertical');
   const [stickerTransparent, setStickerTransparent] = useState(false);
@@ -402,8 +410,8 @@ export default function QuickBrewView({
   const syntheticBatch = useMemo(() => ({
     id: 'quick-brew',
     name: bean.name || 'Preparación Rápida',
-    roaster: bean.roaster || 'Tueste de especialidad',
-    origin: bean.origin || 'Origen Especialidad',
+    roaster: bean.roaster || '',
+    origin: bean.origin || '',
     variety: bean.variety || '',
     process: bean.process || '',
     altitude: bean.altitude || '',
@@ -423,13 +431,13 @@ export default function QuickBrewView({
       ratio: aiRecipe.ratio || `1:${activeMethodObj.baseRatio}`,
       temperature: parseFloat(String(aiRecipe.temperature || 93).replace(/[^0-9.]/g, '')) || 93,
       brew_time: aiRecipe.brew_time || '3:00 min',
-      grind: aiRecipe.active_grinder_dial?.dial
-        ? `${aiRecipe.active_grinder_dial.grinder_name}: ${aiRecipe.active_grinder_dial.dial}`
-        : (aiRecipe.grind || ''),
+      grinder_id: grinder,
+      active_grinder_dial: aiRecipe.active_grinder_dial || null,
+      grind: aiRecipe.active_grinder_dial?.dial || aiRecipe.grind || '',
       pours: aiRecipe.pours || [],
       notes: aiRecipe.notes || ''
     };
-  }, [aiRecipe, doseOverride, method, doseInG, targetWaterMl, activeMethodObj.baseRatio]);
+  }, [aiRecipe, doseOverride, method, doseInG, targetWaterMl, activeMethodObj.baseRatio, grinder]);
 
   const renderExportCard = async (
     styleId = shareTemplate,
@@ -1222,24 +1230,21 @@ export default function QuickBrewView({
         onClose={() => { setShareImage(null); setShareStatus(''); }}
         onShareNative={async () => {
           if (!shareImage) return;
+          setShareStatus('Compartiendo...');
           try {
-            if (navigator.share) {
-              const blob = await (await fetch(shareImage)).blob();
-              const file = new File([blob], `beantag-receta.png`, { type: 'image/png' });
-              if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({ title: syntheticBatch.name, text: buildShareText(), files: [file] });
-                return;
-              }
-            }
-            const a = document.createElement('a');
-            a.href = shareImage;
-            a.download = `beantag-receta.png`;
-            a.click();
-          } catch (_) {}
+            const how = await shareImageNative(shareImage, {
+              filename: 'beantag-receta.png',
+              title: syntheticBatch.name || 'BeanTag'
+            });
+            if (how === 'cancelled') setShareStatus('Compartido cancelado.');
+            else if (STICKER_HINTS[how]) setShareStatus(STICKER_HINTS[how]);
+          } catch (err) {
+            setShareStatus('No se pudo compartir: ' + (err.message || err));
+          }
         }}
-        onCopyText={() => {
-          navigator.clipboard?.writeText(buildShareText());
-          setShareStatus('Texto copiado.');
+        onCopyText={async () => {
+          const ok = await copyToClipboard(buildShareText());
+          setShareStatus(ok ? 'Texto copiado al portapapeles.' : 'No se pudo copiar el texto.');
         }}
       />
 

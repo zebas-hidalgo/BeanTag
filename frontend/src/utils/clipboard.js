@@ -52,13 +52,48 @@ export async function copyToClipboard(text) {
   }
 }
 
+export function dataUrlToBlob(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:') || !dataUrl.includes(',')) {
+    return null;
+  }
+  const [header, b64] = dataUrl.split(',');
+  const mimeMatch = header.match(/^data:([^;,]+)/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime || 'image/png' });
+}
+
+function triggerDownload(dataUrl, filename) {
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = dataUrl;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
 /**
  * Copies a PNG data URL as an image (to paste as a sticker in an Instagram story).
- * Safari needs the ClipboardItem built synchronously inside the tap, with a Promise for the blob.
+ * Safari needs the ClipboardItem built synchronously inside the tap.
  */
 export async function copyImageToClipboard(dataUrl) {
   if (!dataUrl || typeof navigator === 'undefined' || !navigator.clipboard || typeof window === 'undefined' || !window.ClipboardItem) {
     throw new Error('Este navegador no permite copiar imágenes');
+  }
+  const syncBlob = dataUrlToBlob(dataUrl);
+  if (syncBlob) {
+    const mime = syncBlob.type || 'image/png';
+    try {
+      await navigator.clipboard.write([new window.ClipboardItem({ [mime]: syncBlob })]);
+    } catch (e) {
+      await navigator.clipboard.write([new window.ClipboardItem({ [mime]: Promise.resolve(syncBlob) })]);
+    }
+    return true;
   }
   const blobPromise = fetch(dataUrl).then((r) => r.blob());
   try {
@@ -78,13 +113,29 @@ export const STICKER_HINTS = {
   downloaded: 'Imagen descargada. Añádela a la story desde tu galería.'
 };
 
+export async function shareImageNative(dataUrl, { filename = 'beantag-card.png', title = 'BeanTag' } = {}) {
+  const blob = dataUrlToBlob(dataUrl) || (await fetch(dataUrl).then((r) => r.blob()));
+  const file = typeof File !== 'undefined' ? new File([blob], filename, { type: blob.type || 'image/png' }) : null;
+  if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title });
+      return 'shared';
+    } catch (shareErr) {
+      if (shareErr && shareErr.name === 'AbortError') return 'cancelled';
+    }
+  }
+  triggerDownload(dataUrl, filename);
+  return 'downloaded';
+}
+
 export async function copyOrShareImage(dataUrl, filename = 'beantag-sticker.png') {
+  const syncBlob = dataUrlToBlob(dataUrl);
   try {
     await copyImageToClipboard(dataUrl);
     return 'copied';
   } catch (copyErr) {
-    const blob = await fetch(dataUrl).then((r) => r.blob());
-    const file = typeof File !== 'undefined' ? new File([blob], filename, { type: 'image/png' }) : null;
+    const blob = syncBlob || (await fetch(dataUrl).then((r) => r.blob()));
+    const file = typeof File !== 'undefined' ? new File([blob], filename, { type: blob.type || 'image/png' }) : null;
     if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file] });
@@ -93,10 +144,7 @@ export async function copyOrShareImage(dataUrl, filename = 'beantag-sticker.png'
         if (shareErr && shareErr.name === 'AbortError') return 'cancelled';
       }
     }
-    const link = document.createElement('a');
-    link.download = filename;
-    link.href = dataUrl;
-    link.click();
+    triggerDownload(dataUrl, filename);
     return 'downloaded';
   }
 }

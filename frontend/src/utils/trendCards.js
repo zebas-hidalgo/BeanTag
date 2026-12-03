@@ -385,8 +385,10 @@ const SKINS = {
     },
     badge(ctx, text, rightX, y) {
       ctx.fillStyle = '#1F4CFF'; spaced(ctx, 3); setFont(ctx, 700, 24, SANS); ctx.textAlign = 'right';
-      ctx.fillText(text, rightX, y + 30); ctx.textAlign = 'left'; spaced(ctx, 0);
-      return ctx.measureText(text).width;
+      ctx.fillText(text, rightX, y + 30);
+      const w = ctx.measureText(text).width;
+      ctx.textAlign = 'left'; spaced(ctx, 0);
+      return w;
     },
     row(ctx, x, y, w, h, i) { ctx.fillStyle = '#111111'; ctx.fillRect(x, y, w, i === 0 ? 3 : 1); },
     index(ctx, i, x, y) {
@@ -415,7 +417,10 @@ const SKINS = {
     page(ctx, w, h) {
       ctx.fillStyle = '#E9E2D3'; ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = 'rgba(0,0,0,0.06)';
-      for (let gy = 0; gy < h; gy += 6) for (let gx = (gy / 6) % 2 ? 3 : 0; gx < w; gx += 6) ctx.fillRect(gx, gy, 1, 1);
+      let seed = 1337;
+      const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+      const dots = Math.min(1800, Math.round((w * h) / 2200));
+      for (let i = 0; i < dots; i++) ctx.fillRect(rnd() * w, rnd() * h, 2, 2);
     },
     shape(ctx, x, y, w, h) {
       ctx.save(); ctx.translate(x, y);

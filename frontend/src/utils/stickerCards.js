@@ -124,17 +124,18 @@ function rr(ctx, x, y, w, h, r) {
 }
 
 function wrap(ctx, text, maxW) {
+  const safeMaxW = Math.max(40, maxW);
   const words = String(text || '').trim().split(/[ \t\n]+/).filter(Boolean);
   const out = [];
   let cur = '';
   words.forEach((w) => {
     const cand = cur ? `${cur} ${w}` : w;
-    if (!cur || ctx.measureText(cand).width <= maxW) cur = cand;
+    if (!cur || ctx.measureText(cand).width <= safeMaxW) cur = cand;
     else { out.push(cur); cur = w; }
     // a single word wider than the column is split rather than allowed to overlap its neighbour
-    while (ctx.measureText(cur).width > maxW && cur.length > 1) {
+    while (ctx.measureText(cur).width > safeMaxW && cur.length > 1) {
       let i = cur.length - 1;
-      while (i > 1 && ctx.measureText(cur.slice(0, i)).width > maxW) i--;
+      while (i > 1 && ctx.measureText(cur.slice(0, i)).width > safeMaxW) i--;
       out.push(cur.slice(0, i));
       cur = cur.slice(i);
     }
@@ -144,17 +145,18 @@ function wrap(ctx, text, maxW) {
 }
 
 function fit(ctx, text, { maxW, maxLines = 2, maxH = Infinity, max, min, weight, family, style = '', lh = 1.15, upper = false }) {
+  const safeMaxW = Math.max(40, maxW);
   const str = upper ? String(text || '').toUpperCase() : String(text || '');
   max = Math.max(min, Math.round(max));
   for (let s = max; s >= min; s -= 2) {
     font(ctx, weight, s, family, style);
-    const ls = wrap(ctx, str, maxW);
-    if (ls.length <= maxLines && ls.every((l) => ctx.measureText(l).width <= maxW) && ls.length * s * lh <= maxH) {
+    const ls = wrap(ctx, str, safeMaxW);
+    if (ls.length <= maxLines && ls.every((l) => ctx.measureText(l).width <= safeMaxW) && ls.length * s * lh <= maxH) {
       return { size: s, lines: ls, lineH: Math.round(s * lh), height: Math.round(ls.length * s * lh), ok: true };
     }
   }
   font(ctx, weight, min, family, style);
-  const ls = wrap(ctx, str, maxW);
+  const ls = wrap(ctx, str, safeMaxW);
   return { size: min, lines: ls, lineH: Math.round(min * lh), height: Math.round(ls.length * min * lh), ok: false };
 }
 
@@ -200,9 +202,11 @@ function seeded(str) {
 
 function measuring(ctx) {
   const noop = () => {};
+  const dummyGrad = () => ({ addColorStop: noop });
   return new Proxy(ctx, {
     get(target, prop) {
       if (prop === 'measureText') return target.measureText.bind(target);
+      if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return dummyGrad;
       const v = target[prop];
       return typeof v === 'function' ? noop : v;
     },
@@ -257,7 +261,12 @@ const keep = (t) => String(t || '').replace(/ /g, '\u00A0'); // never split insi
 
 function factsOf(d, inc, vertical, style) {
   // grinder name only when it fits with the dial; otherwise the dial alone (no letter-split names)
-  const grind = d.grinderName && `${d.grind} · ${d.grinderName}`.length <= 22 ? `${d.grind} · ${keep(d.grinderName)}` : d.grind;
+  const rawDial = String(d.grind || '').trim();
+  const shortDial = rawDial.replace(/\s*\([^)]*\)\s*$/, '').trim() || rawDial;
+  const compactDial = d.grinderName && `${rawDial} · ${d.grinderName}`.length > 22 ? shortDial : rawDial;
+  const grind = d.grinderName && `${compactDial} · ${d.grinderName}`.length <= 22
+    ? `${compactDial} · ${keep(d.grinderName)}`
+    : compactDial;
   if (inc) {
     const dose = { k: 'Dosis', v: d.coffeeG && d.waterG ? `${keep(d.coffeeG + ' g')} → ${keep(d.waterG + ' g')}` : `1:${d.ratio}` };
     const water = { k: 'Agua', v: `${keep(d.temp)} · ${keep(d.time)}` };
@@ -482,14 +491,22 @@ function drawTitle(ctx, th, f, x, y) {
 function facts(ctx, th, sp, list, x, y, w, cols, k, rule) {
   const gap = 32;
   const colW = Math.floor((w - gap * (cols - 1)) / cols);
+  const minSize = Math.max(34, sp.vMin - (k < 0.8 ? 8 : 0));
   let yy = y;
   let ok = true;
   for (let r = 0; r * cols < list.length; r++) {
     const row = list.slice(r * cols, r * cols + cols);
-    const fits = row.map((c) => fit(ctx, c.v, { maxW: colW, maxLines: 2, max: sp.vMax * k, min: sp.vMin, weight: th.value.weight, family: th.value.family, lh: 1.1 }));
+    const fits = row.map((c) => fit(ctx, c.v, { maxW: colW, maxLines: 2, max: sp.vMax * k, min: minSize, weight: th.value.weight, family: th.value.family, lh: 1.1 }));
     if (fits.some((f) => !f.ok)) ok = false;
     const size = Math.min(...fits.map((f) => f.size));
-    const sized = row.map((c) => fit(ctx, c.v, { maxW: colW, maxLines: 9, max: size, min: size, weight: th.value.weight, family: th.value.family, lh: 1.1 }));
+    const sized = row.map((c) => {
+      const f = fit(ctx, c.v, { maxW: colW, maxLines: 3, max: size, min: size, weight: th.value.weight, family: th.value.family, lh: 1.1 });
+      if (f.lines.length > 3) {
+        f.lines = f.lines.slice(0, 3);
+        f.height = Math.round(3 * f.size * 1.1);
+      }
+      return f;
+    });
     const valH = Math.max(...sized.map((f) => f.height));
     row.forEach((c, i) => {
       const cx = x + i * (colW + gap);
@@ -507,45 +524,72 @@ function facts(ctx, th, sp, list, x, y, w, cols, k, rule) {
   return { height: yy - y, ok };
 }
 
-function notes(ctx, th, sp, tags, x, y, w) {
+function truncateToWidth(ctx, str, maxW) {
+  if (ctx.measureText(str).width <= maxW) return str;
+  let t = str;
+  while (t.length > 1 && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
+  return `${t.trimEnd()}…`;
+}
+
+function notes(ctx, th, sp, tags, x, y, w, maxY = Infinity) {
   if (!tags.length) return 0;
   if (th.notes === 'inline') {
+    const lineStep = Math.round(sp.body * 1.25);
+    const rowH = Math.round(sp.body * 1.15);
+    if (y + rowH > maxY) return 0;
     font(ctx, 600, sp.body, SANS);
     let cx = x, cy = y;
-    tags.forEach((tg, i) => {
-      const s = (i ? ' / ' : '') + tg;
-      const tw = ctx.measureText(s).width;
-      if (cx > x && cx + tw > x + w) { cx = x; cy += Math.round(sp.body * 1.25); }
+    for (let i = 0; i < tags.length; i++) {
+      let s = (i ? ' / ' : '') + tags[i];
+      let tw = ctx.measureText(s).width;
+      if (cx > x && cx + tw > x + w) {
+        if (cy + lineStep + rowH > maxY) break;
+        cx = x;
+        cy += lineStep;
+      }
+      if (tw > w) {
+        s = truncateToWidth(ctx, s, w);
+        tw = ctx.measureText(s).width;
+      }
       ctx.fillStyle = i === 0 ? th.accent : th.ink;
       ctx.fillText(s, cx, cy + Math.round(sp.body * 0.82));
       cx += tw;
-    });
-    return cy - y + Math.round(sp.body * 1.15);
+    }
+    return cy - y + rowH;
   }
   if (th.notes === 'hand') {
     ctx.fillStyle = th.transparent ? th.accent : '#2B2A8C';
     const f = fit(ctx, tags.map((t) => t.toLowerCase()).join(', '), { maxW: w, maxLines: 2, max: sp.body * 1.3, min: sp.body * 1.05, weight: 600, family: HAND, lh: 1.05 });
+    if (y + f.height > maxY) return 0;
     font(ctx, 600, f.size, HAND);
     return draw(ctx, f, x, y);
   }
   if (th.notes === 'caps') {
     ctx.fillStyle = th.ink;
     const f = fit(ctx, tags.map((t) => t.toUpperCase()).join('  •  '), { maxW: w, maxLines: 2, max: sp.body, min: sp.label, weight: 800, family: SANS, lh: 1.2 });
+    if (y + f.height > maxY) return 0;
     font(ctx, 800, f.size, SANS);
     return draw(ctx, f, x, y);
   }
   // chips
   const size = sp.chip, padX = 22, h = Math.round(size * 1.8);
-  let cx = x, cy = y;
+  let cx = x, cy = y, bottom = y;
   font(ctx, 500, size, SANS);
-  tags.forEach((t) => {
-    const cw = Math.ceil(ctx.measureText(t).width) + padX * 2;
+  for (const raw of tags) {
+    let t = String(raw || '');
+    let cw = Math.ceil(ctx.measureText(t).width) + padX * 2;
+    if (cw > w) {
+      t = truncateToWidth(ctx, t, w - padX * 2);
+      cw = Math.min(w, Math.ceil(ctx.measureText(t).width) + padX * 2);
+    }
     if (cx > x && cx + cw > x + w) { cx = x; cy += h + 10; }
+    if (cy + h > maxY) break;
     ctx.fillStyle = th.chipBg; rr(ctx, cx, cy, cw, h, h / 2); ctx.fill();
     ctx.fillStyle = th.ink; ctx.fillText(t, cx + padX, cy + Math.round(h / 2 + size * 0.36));
+    bottom = cy + h;
     cx += cw + 10;
-  });
-  return cy + h - y;
+  }
+  return bottom > y ? bottom - y : 0;
 }
 
 function brand(ctx, th, sp, x, yBottom) {
@@ -571,15 +615,27 @@ function stamp(ctx, th, sp, sca, cx, cy) {
   ctx.textAlign = 'left'; ctx.restore();
 }
 
-function altitudeHero(ctx, th, sp, d, x, y, k, vertical) {
+function altitudeHero(ctx, th, sp, d, x, y, k, vertical, maxW = Infinity) {
   const alt = String(d.altitude || '').match(/\d[\d.,–-]*/);
   if (!alt) return 0;
   const altNum = alt[0].replace(/[–-]+$/, '');
-  const hs = Math.round((vertical ? 170 : 128) * Math.max(0.8, k));
-  font(ctx, 800, hs, DISPLAY); spaced(ctx, -5);
-  ctx.fillStyle = th.ink; ctx.fillText(altNum, x - 4, y + Math.round(hs * 0.84));
-  const aw = ctx.measureText(altNum).width; spaced(ctx, 0);
-  ctx.fillStyle = th.muted; font(ctx, 500, sp.label, SANS); ctx.fillText('msnm', x + aw + 14, y + Math.round(hs * 0.82));
+  if (!altNum) return 0;
+  font(ctx, 500, sp.label, SANS);
+  const msnmW = ctx.measureText('msnm').width;
+  let hs = Math.round((vertical ? 170 : 128) * Math.max(0.8, k));
+  font(ctx, 800, hs, DISPLAY);
+  spaced(ctx, -5);
+  while (hs > 56 && ctx.measureText(altNum).width + 14 + msnmW > maxW) {
+    hs -= 4;
+    font(ctx, 800, hs, DISPLAY);
+  }
+  const aw = ctx.measureText(altNum).width;
+  ctx.fillStyle = th.ink;
+  ctx.fillText(altNum, x - 4, y + Math.round(hs * 0.84));
+  spaced(ctx, 0);
+  ctx.fillStyle = th.muted;
+  font(ctx, 500, sp.label, SANS);
+  ctx.fillText('msnm', x + aw + 14, y + Math.round(hs * 0.82));
   return hs;
 }
 
@@ -596,21 +652,27 @@ function layoutVertical(ctx, style, d, inc, sp, r, lv, transparent = false) {
   let y = r.y;
   const bottomBrand = r.y + r.h;
   const brandH = Math.round(sp.foot * 1.3);
+  const notesMaxY = bottomBrand - brandH - sp.gap;
 
   // top label + SCA
-  const scaTop = th.sca === 'top' && d.sca;
+  const isBandHidden = transparent && th.sca === 'band';
+  const scaTop = (th.sca === 'top' || isBandHidden) && d.sca;
   if (style === 'origen') {
-    oneLine(ctx, inc ? topOf(d, inc) : `Origen · ${first(d.origin) || '—'}`, r.w - 300, sp.label, th.muted, r.x, y);
-  } else if (style !== 'lata') {
+    oneLine(ctx, inc ? topOf(d, inc) : `Origen · ${first(d.origin) || '—'}`, scaTop ? r.w - 300 : r.w, sp.label, th.muted, r.x, y);
+  } else if (style !== 'lata' || transparent) {
     oneLine(ctx, topOf(d, inc), scaTop ? r.w - 300 : th.sca === 'stamp' && d.sca ? r.w - sp.label * 4.8 : r.w, sp.label, th.muted, r.x, y);
   } else {
     oneLine(ctx, inc ? (d.method || 'Mi receta') : `Tueste ${roastOf(d).word}`, r.w, sp.label, th.muted, r.x, y);
   }
   if (scaTop) oneLine(ctx, `SCA ${d.sca}`, 280, sp.label, th.accent, r.x + r.w, y, 'right');
-  if (th.sca === 'stamp' && d.sca) stamp(ctx, th, sp, d.sca, r.x + r.w - sp.label * 2.2, r.y + sp.label * 2.1);
+  const sr = Math.round(sp.label * 2.15);
+  if (th.sca === 'stamp' && d.sca) stamp(ctx, th, sp, d.sca, r.x + r.w - sr - 4, r.y + sr + 4);
   y += sp.label + sp.gap;
 
-  if (style === 'origen') { y += altitudeHero(ctx, th, sp, d, r.x, y, lv.k, true) + sp.gap; }
+  if (style === 'origen') {
+    const altH = altitudeHero(ctx, th, sp, d, r.x, y, lv.k, true, r.w);
+    if (altH) y += altH + sp.gap;
+  }
 
   const titleW = th.sca === 'stamp' && d.sca ? r.w - sp.label * 4.8 : r.w;
   const stretch = th.title.stretch || 1;
@@ -631,10 +693,13 @@ function layoutVertical(ctx, style, d, inc, sp, r, lv, transparent = false) {
   y += fr.height;
 
   const tags = (d.tags || []).map(cap).filter(Boolean).slice(0, lv.notes);
-  if (tags.length) { y += sp.gap + 8; y += notes(ctx, th, sp, tags, r.x, y, r.w); }
+  if (tags.length && y + sp.gap + 8 < notesMaxY) {
+    y += sp.gap + 8;
+    y += notes(ctx, th, sp, tags, r.x, y, r.w, notesMaxY);
+  }
 
   brand(ctx, th, sp, r.x, bottomBrand);
-  return { fits: tf.ok && fr.ok && y <= bottomBrand - brandH - sp.gap };
+  return { fits: tf.ok && fr.ok && y <= notesMaxY };
 }
 
 function layoutHorizontal(ctx, style, d, inc, sp, r, lv, transparent = false) {
@@ -648,20 +713,25 @@ function layoutHorizontal(ctx, style, d, inc, sp, r, lv, transparent = false) {
   const rightX = r.x + leftW + 48;
   const rightW = r.w - leftW - 48;
   const brandH = Math.round(sp.foot * 1.3);
+  const notesMaxY = r.y + r.h - brandH - sp.gap;
 
   // left column: label, (altitude), title, place, notes, brand
   let y = r.y;
-  const scaTop = th.sca === 'top' && d.sca;
+  const isBandHidden = transparent && th.sca === 'band';
+  const scaTop = (th.sca === 'top' || isBandHidden) && d.sca;
   if (style === 'origen') oneLine(ctx, inc ? topOf(d, inc) : `Origen · ${first(d.origin) || '—'}`, leftW, sp.label, th.muted, r.x, y);
-  else if (style === 'lata') oneLine(ctx, inc ? (d.method || 'Mi receta') : `Tueste ${roastOf(d).word}`, leftW, sp.label, th.muted, r.x, y);
+  else if (style === 'lata' && !transparent) oneLine(ctx, inc ? (d.method || 'Mi receta') : `Tueste ${roastOf(d).word}`, leftW, sp.label, th.muted, r.x, y);
   else oneLine(ctx, topOf(d, inc), th.sca === 'stamp' && d.sca ? leftW - sp.label * 4.4 : leftW, sp.label, th.muted, r.x, y);
   y += sp.label + sp.gap - 4;
 
-  if (style === 'origen') y += altitudeHero(ctx, th, sp, d, r.x, y, lv.k, false) + 12;
+  if (style === 'origen') {
+    const altH = altitudeHero(ctx, th, sp, d, r.x, y, lv.k, false, leftW);
+    if (altH) y += altH + 12;
+  }
 
   const stretch = th.title.stretch || 1;
-  const titleRoom = (r.y + r.h - brandH - sp.gap) - y;
-  const tf = fit(ctx, d.name, { maxW: th.sca === 'stamp' && d.sca ? leftW - sp.label * 4.4 : leftW, maxLines: 3, maxH: Math.min(300 * lv.k, titleRoom * 0.62) / stretch, max: sp.tMax * lv.k, min: sp.tMin * 0.8, weight: th.title.weight, family: th.title.family, lh: th.title.lh, upper: th.title.upper });
+  const titleRoom = notesMaxY - y;
+  const tf = fit(ctx, d.name, { maxW: th.sca === 'stamp' && d.sca ? leftW - sp.label * 4.4 : leftW, maxLines: 3, maxH: Math.min(300 * lv.k, Math.max(80, titleRoom * 0.62)) / stretch, max: sp.tMax * lv.k, min: sp.tMin * 0.8, weight: th.title.weight, family: th.title.family, lh: th.title.lh, upper: th.title.upper });
   y += drawTitle(ctx, th, tf, r.x, y) + 14;
 
   const place = placeOf(d, inc);
@@ -672,14 +742,18 @@ function layoutHorizontal(ctx, style, d, inc, sp, r, lv, transparent = false) {
     y += draw(ctx, pf, r.x, y);
   }
   const tags = (d.tags || []).map(cap).filter(Boolean).slice(0, lv.notes);
-  if (tags.length) { y += sp.gap; y += notes(ctx, th, sp, tags, r.x, y, leftW); }
+  if (tags.length && y + sp.gap < notesMaxY) {
+    y += sp.gap;
+    y += notes(ctx, th, sp, tags, r.x, y, leftW, notesMaxY);
+  }
   brand(ctx, th, sp, r.x, r.y + r.h);
-  const leftOk = tf.ok && y <= r.y + r.h - brandH - sp.gap;
+  const leftOk = tf.ok && y <= notesMaxY;
 
   // right column: SCA (if on top) + facts stacked, separated by rules
   let ry = r.y;
   if (scaTop) { oneLine(ctx, `SCA ${d.sca}`, rightW, sp.label, th.accent, rightX + rightW, ry, 'right'); }
-  if (th.sca === 'stamp' && d.sca) stamp(ctx, th, sp, d.sca, r.x + leftW - sp.label * 1.9, r.y + sp.label * 2.0);
+  const sr = Math.round(sp.label * 2.15);
+  if (th.sca === 'stamp' && d.sca) stamp(ctx, th, sp, d.sca, r.x + leftW - sr - 10, r.y + sr + 4);
   // vertical divider
   ctx.fillStyle = th.rule; ctx.fillRect(rightX - 24, r.y, 2, r.h);
   const list = factsOf(d, inc, false, style);

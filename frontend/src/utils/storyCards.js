@@ -72,17 +72,18 @@ function rr(ctx, x, y, w, h, r) {
 }
 
 function wrap(ctx, text, maxW) {
+  const safeMaxW = Math.max(40, maxW);
   const words = String(text || '').trim().split(/[ \t\n]+/).filter(Boolean);
   const out = [];
   let cur = '';
   words.forEach((w) => {
     const cand = cur ? `${cur} ${w}` : w;
-    if (!cur || ctx.measureText(cand).width <= maxW) cur = cand;
+    if (!cur || ctx.measureText(cand).width <= safeMaxW) cur = cand;
     else { out.push(cur); cur = w; }
     // a single word wider than the column is split rather than allowed to overflow
-    while (ctx.measureText(cur).width > maxW && cur.length > 1) {
+    while (ctx.measureText(cur).width > safeMaxW && cur.length > 1) {
       let i = cur.length - 1;
-      while (i > 1 && ctx.measureText(cur.slice(0, i)).width > maxW) i--;
+      while (i > 1 && ctx.measureText(cur.slice(0, i)).width > safeMaxW) i--;
       out.push(cur.slice(0, i));
       cur = cur.slice(i);
     }
@@ -96,17 +97,18 @@ function wrap(ctx, text, maxW) {
  * and the block fits maxH. At the floor it keeps wrapping (never cuts). ok=false if it overflowed.
  */
 function fit(ctx, text, { maxW, maxLines = 2, maxH = Infinity, max, min, weight, family, style = '', lh = 1.15, upper = false }) {
+  const safeMaxW = Math.max(40, maxW);
   const str = upper ? String(text || '').toUpperCase() : String(text || '');
   max = Math.max(min, Math.round(max));
   for (let s = max; s >= min; s -= 2) {
     font(ctx, weight, s, family, style);
-    const ls = wrap(ctx, str, maxW);
-    if (ls.length <= maxLines && ls.every((l) => ctx.measureText(l).width <= maxW) && ls.length * s * lh <= maxH) {
+    const ls = wrap(ctx, str, safeMaxW);
+    if (ls.length <= maxLines && ls.every((l) => ctx.measureText(l).width <= safeMaxW) && ls.length * s * lh <= maxH) {
       return { size: s, lines: ls, lineH: Math.round(s * lh), height: Math.round(ls.length * s * lh), ok: true };
     }
   }
   font(ctx, weight, min, family, style);
-  const ls = wrap(ctx, str, maxW);
+  const ls = wrap(ctx, str, safeMaxW);
   return { size: min, lines: ls, lineH: Math.round(min * lh), height: Math.round(ls.length * min * lh), ok: false };
 }
 
@@ -288,9 +290,11 @@ function dateLabel() {
 /** A context that measures text exactly like the real one but draws nothing. */
 function measuring(ctx) {
   const noop = () => {};
+  const dummyGrad = () => ({ addColorStop: noop });
   return new Proxy(ctx, {
     get(target, prop) {
       if (prop === 'measureText') return target.measureText.bind(target);
+      if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return dummyGrad;
       const v = target[prop];
       return typeof v === 'function' ? noop : v;
     },
@@ -311,8 +315,9 @@ function drawStretch(ctx, d, inc, lv) {
   let y = 290;
 
   const top = [d.roaster, first(d.origin)].filter(Boolean).join(' — ') || 'Café de especialidad';
+  spaced(ctx, 2);
   const topF = fit(ctx, top, { maxW: d.sca ? CW - 260 : CW, maxLines: 2, max: LABEL, min: LABEL, weight: 500, family: MONO, lh: 1.3, upper: true });
-  ctx.fillStyle = MUTED; spaced(ctx, 2); draw(ctx, topF, M, y); spaced(ctx, 0);
+  ctx.fillStyle = MUTED; draw(ctx, topF, M, y); spaced(ctx, 0);
   if (d.sca) label(ctx, `SCA ${d.sca}`, W - M, y, ACCENT, 'right');
   y += topF.height + 40;
 
@@ -350,9 +355,14 @@ function drawStretch(ctx, d, inc, lv) {
     font(ctx, 600, 48, SANS);
     let x = M;
     tags.forEach((tg, i) => {
-      const s = (i ? ' / ' : '') + tg;
-      const w = ctx.measureText(s).width;
-      if (x + w > W - M) { x = M; y += 60; }
+      let s = (i ? ' / ' : '') + tg;
+      let w = ctx.measureText(s).width;
+      if (x > M && x + w > W - M) { x = M; y += 60; }
+      if (w > CW) {
+        while (s.length > 1 && ctx.measureText(`${s}…`).width > CW) s = s.slice(0, -1);
+        s = `${s.trimEnd()}…`;
+        w = ctx.measureText(s).width;
+      }
       ctx.fillStyle = i === 0 ? ACCENT : INK;
       ctx.fillText(s, x, y + 40);
       x += w;
@@ -494,9 +504,10 @@ function drawLata(ctx, d, inc, lv) {
   const right = String(inc ? d.method : roastOf(d).word).toUpperCase();
   font(ctx, 800, 34, SANS); spaced(ctx, 1.5);
   const rightW = ctx.measureText(right).width;
-  const rf = fit(ctx, d.roaster || 'Café de especialidad', { maxW: CW - rightW - 48, maxLines: 1, max: 34, min: LABEL, weight: 800, family: SANS, upper: true });
+  const maxRoasterW = Math.max(120, CW - rightW - 48);
+  const rf = fit(ctx, d.roaster || 'Café de especialidad', { maxW: maxRoasterW, maxLines: 1, max: 34, min: LABEL, weight: 800, family: SANS, upper: true });
   if (!rf.ok) {
-    const short = fit(ctx, String(d.roaster || '').split(/\s+/).slice(0, 3).join(' '), { maxW: CW - rightW - 48, maxLines: 1, max: 34, min: LABEL, weight: 800, family: SANS, upper: true });
+    const short = fit(ctx, String(d.roaster || '').split(/\s+/).slice(0, 3).join(' '), { maxW: maxRoasterW, maxLines: 1, max: 34, min: LABEL, weight: 800, family: SANS, upper: true });
     rf.lines = short.lines; rf.size = short.size;
   }
   ctx.fillStyle = DARK; font(ctx, 800, rf.size, SANS);
@@ -765,8 +776,9 @@ function drawKissa(ctx, d, inc, lv) {
   let y = 312;
 
   const top = [d.roaster, first(d.origin)].filter(Boolean).join(' · ') || 'Kissaten';
+  spaced(ctx, 2);
   const topF = fit(ctx, top, { maxW: d.sca ? CW - 260 : CW, maxLines: 2, max: LABEL, min: LABEL, weight: 500, family: MONO, lh: 1.3, upper: true });
-  ctx.fillStyle = MUTED; spaced(ctx, 2); draw(ctx, topF, M, y); spaced(ctx, 0);
+  ctx.fillStyle = MUTED; draw(ctx, topF, M, y); spaced(ctx, 0);
   if (d.sca) label(ctx, `SCA ${d.sca}`, W - M, y, GOLD, 'right');
   y += topF.height + 28;
 
@@ -824,7 +836,7 @@ function drawCeramica(ctx, d, inc, lv) {
   ctx.fillRect(0, 0, W, H);
 
   // double editorial frame
-  const fx = 50, fy = 258, fw = W - 100, fh = FOOT_Y + 38 - fy;
+  const fx = 50, fy = 258, fw = W - 100, fh = FOOT_Y + 46 - fy;
   ctx.strokeStyle = 'rgba(184,74,46,0.34)'; ctx.lineWidth = 2.5;
   rr(ctx, fx, fy, fw, fh, 30); ctx.stroke();
   ctx.strokeStyle = 'rgba(184,74,46,0.18)'; ctx.lineWidth = 1.5;
@@ -834,8 +846,9 @@ function drawCeramica(ctx, d, inc, lv) {
   let y = 318;
 
   const top = [d.roaster || 'Café de especialidad', inc ? d.method : `Tueste ${roastOf(d).word}`].filter(Boolean).join(' · ');
+  spaced(ctx, 1.5);
   const topF = fit(ctx, top, { maxW: d.sca ? CW - 260 : CW, maxLines: 2, max: LABEL, min: LABEL, weight: 500, family: MONO, lh: 1.3, upper: true });
-  ctx.fillStyle = MUTED; spaced(ctx, 1.5); draw(ctx, topF, M, y); spaced(ctx, 0);
+  ctx.fillStyle = MUTED; draw(ctx, topF, M, y); spaced(ctx, 0);
   if (d.sca) label(ctx, `SCA ${d.sca}`, W - M, y, ACCENT, 'right');
   y += topF.height + 28;
 
@@ -901,8 +914,9 @@ function drawBotanico(ctx, d, inc, lv) {
   let y = 316;
 
   const top = [d.roaster || 'Botánico', inc ? d.method : `Tueste ${roastOf(d).word}`].filter(Boolean).join(' · ');
+  spaced(ctx, 1.5);
   const topF = fit(ctx, top, { maxW: d.sca ? CW - 260 : CW, maxLines: 2, max: LABEL, min: LABEL, weight: 500, family: MONO, lh: 1.3, upper: true });
-  ctx.fillStyle = MUTED; spaced(ctx, 1.5); draw(ctx, topF, M, y); spaced(ctx, 0);
+  ctx.fillStyle = MUTED; draw(ctx, topF, M, y); spaced(ctx, 0);
   if (d.sca) label(ctx, `SCA ${d.sca}`, W - M, y, ACCENT, 'right');
   y += topF.height + 32;
 

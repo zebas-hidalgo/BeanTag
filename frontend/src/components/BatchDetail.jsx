@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { formatLocalDateStr } from '../utils/date';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
 import { Calculator, Scale, Droplet, Thermometer, Gauge, Timer, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, Zap, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, SlidersHorizontal, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake } from 'lucide-react';
-import { copyToClipboard, copyOrShareImage, STICKER_HINTS } from '../utils/clipboard';
+import { copyToClipboard, copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { apiUrl } from '../utils/api';
 import { generateRecipeCardImage, generateCoffeeMenuCardImage, generateCoffeeMenuText, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
@@ -280,9 +280,11 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     }
   });
   const [shareStatus, setShareStatus] = useState('');
+  const shareSeqRef = useRef(0);
 
   const handleShareBatchCard = async (incRecipe = shareIncludeRecipe, templ = shareTemplate, scope = shareScope, transparent = stickerTransparent, orientation = stickerOrientation) => {
     if (!batch) return;
+    const seq = ++shareSeqRef.current;
     setShareScope(scope);
     setShareStatus('Generando imagen...');
 
@@ -290,6 +292,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     const activePours = (aiRecommendation && aiRecommendation.pours && aiRecommendation.pours.length > 0)
       ? aiRecommendation.pours
       : (batch?.recipes && batch.recipes.length > 0 && batch.recipes[0].pours ? batch.recipes[0].pours : undefined);
+
+    const parsedDose = parseFloat(doseInG) || 15;
+    const parsedRatio = parseFloat(ratioVal) || 16;
 
     const syntheticRecipe = {
       ...batch,
@@ -305,7 +310,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       batch_roaster_notes: batch.roaster_notes,
       method: method || 'V60 (Filtrado)',
       dose_in_g: doseInG,
+      water_total_g: Math.round(parsedDose * parsedRatio),
       ratio: `1:${ratioVal}`,
+      grinder_id: grinderType,
       grind: getGrindString(),
       temperature: `${waterTemp}°C`,
       brew_time: brewTime || '2:30 min',
@@ -320,11 +327,13 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     if (scope === 'sticker') {
       try {
         const dataUrl = await generateCoffeeStickerImage(syntheticRecipe, { template: templ, transparent, orientation, includeRecipe: incRecipe });
+        if (seq !== shareSeqRef.current) return;
         setShareImage(dataUrl);
         setShareTemplate(templ);
         setShareIncludeRecipe(incRecipe);
         setShareStatus('Sticker Story generado con éxito');
       } catch (err) {
+        if (seq !== shareSeqRef.current) return;
         console.error("Sticker generation error:", err);
         setShareStatus('Error: ' + err.message);
       }
@@ -335,10 +344,12 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       const targetList = Array.isArray(batches) && batches.length > 0 ? batches : [batch];
       try {
         const dataUrl = await generateCoffeeMenuCardImage(targetList, templ);
+        if (seq !== shareSeqRef.current) return;
         setShareImage(dataUrl);
         setShareTemplate(templ);
         setShareStatus('Carta de cafés generada con éxito');
       } catch (err) {
+        if (seq !== shareSeqRef.current) return;
         console.error("Menu card generation error:", err);
         setShareStatus('Error: ' + err.message);
       }
@@ -347,11 +358,13 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
 
     try {
       const dataUrl = await generateRecipeCardImage(syntheticRecipe, templ, incRecipe);
+      if (seq !== shareSeqRef.current) return;
       setShareImage(dataUrl);
       setShareTemplate(templ);
       setShareIncludeRecipe(incRecipe);
       setShareStatus('Ticket generado con éxito');
     } catch (err) {
+      if (seq !== shareSeqRef.current) return;
       console.error("Card generation error:", err);
       setShareStatus('Error: ' + err.message);
     }
@@ -384,41 +397,23 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     if (!shareImage || !batch) return;
     setShareStatus('Compartiendo...');
 
-    try {
-      const byteCharacters = atob(shareImage.split(',')[1]);
-      const byteNumbers = new Array(byteCharacters.length);
-      for (let i = 0; i < byteCharacters.length; i++) {
-        byteNumbers[i] = byteCharacters.charCodeAt(i);
-      }
-      const byteArray = new Uint8Array(byteNumbers);
-      const blob = new Blob([byteArray], { type: 'image/png' });
-      const filename = shareScope === 'menu'
-        ? `Carta_Cafes_BeanTag_${Date.now()}.png`
-        : `${batch.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}_ficha.png`;
-      const file = new File([blob], filename, { type: 'image/png' });
+    const safeName = (batch.name || 'cafe').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const filename = shareScope === 'menu'
+      ? `Carta_Cafes_BeanTag_${Date.now()}.png`
+      : `${safeName}_ficha.png`;
+    const title = shareScope === 'menu' ? 'Carta de Cafés • BeanTag' : `Ficha de ${batch.name || 'BeanTag'}`;
 
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: shareScope === 'menu' ? 'Carta de Cafés • BeanTag' : `Ficha de ${batch.name}`,
-          text: shareScope === 'menu' ? 'Carta de cafés de especialidad disponibles en cava' : `Ficha de café de especialidad: ${batch.name}`
-        });
-        setShareStatus('Compartido con éxito');
+    try {
+      const how = await shareImageNative(shareImage, { filename, title });
+      if (how === 'cancelled') {
+        setShareStatus('Compartido cancelado.');
+      } else if (how === 'shared') {
+        setShareStatus(STICKER_HINTS.shared);
       } else {
-        const link = document.createElement('a');
-        link.download = filename;
-        link.href = shareImage;
-        link.click();
-        setShareStatus('Imagen descargada');
+        setShareStatus(STICKER_HINTS.downloaded);
       }
     } catch (err) {
-      if (err.name !== 'AbortError') {
-        const link = document.createElement('a');
-        link.download = shareScope === 'menu' ? `Carta_Cafes_BeanTag_${Date.now()}.png` : `${batch.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}_ficha.png`;
-        link.href = shareImage;
-        link.click();
-        setShareStatus('Imagen descargada');
-      }
+      setShareStatus('No se pudo compartir: ' + (err.message || err));
     }
   };
 

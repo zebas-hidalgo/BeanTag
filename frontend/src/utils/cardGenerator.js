@@ -46,7 +46,7 @@ const LEGACY_STYLE_MAP = {
   studio: 'stretch',
   blueprint: 'origen',
   neobrutalist: 'etiqueta',
-  kissaten: 'zine',
+  kissaten: 'kissa',
   diner: 'lata',
   aurora: 'etiqueta',
   hangtag: 'etiqueta'
@@ -60,8 +60,10 @@ export function normalizeCardStyle(tpl) {
   if (/swiss|mono|grid|minimal/.test(lower)) return 'stretch';
   if (/lab|tech|map|topo|terroir|altitud/.test(lower)) return 'origen';
   if (/tag|label|brutal|pop|sticker/.test(lower)) return 'etiqueta';
-  if (/kissa|washi|tokyo|paper|vintage|collage/.test(lower)) return 'zine';
-  if (/botanic|can|craft/.test(lower)) return 'lata';
+  if (/kissa|tokyo/.test(lower)) return 'kissa';
+  if (/washi|paper|vintage|collage/.test(lower)) return 'zine';
+  if (/botanic|matcha/.test(lower)) return 'botanico';
+  if (/can|craft/.test(lower)) return 'lata';
   return DEFAULT_CARD_STYLE;
 }
 
@@ -80,42 +82,66 @@ export function setPreferredCardFormat(format) {
 // Fonts (card-only faces load on demand, not on app start)
 // ---------------------------------------------------------------------------
 const CARD_FONTS_HREF = 'https://fonts.googleapis.com/css2'
-  + '?family=Inter:ital,wght@0,300;0,500;0,600;0,700;0,800;0,900;1,800;1,900'
+  + '?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,800;1,900'
   + '&family=JetBrains+Mono:wght@500;600;700'
   + '&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800'
   + '&family=Playfair+Display:wght@700'
   + '&family=Caveat:wght@600'
   + '&display=swap';
 
+let fontInjectPromise = null;
+
 function injectCardFonts() {
-  if (document.getElementById('bt-card-fonts')) return Promise.resolve();
-  return new Promise((resolve) => {
+  if (typeof document === 'undefined') return Promise.resolve();
+  if (document.getElementById('bt-card-fonts') && fontInjectPromise) return fontInjectPromise;
+  if (fontInjectPromise) return fontInjectPromise;
+  fontInjectPromise = new Promise((resolve) => {
+    const done = (() => {
+      let settled = false;
+      const timer = setTimeout(() => { if (!settled) { settled = true; resolve(); } }, 2500);
+      return () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+    })();
+    const existing = document.getElementById('bt-card-fonts');
+    if (existing) { done(); return; }
     const link = document.createElement('link');
     link.id = 'bt-card-fonts';
     link.rel = 'stylesheet';
     link.href = CARD_FONTS_HREF;
-    link.onload = resolve;
-    link.onerror = resolve;
+    link.onload = done;
+    link.onerror = done;
     document.head.appendChild(link);
   });
+  return fontInjectPromise;
 }
 
 export async function ensureFontsLoaded() {
   if (typeof document === 'undefined' || !document.fonts) return;
   try {
     await injectCardFonts();
-    await Promise.all([
-      document.fonts.load('900 40px "Inter"'),
-      document.fonts.load('300 40px "Inter"'),
-      document.fonts.load('italic 900 40px "Inter"'),
-      document.fonts.load('500 20px "JetBrains Mono"'),
-      document.fonts.load('700 40px "Playfair Display"'),
-      document.fonts.load('600 40px "Caveat"'),
-      document.fonts.load('700 40px "Bricolage Grotesque"'),
-      document.fonts.load('800 40px "Bricolage Grotesque"'),
-      document.fonts.load('italic 400 40px "Inter"')
-    ].map(p => p.catch(() => null)));
-    await document.fonts.ready;
+    const timeout = new Promise((resolve) => setTimeout(resolve, 2500));
+    await Promise.race([
+      (async () => {
+        await Promise.all([
+          document.fonts.load('900 40px "Inter"'),
+          document.fonts.load('400 40px "Inter"'),
+          document.fonts.load('300 40px "Inter"'),
+          document.fonts.load('italic 900 40px "Inter"'),
+          document.fonts.load('500 20px "JetBrains Mono"'),
+          document.fonts.load('700 40px "Playfair Display"'),
+          document.fonts.load('600 40px "Caveat"'),
+          document.fonts.load('700 40px "Bricolage Grotesque"'),
+          document.fonts.load('800 40px "Bricolage Grotesque"'),
+          document.fonts.load('italic 400 40px "Inter"')
+        ].map(p => p.catch(() => null)));
+        await document.fonts.ready;
+      })(),
+      timeout
+    ]);
   } catch (e) {
     // Fallback fonts are fine
   }
@@ -189,22 +215,40 @@ function buildCardData(input, incRecipe) {
     : '';
 
   const coffeeG = parseFloat(pick('coffee_grams', 'dose_in_g')) || null;
-  const waterG = parseFloat(pick('water_grams', 'dose_out_g', 'water_total_g')) || (coffeeG ? Math.round(coffeeG * 16) : null);
-  const ratioRaw = pick('ratio') || (coffeeG && waterG ? `1:${(waterG / coffeeG).toFixed(1)}` : '1:16');
+  const rawRatioField = pick('ratio');
+  const ratioMatch = String(rawRatioField || '').match(/1\s*:\s*(\d+(?:\.\d+)?)/);
+  const ratioNumRaw = ratioMatch ? parseFloat(ratioMatch[1]) : parseFloat(rawRatioField);
+  const ratioNum = Number.isFinite(ratioNumRaw) && ratioNumRaw > 0 && ratioNumRaw <= 30 ? ratioNumRaw : null;
+  const explicitWater = parseFloat(pick('water_grams', 'dose_out_g', 'water_total_g'));
+  const waterG = (Number.isFinite(explicitWater) && explicitWater > 0 ? explicitWater : null)
+    || (coffeeG && ratioNum ? Math.round(coffeeG * ratioNum) : (coffeeG ? Math.round(coffeeG * 16) : null));
+  const ratioRaw = rawRatioField || (coffeeG && waterG ? `1:${(waterG / coffeeG).toFixed(1)}` : '1:16');
   const ratio = String(ratioRaw).replace(/^1:/, '');
 
   // Grinder name + dial without repeating the grinder
   const activeGrinder = rec.active_grinder_dial || (rec.grinder_id ? { grinder_id: rec.grinder_id, dial: rec.grind } : null);
+  let dial = String((activeGrinder && activeGrinder.dial) || pick('grind_size', 'grind') || '').trim();
   const grinderId = (activeGrinder && activeGrinder.grinder_id) || rec.grinder_id || rec.grinder || batch.grinder || null;
-  const grinderCfg = Array.isArray(GRINDERS) && grinderId
+  let grinderCfg = Array.isArray(GRINDERS) && grinderId
     ? GRINDERS.find(g => g.id === grinderId || String(grinderId).includes(g.id) || g.id.includes(String(grinderId))) || null
     : null;
+  if (!grinderCfg && Array.isArray(GRINDERS) && dial) {
+    const dialLower = dial.toLowerCase();
+    grinderCfg = GRINDERS.find(g =>
+      dialLower.startsWith(g.name.toLowerCase()) || dialLower.startsWith(g.shortName.toLowerCase())
+    ) || null;
+  }
   const grinderName = (activeGrinder && activeGrinder.grinder_name)
     || (grinderCfg ? (grinderCfg.shortName || grinderCfg.name) : null)
     || (typeof rec.grinder === 'string' && rec.grinder ? rec.grinder : null);
-  let dial = String((activeGrinder && activeGrinder.dial) || pick('grind_size', 'grind') || '');
-  if (grinderName && dial.toLowerCase().startsWith(String(grinderName).toLowerCase())) {
-    dial = dial.slice(String(grinderName).length).replace(/^[:\s-]+/, '');
+  const stripCandidates = [grinderCfg?.name, grinderCfg?.shortName, grinderName]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  for (const prefix of stripCandidates) {
+    if (dial.toLowerCase().startsWith(String(prefix).toLowerCase())) {
+      dial = dial.slice(String(prefix).length).replace(/^[:\s·-]+/, '').trim();
+      break;
+    }
   }
 
   const tempRaw = pick('temp', 'temperature');
@@ -253,6 +297,15 @@ function createCanvas(w, h) {
   return canvas;
 }
 
+function releaseCanvas(canvas) {
+  try {
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  } catch (e) {}
+}
+
 /**
  * Wraps a finished 1080x1350 feed card into a 1080x1920 story canvas.
  * The card sits inside Instagram's safe zone (top/bottom ~250px stay clear).
@@ -285,8 +338,12 @@ export async function generateRecipeCardImage(recipe, template = DEFAULT_CARD_ST
   await ensureFontsLoaded();
   const d = buildCardData(recipe, incRecipe);
   const story = createCanvas(1080, 1920);
-  drawStoryCard(story.getContext('2d'), style, d, incRecipe);
-  return story.toDataURL('image/png', 1.0);
+  try {
+    drawStoryCard(story.getContext('2d'), style, d, incRecipe);
+    return story.toDataURL('image/png', 1.0);
+  } finally {
+    releaseCanvas(story);
+  }
 }
 
 /**
@@ -297,7 +354,7 @@ export async function generateCoffeeMenuCardImage(batches, template = DEFAULT_CA
   await ensureFontsLoaded();
   const all = Array.isArray(batches) ? batches : [];
   const withStock = all.filter(b => (b.remaining_doses || b.remaining_weight_g || b.weight_current_g || 0) > 0);
-  const list = withStock.length > 0 ? withStock : all.slice(0, 10);
+  const list = (withStock.length > 0 ? withStock : all.slice(0, 10)).slice(0, 55);
 
   const items = list.map(b => {
     const isBag = b.storage_type === 'bag';
@@ -321,8 +378,12 @@ export async function generateCoffeeMenuCardImage(batches, template = DEFAULT_CA
 
   const size = trendMenuSize(style, items.length);
   const canvas = createCanvas(size.width, size.height);
-  drawTrendMenu(canvas.getContext('2d'), style, items, size.width, size.height);
-  return canvas.toDataURL('image/png', 1.0);
+  try {
+    drawTrendMenu(canvas.getContext('2d'), style, items, size.width, size.height);
+    return canvas.toDataURL('image/png', 1.0);
+  } finally {
+    releaseCanvas(canvas);
+  }
 }
 
 /**
@@ -385,10 +446,14 @@ export async function generateCoffeeStickerImage(batchOrRecipe, options = {}) {
   const { w, h } = STICKER_SIZES[orientation];
   await ensureFontsLoaded();
   const canvas = createCanvas(w, h);
-  const item = batchOrRecipe || {};
-  const d = buildCardData(item.recipe ? { ...item.recipe, ...item } : item, includeRecipe);
-  drawSticker(canvas.getContext('2d'), style, d, includeRecipe, orientation, w, h, transparent);
-  return canvas.toDataURL('image/png', 1.0);
+  try {
+    const item = batchOrRecipe || {};
+    const d = buildCardData(item.recipe ? { ...item.recipe, ...item } : item, includeRecipe);
+    drawSticker(canvas.getContext('2d'), style, d, includeRecipe, orientation, w, h, transparent);
+    return canvas.toDataURL('image/png', 1.0);
+  } finally {
+    releaseCanvas(canvas);
+  }
 }
 
 // Aliases kept for older call sites

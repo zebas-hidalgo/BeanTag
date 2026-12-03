@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ClipboardCopy, Share2, X } from 'lucide-react';
 import CardStylePicker from './CardStylePicker';
 import { DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
@@ -21,18 +22,30 @@ export default function StickerShareModal({
   onShareNative,
   onCopyText
 }) {
-  if (!shareImage) return null;
+  useEffect(() => {
+    if (!shareImage || typeof document === 'undefined') return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [shareImage, onClose]);
+
+  if (!shareImage || typeof document === 'undefined') return null;
 
   const isError = /error|no se pudo/i.test(shareStatus || '');
 
-  return (
+  return createPortal(
     <div
       style={{
         position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.85)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        zIndex: 'var(--z-modal)',
+        backgroundColor: 'rgba(0, 0, 0, 0.86)',
+        zIndex: 'calc(var(--z-modal) + 10)',
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'flex-start',
@@ -191,9 +204,9 @@ export default function StickerShareModal({
             onClick={async () => {
               try {
                 const how = await copyOrShareImage(shareImage, 'beantag-sticker.png');
-                if (STICKER_HINTS[how]) setShareStatus(STICKER_HINTS[how]);
+                if (STICKER_HINTS[how]) setShareStatus?.(STICKER_HINTS[how]);
               } catch (err) {
-                setShareStatus('No se pudo copiar ni compartir: ' + (err.message || err));
+                setShareStatus?.('No se pudo copiar ni compartir: ' + (err.message || err));
               }
             }}
           >
@@ -221,6 +234,7 @@ export default function StickerShareModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

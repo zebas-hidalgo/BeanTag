@@ -6,7 +6,7 @@ import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw
 import { stripEmojis, RenderScaChips } from '../utils/scaIcons';
 import { apiUrl } from '../utils/api';
 import { generateRecipeCardImage, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
-import { copyOrShareImage, STICKER_HINTS } from '../utils/clipboard';
+import { copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { parseGrindToMicrons } from '../utils/grinders';
 import StickerShareModal from './StickerShareModal';
 import { MethodIcon } from './icons/CoffeeIcons';
@@ -93,6 +93,7 @@ export default function BrewHistory({
     }
   });
   const textureRef = useRef(null);
+  const shareSeqRef = useRef(0);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [methodFilter, setMethodFilter] = useState('Todos');
@@ -181,6 +182,8 @@ export default function BrewHistory({
   };
 
   const exportRecipeAsImage = async (recipe, templateOverride, includeRecipeOverride, formatOverride, transparentOverride, orientationOverride) => {
+    if (!recipe) return;
+    const seq = ++shareSeqRef.current;
     const currentTpl = templateOverride || shareTemplate || DEFAULT_CARD_STYLE;
     const incRecipe = includeRecipeOverride !== undefined ? includeRecipeOverride : shareIncludeRecipe;
     const currentFormat = formatOverride !== undefined ? formatOverride : shareFormat;
@@ -188,19 +191,19 @@ export default function BrewHistory({
     const currentOrientation = orientationOverride !== undefined ? orientationOverride : stickerOrientation;
 
     setShareStatus(currentFormat === 'sticker' ? 'Generando Sticker Story...' : 'Generando tarjeta en Ultra-HD...');
-    setShareImage(null);
 
     try {
       let dataUrl;
       if (currentFormat === 'sticker') {
         dataUrl = await generateCoffeeStickerImage(recipe, { template: currentTpl, transparent: isTransparent, orientation: currentOrientation, includeRecipe: incRecipe });
-        setShareStatus('Sticker Story generado con éxito');
       } else {
         dataUrl = await generateRecipeCardImage(recipe, currentTpl, incRecipe);
-        setShareStatus('Tarjeta generada con éxito');
       }
+      if (seq !== shareSeqRef.current) return;
       setShareImage(dataUrl);
+      setShareStatus(currentFormat === 'sticker' ? 'Sticker Story generado con éxito' : 'Tarjeta generada con éxito');
     } catch (err) {
+      if (seq !== shareSeqRef.current) return;
       console.error("Canvas export error:", err);
       setShareStatus('Error al generar imagen: ' + err.message);
     }
@@ -215,13 +218,16 @@ export default function BrewHistory({
     const filename = `${baseName}_${suffix}.png`;
 
     try {
-      const how = await copyOrShareImage(shareImage, filename);
+      const how = await shareImageNative(shareImage, {
+        filename,
+        title: selectedRecipe.batch_name || 'BeanTag'
+      });
       if (how === 'cancelled') {
         setShareStatus('Compartido cancelado por el usuario.');
-      } else if (STICKER_HINTS[how]) {
-        setShareStatus(STICKER_HINTS[how]);
+      } else if (how === 'shared') {
+        setShareStatus(STICKER_HINTS.shared);
       } else {
-        setShareStatus('Descarga iniciada.');
+        setShareStatus(STICKER_HINTS.downloaded);
       }
     } catch (e) {
       console.error('[BeanTag] Share failed', e);

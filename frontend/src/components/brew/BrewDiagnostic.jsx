@@ -77,7 +77,7 @@ export default function BrewDiagnostic({
     if (!saved) { setSticker(null); return undefined; }
     let alive = true;
     generateCoffeeStickerImage(
-      { ...recipe, brew_time: formatTime(elapsedSeconds), batch },
+      { ...recipe, water_total_g: recipe?.water_total_g || recipe?.dose_out_g || waterG, brew_time: formatTime(elapsedSeconds), batch },
       { template: readStickerStyle(), orientation: 'horizontal', includeRecipe: true }
     )
       .then((url) => { if (alive) setSticker(url); })
