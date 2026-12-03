@@ -752,7 +752,7 @@ export default function BrewGuideModal({
                   width: '6px',
                   height: '6px',
                   borderRadius: '50%',
-                  background: isMuted ? 'var(--bad, #EF4444)' : 'var(--accent)'
+                  background: isMuted ? 'var(--bad)' : 'var(--accent)'
                 }}
               />
             )}
@@ -994,7 +994,7 @@ export default function BrewGuideModal({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    fontSize: '10px',
+                    fontSize: '11.5px',
                     fontWeight: 700,
                     letterSpacing: '0.1em',
                     textTransform: 'uppercase',
@@ -1046,7 +1046,7 @@ export default function BrewGuideModal({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        fontSize: '10px',
+                        fontSize: '11.5px',
                         fontWeight: 700,
                         letterSpacing: '0.1em',
                         textTransform: 'uppercase',
@@ -1237,9 +1237,9 @@ export default function BrewGuideModal({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '3px',
-                        padding: '2px 7px',
+                        padding: '3px 8px',
                         borderRadius: 'var(--r-pill)',
-                        fontSize: '10px',
+                        fontSize: '11.5px',
                         fontWeight: 700,
                         backgroundColor: currentStage.valve === 'closed'
                           ? 'var(--valve-closed-bg)'

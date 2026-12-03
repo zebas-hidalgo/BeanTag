@@ -478,7 +478,7 @@ export default function QuickBrewView({
     <div className="soft-fade-in" style={{ paddingBottom: '24px' }}>
       {/* Editorial Top Header (first-level tab — no redundant Back button) */}
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
-        <h2 className="bt-page-title" style={{ margin: 0, fontSize: '24px', fontVariationSettings: '"opsz" 72' }}>Preparación Rápida</h2>
+        <h2 className="bt-page-title" style={{ margin: 0, fontVariationSettings: '"opsz" 72' }}>Preparación Rápida</h2>
         <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', padding: '3px 9px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)' }}>
           {outputMode === 'cups' ? `Ref. ${CUP_ML} ml/taza` : 'Modo manual'}
         </span>
@@ -704,7 +704,7 @@ export default function QuickBrewView({
                   }}
                 >
                   <span>{n} {isEspresso ? (n === 1 ? 'shot' : 'shots') : (n === 1 ? 'taza' : 'tazas')}</span>
-                  <small style={{ fontSize: '10px', opacity: 0.78, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
+                  <small style={{ fontSize: '11.5px', opacity: 0.78, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
                     {isEspresso ? `${n * 36}g` : `${n * CUP_ML} ml`}
                   </small>
                 </button>
@@ -1001,7 +1001,7 @@ export default function QuickBrewView({
                               gap: '3px',
                               padding: '2px 7px',
                               borderRadius: 'var(--r-pill)',
-                              fontSize: '10px',
+                              fontSize: '11.5px',
                               fontWeight: 700,
                               background: p.valve === 'closed'
                                 ? 'var(--valve-closed-bg)'
@@ -1184,9 +1184,9 @@ export default function QuickBrewView({
                   {tunerPreview.diagnosis !== 'balanced' && (
                     <button
                       type="button"
-                      className="btn-candy primary"
+                      className="barista-btn-primary"
                       onClick={handleApplyTuning}
-                      style={{ padding: '5px 10px', fontSize: '11px', fontWeight: 700, margin: 0 }}
+                      style={{ minHeight: '44px', padding: '8px 14px', fontSize: '12px', margin: 0 }}
                     >
                       Aplicar ajuste
                     </button>

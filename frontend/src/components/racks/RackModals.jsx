@@ -74,7 +74,7 @@ export function NewRackModal({ handleCreateRack, newRackName, setNewRackName, se
                 type="button"
                 className="barista-btn-secondary"
                 onClick={() => setShowCreateModal(false)}
-                style={{ minHeight: '42px', padding: '0 16px', margin: 0 }}
+                style={{ minHeight: '44px', padding: '0 16px', margin: 0 }}
               >
                 Cancelar
               </button>
@@ -82,7 +82,7 @@ export function NewRackModal({ handleCreateRack, newRackName, setNewRackName, se
                 type="submit"
                 disabled={!newRackName.trim()}
                 className="barista-btn-primary"
-                style={{ minHeight: '42px', padding: '0 18px', margin: 0, opacity: newRackName.trim() ? 1 : 0.5 }}
+                style={{ minHeight: '44px', padding: '0 18px', margin: 0, opacity: newRackName.trim() ? 1 : 0.5 }}
               >
                 Crear portatubos
               </button>
@@ -132,7 +132,7 @@ export function RenameRackModal({ editingRack, handleRenameRack, setEditingRack 
                 type="button"
                 className="barista-btn-secondary"
                 onClick={() => setEditingRack(null)}
-                style={{ minHeight: '42px', padding: '0 16px', margin: 0 }}
+                style={{ minHeight: '44px', padding: '0 16px', margin: 0 }}
               >
                 Cancelar
               </button>
@@ -140,7 +140,7 @@ export function RenameRackModal({ editingRack, handleRenameRack, setEditingRack 
                 type="submit"
                 disabled={!editingRack.name.trim()}
                 className="barista-btn-primary"
-                style={{ minHeight: '42px', padding: '0 18px', margin: 0, opacity: editingRack.name.trim() ? 1 : 0.5 }}
+                style={{ minHeight: '44px', padding: '0 18px', margin: 0, opacity: editingRack.name.trim() ? 1 : 0.5 }}
               >
                 Guardar
               </button>

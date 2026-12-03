@@ -91,7 +91,7 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
   });
 
   return (
-    <div style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'hidden' }}>
+    <div style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'hidden', paddingBottom: currentUser ? '72px' : '16px' }}>
       
       {/* Selector segmentado: Lotes vs Portatubos */}
       <div className="bt-seg" role="tablist" aria-label="Vista de inventario" style={{ marginBottom: '14px' }}>
@@ -142,8 +142,8 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                minHeight: '32px',
-                padding: '0 12px',
+                minHeight: '44px',
+                padding: '0 14px',
                 borderRadius: 'var(--r-pill)',
                 border: '1px solid var(--line)',
                 background: (showFilters || searchQuery || filterMode !== 'all') ? 'var(--fill-strong)' : 'var(--surface)',
@@ -324,6 +324,7 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
               </p>
               {!showFinished && (
                 <button
+                  type="button"
                   className="btn-candy primary"
                   onClick={!currentUser && onRequireAuth ? onRequireAuth : onCreateTrigger}
                   style={{ margin: '0 auto', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', fontSize: '12px' }}

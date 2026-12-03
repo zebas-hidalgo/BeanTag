@@ -130,7 +130,7 @@ main {
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
-  padding: 16px 20px calc(88px + env(safe-area-inset-bottom) + var(--kb-height, 0px)) 20px;
+  padding: 16px 16px calc(104px + env(safe-area-inset-bottom) + var(--kb-height, 0px)) 16px;
 }
 
 body.keyboard-open .bt-nav,
@@ -388,14 +388,18 @@ body.keyboard-open .bt-fab {
 
 /* Modern Sleek Buttons */
 .btn-candy {
-  background-color: var(--surface, var(--barista-bg-surface));
-  border: 1px solid color-mix(in oklab, var(--line, var(--barista-border-hairline)) 65%, transparent);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--r-pill, 9999px);
   padding: 10px 18px;
   min-height: 44px;
-  font-family: var(--font-heading);
-  font-weight: 600;
-  font-size: 13px;
+  min-width: 44px;
+  gap: var(--space-2, 8px);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-sm, 0.875rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
   cursor: pointer;
   color: var(--ink, var(--barista-text-primary));
   display: inline-flex;
@@ -407,8 +411,8 @@ body.keyboard-open .bt-fab {
 }
 
 .btn-candy:hover {
-  background-color: var(--barista-bg-elevated);
-  border-color: var(--barista-border-active);
+  background-color: var(--bg-subtle);
+  border-color: var(--border-strong);
   transform: translateY(-1px);
 }
 
@@ -417,16 +421,15 @@ body.keyboard-open .bt-fab {
 }
 
 .btn-candy.primary {
-  background-color: var(--barista-accent-honey);
-  color: var(--barista-on-accent);
-  font-weight: 600;
-  border: none;
-  box-shadow: var(--barista-shadow-honey);
+  background-color: var(--action);
+  color: var(--on-action);
+  font-weight: 700;
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-float);
 }
 
 .btn-candy.primary:hover {
-  background-color: var(--barista-accent-honey-hover);
-  filter: brightness(1.04);
+  background-color: color-mix(in oklab, var(--action) 88%, var(--accent));
   transform: translateY(-1px);
 }
 
@@ -435,35 +438,36 @@ body.keyboard-open .bt-fab {
 }
 
 .btn-candy.accent {
-  background-color: var(--barista-accent-mint-subtle);
-  color: var(--barista-accent-mint);
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+  border: 1px solid color-mix(in oklab, var(--ok) 30%, transparent);
 }
 
 .btn-candy.accent:hover {
-  background-color: rgba(16, 185, 129, 0.2);
+  background-color: color-mix(in oklab, var(--ok) 20%, transparent);
 }
 
 .btn-candy.secondary {
-  background-color: var(--barista-bg-surface);
-  color: var(--barista-text-primary);
-  border: 1.5px solid var(--barista-border-hairline);
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
 }
 
 .btn-candy.secondary:hover {
-  background-color: var(--barista-bg-elevated);
-  border-color: var(--barista-border-active);
+  background-color: var(--bg-subtle);
+  border-color: var(--border-strong);
   transform: translateY(-1px);
 }
 
 .btn-candy.danger {
-  background-color: var(--barista-accent-danger-bg);
-  color: var(--barista-accent-danger-text);
-  border: 1px solid rgba(239, 68, 68, 0.25);
+  background-color: var(--bad-bg);
+  color: var(--bad-text);
+  border: 1px solid color-mix(in oklab, var(--bad) 32%, transparent);
 }
 
 .btn-candy.danger:hover {
-  background-color: #FCA5A5;
+  background-color: color-mix(in oklab, var(--bad) 22%, transparent);
+  border-color: var(--bad);
   transform: translateY(-1px);
 }
 
@@ -479,7 +483,7 @@ body.keyboard-open .bt-fab {
   border: 1px solid var(--barista-border-hairline);
   background-color: var(--barista-bg-surface);
   padding: 8px 14px;
-  min-height: 40px;
+  min-height: 44px;
   font-family: var(--font-heading);
   font-weight: 700;
   font-size: 12px;
@@ -529,7 +533,7 @@ body.keyboard-open .bt-fab {
   border-radius: var(--r-tile, 16px);
   padding: 10px 14px;
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: 16px;
   box-sizing: border-box;
   color: var(--ink, var(--barista-text-primary));
   transition: transform 180ms ease, opacity 180ms ease, background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
@@ -555,7 +559,7 @@ input[type="date"].candy-input::-webkit-date-and-time-value {
   text-align: left;
   min-height: 18px;
   font-family: var(--font-body);
-  font-size: 13.5px;
+  font-size: 15px;
 }
 
 /* Styled calendar icon button inside input */
@@ -620,9 +624,20 @@ input[type="date"].candy-input::-webkit-calendar-picker-indicator:hover {
   border-radius: var(--barista-radius-md);
   padding: 0 var(--barista-space-12);
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: 16px;
   box-sizing: border-box;
   transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+@media (max-width: 600px) {
+  input.candy-input,
+  select.candy-input,
+  textarea.candy-input,
+  input.barista-input,
+  select.barista-input,
+  textarea.barista-input {
+    font-size: 16px;
+  }
 }
 
 .barista-input:focus-visible {
@@ -955,9 +970,10 @@ input[type="date"].candy-input::-webkit-calendar-picker-indicator:hover {
 }
 
 .toast-close-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 44px;
+  height: 44px;
+  margin: -6px -6px -6px 0;
+  border-radius: var(--r-pill, 9999px);
   border: none;
   background: transparent;
   color: var(--ink-muted, var(--color-text-muted));
@@ -1644,10 +1660,10 @@ body.keyboard-open .bento-modal-overlay {
     letter-spacing: 1px !important;
   }
   .app-bar-btn {
-    padding: 3px 6px;
+    padding: 6px 10px;
     font-size: 12px;
-    min-height: 28px;
-    gap: 2px !important;
+    min-height: 44px;
+    gap: 4px !important;
   }
 }
 
@@ -1924,8 +1940,8 @@ body.keyboard-open .bento-modal-overlay {
   flex: 1;
   border: 1px solid transparent;
   background: transparent;
-  padding: 8px 10px;
-  min-height: 38px;
+  padding: 10px 12px;
+  min-height: 44px;
   font-family: var(--font-heading);
   font-size: 12px;
   font-weight: 600;

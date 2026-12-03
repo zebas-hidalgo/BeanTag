@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { Nfc, CheckCircle2, AlertCircle, Info, X, Scale } from 'lucide-react';
 import { useSharedTimemoreScale } from './context/TimemoreScaleContext';
 import Inventory from './components/Inventory';
@@ -603,22 +604,22 @@ export default function App() {
     success: {
       title: 'Listo',
       icon: <CheckCircle2 size={17} strokeWidth={2.3} />,
-      badgeBg: 'rgba(16, 185, 129, 0.14)',
-      badgeColor: '#10B981',
-      accentBorder: 'rgba(16, 185, 129, 0.32)'
+      badgeBg: 'var(--ok-bg)',
+      badgeColor: 'var(--ok-text)',
+      accentBorder: 'color-mix(in oklab, var(--ok) 32%, transparent)'
     },
     error: {
       title: 'Aviso',
       icon: <AlertCircle size={17} strokeWidth={2.3} />,
-      badgeBg: 'rgba(239, 68, 68, 0.14)',
-      badgeColor: '#EF4444',
-      accentBorder: 'rgba(239, 68, 68, 0.32)'
+      badgeBg: 'var(--bad-bg)',
+      badgeColor: 'var(--bad-text)',
+      accentBorder: 'color-mix(in oklab, var(--bad) 32%, transparent)'
     },
     info: {
       title: 'BeanTag',
       icon: <Info size={17} strokeWidth={2.3} />,
-      badgeBg: 'rgba(217, 119, 6, 0.14)',
-      badgeColor: 'var(--color-crimson)',
+      badgeBg: 'var(--accent-bg)',
+      badgeColor: 'var(--accent-text)',
       accentBorder: 'var(--line, var(--border-color))'
     }
   };
@@ -858,9 +859,25 @@ export default function App() {
         );
       })()}
 
-      {deleteModal.visible && (
-        <div className="bento-modal-overlay" style={{ zIndex: 'var(--z-modal)' }} role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" onKeyDown={(e) => { if (e.key === 'Escape') setDeleteModal({ visible: false, batchId: null, batchName: '' }); }} tabIndex={-1}>
-          <div className="candy-card animate-entrance" style={{ maxWidth: '340px', padding: '20px', margin: 'auto', textAlign: 'center' }}>
+      {deleteModal.visible && typeof document !== 'undefined' && createPortal(
+        <div
+          className="bento-modal-overlay"
+          style={{
+            zIndex: 'var(--z-modal)',
+            padding: 'calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px'
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-modal-title"
+          onClick={() => setDeleteModal({ visible: false, batchId: null, batchName: '' })}
+          onKeyDown={(e) => { if (e.key === 'Escape') setDeleteModal({ visible: false, batchId: null, batchName: '' }); }}
+          tabIndex={-1}
+        >
+          <div
+            className="candy-card static animate-entrance"
+            style={{ maxWidth: '340px', width: '100%', padding: '20px', margin: 'auto', textAlign: 'center', cursor: 'default' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h4 id="delete-modal-title" style={{ margin: '0 0 8px 0', fontFamily: 'var(--font-heading)' }}>¿Eliminar este Lote?</h4>
             <p style={{ fontSize: '13px', color: 'var(--color-text-muted)', marginBottom: '16px' }}>
               Se eliminará "{deleteModal.batchName}" y todo su historial de tubos. Esta acción no se puede deshacer.
@@ -884,7 +901,8 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <Suspense fallback={null}>

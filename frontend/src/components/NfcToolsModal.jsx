@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Nfc, RefreshCw, Trash2, Copy, X, CheckCircle, Smartphone, Share2, ExternalLink, Search, Eraser, HelpCircle } from 'lucide-react';
 import { copyToClipboard } from '../utils/clipboard';
 import { apiUrl } from '../utils/api';
@@ -174,7 +175,21 @@ export default function NfcToolsModal({ onClose, batches: propBatches, showToast
     }
   };
 
-  return (
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => { if (e.key === 'Escape') onClose?.(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -183,11 +198,10 @@ export default function NfcToolsModal({ onClose, batches: propBatches, showToast
       tabIndex={-1}
       style={{
         position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: 'rgba(18, 10, 8, 0.65)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
+        backgroundColor: 'rgba(18, 10, 8, 0.72)',
         zIndex: 'var(--z-modal)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '16px', boxSizing: 'border-box',
+        padding: 'calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px',
+        boxSizing: 'border-box',
         overflowY: 'auto',
         WebkitOverflowScrolling: 'touch'
       }}
@@ -200,7 +214,8 @@ export default function NfcToolsModal({ onClose, batches: propBatches, showToast
         WebkitOverflowScrolling: 'touch',
         margin: 'auto',
         display: 'flex', flexDirection: 'column', gap: '14px',
-        animation: 'softFadeIn 200ms ease-out'
+        animation: 'softFadeIn 200ms ease-out',
+        cursor: 'default'
       }} onClick={e => e.stopPropagation()}>
         
         {/* Header */}
@@ -209,8 +224,8 @@ export default function NfcToolsModal({ onClose, batches: propBatches, showToast
             <Nfc size={18} color="var(--color-crimson)" />
             Herramientas NFC {isIos ? '(iPhone / iOS)' : ''}
           </h3>
-          <button type="button" className="btn-candy" style={{ minWidth: '44px', minHeight: '44px', padding: '6px 10px', margin: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose} aria-label="Cerrar modal de herramientas NFC">
-            <X size={16} />
+          <button type="button" className="bt-icon-btn" onClick={onClose} aria-label="Cerrar modal de herramientas NFC">
+            <X size={18} />
           </button>
         </div>
 
@@ -454,6 +469,7 @@ export default function NfcToolsModal({ onClose, batches: propBatches, showToast
         )}
 
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

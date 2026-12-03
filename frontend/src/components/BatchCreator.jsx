@@ -434,6 +434,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
         <button 
+          type="button"
           className="btn-candy" 
           onClick={handleCancel} 
           aria-label="Cancelar y volver"
@@ -479,16 +480,16 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
           <h4 className="bt-section-title" style={{ margin: '0 0 14px' }}>Lo básico</h4>
           <div className="form-group">
               <label htmlFor="bt-batchcreator-1" className="barista-label">Nombre del Café</label>
-              <input id="bt-batchcreator-1" aria-label="Nombre del Café" className="candy-input" value={name} onChange={(e) => setName(e.target.value)} type="text" required placeholder="Ej. Pink Bourbon" style={{ minHeight: '44px', fontSize: '13px' }} />
+              <input id="bt-batchcreator-1" aria-label="Nombre del Café" className="candy-input" value={name} onChange={(e) => setName(e.target.value)} type="text" required placeholder="Ej. Pink Bourbon" />
             </div>
           <div className="form-row">
             <div className="form-group">
                 <label htmlFor="bt-batchcreator-3" className="barista-label">Origen</label>
-                <input id="bt-batchcreator-3" aria-label="Origen" className="candy-input" value={origin} onChange={(e) => setOrigin(e.target.value)} type="text" placeholder="Ej. Colombia" style={{ minHeight: '44px', fontSize: '13px' }} />
+                <input id="bt-batchcreator-3" aria-label="Origen" className="candy-input" value={origin} onChange={(e) => setOrigin(e.target.value)} type="text" placeholder="Ej. Colombia" />
               </div>
             <div className="form-group">
                 <label htmlFor="bt-batchcreator-8" className="barista-label">Tueste</label>
-                <select id="bt-batchcreator-8" aria-label="Tueste" className="candy-input" value={roastLevel} onChange={(e) => setRoastLevel(e.target.value)} style={{ minHeight: '44px', fontSize: '13px' }}>
+                <select id="bt-batchcreator-8" aria-label="Tueste" className="candy-input" value={roastLevel} onChange={(e) => setRoastLevel(e.target.value)}>
                   <option value="Claro">Claro</option>
                   <option value="Medio">Medio</option>
                   <option value="Oscuro">Oscuro</option>
@@ -497,7 +498,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
           </div>
           <div className="form-group">
                 <label htmlFor="bt-batchcreator-9" className="barista-label">Fecha de Tueste</label>
-                <input id="bt-batchcreator-9" aria-label="Fecha de Tueste" className="candy-input" value={roastDate} onChange={(e) => setRoastDate(e.target.value)} type="date" style={{ minHeight: '44px', fontSize: '13px' }} />
+                <input id="bt-batchcreator-9" aria-label="Fecha de Tueste" className="candy-input" value={roastDate} onChange={(e) => setRoastDate(e.target.value)} type="date" />
               </div>
         </div>
 
@@ -549,7 +550,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                     )}
                     <div className="form-group">
                       <label htmlFor="bt-batchcreator-13" className="barista-label">Gramos por Tubo</label>
-                      <input id="bt-batchcreator-13" aria-label="Gramos por Tubo" className="candy-input" value={doseWeight} onChange={(e) => setDoseWeight(e.target.value)} type="text" inputMode="decimal" style={{ minHeight: '44px', fontSize: '13px' }} />
+                      <input id="bt-batchcreator-13" aria-label="Gramos por Tubo" className="candy-input" value={doseWeight} onChange={(e) => setDoseWeight(e.target.value)} type="text" inputMode="decimal" />
                     </div>
                   </div>
                   <div style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--color-crimson)', marginTop: '10px', textAlign: 'center' }}>
@@ -570,7 +571,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                       onChange={(e) => setBagWeight(e.target.value)}
                       type="number"
                       inputMode="decimal"
-                      style={{ minHeight: '44px', fontSize: '15px', fontWeight: 'bold' }}
+                      style={{ fontWeight: 'bold' }}
                     />
                     <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                       {[100, 250, 500, 1000].map(preset => (
@@ -580,9 +581,9 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                           className="btn-candy"
                           onClick={() => setBagWeight(preset)}
                           style={{
-                            padding: '4px 10px',
-                            minHeight: '30px',
-                            fontSize: '11px',
+                            padding: '8px 12px',
+                            minHeight: '44px',
+                            fontSize: '12px',
                             fontWeight: '700',
                             borderColor: Number(bagWeight) === preset ? 'var(--color-crimson)' : undefined
                           }}
@@ -597,7 +598,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                           onClick={() => {
                             if (scale.weightG > 0) setBagWeight(Math.round(scale.weightG * 10) / 10);
                           }}
-                          style={{ padding: '4px 10px', minHeight: '30px', fontSize: '11px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          style={{ padding: '8px 12px', minHeight: '44px', fontSize: '12px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         >
                           <Scale size={12} />
                           <span>Usar Timemore Dot ({Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'}g)</span>
@@ -608,7 +609,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                           className="btn-candy"
                           disabled={scale.connecting}
                           onClick={() => scale.connect().catch((err) => { if (showToast && err?.message) showToast(err.message, { type: 'error' }); })}
-                          style={{ padding: '4px 10px', minHeight: '44px', fontSize: '11px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          style={{ padding: '8px 12px', minHeight: '44px', fontSize: '12px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         >
                           <Scale size={12} />
                           <span>{scale.connecting ? 'Conectando…' : 'Conectar Timemore Dot'}</span>
@@ -628,7 +629,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                         onChange={(e) => setRemainingBagWeight(e.target.value)}
                         type="number"
                         inputMode="decimal"
-                        style={{ minHeight: '44px', fontSize: '15px', fontWeight: 'bold' }}
+                        style={{ fontWeight: 'bold' }}
                       />
                       {scale.connected && (
                         <div style={{ marginTop: '6px', display: 'flex', gap: '6px' }}>
@@ -669,7 +670,6 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                       type="text"
                       inputMode="decimal"
                       placeholder="18.0g"
-                      style={{ minHeight: '44px', fontSize: '13px' }}
                     />
                   </div>
                   <div style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--color-crimson)', marginTop: '10px', textAlign: 'center' }}>
@@ -709,31 +709,31 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
             <div className="form-row">
               <div className="form-group">
               <label htmlFor="bt-batchcreator-2" className="barista-label">Productor / Finca</label>
-              <input id="bt-batchcreator-2" aria-label="Productor / Finca" className="candy-input" value={producer} onChange={(e) => setProducer(e.target.value)} type="text" placeholder="Ej. Nestor Lasso / El Diviso" style={{ minHeight: '44px', fontSize: '13px' }} />
+              <input id="bt-batchcreator-2" aria-label="Productor / Finca" className="candy-input" value={producer} onChange={(e) => setProducer(e.target.value)} type="text" placeholder="Ej. Nestor Lasso / El Diviso" />
             </div>
               <div className="form-group">
                 <label htmlFor="bt-batchcreator-7" className="barista-label">Tostador</label>
-                <input id="bt-batchcreator-7" aria-label="Tostador" className="candy-input" value={roaster} onChange={(e) => setRoaster(e.target.value)} type="text" placeholder="Ej. Coffee Circular" style={{ minHeight: '44px', fontSize: '13px' }} />
+                <input id="bt-batchcreator-7" aria-label="Tostador" className="candy-input" value={roaster} onChange={(e) => setRoaster(e.target.value)} type="text" placeholder="Ej. Coffee Circular" />
               </div>
             </div>
             <div className="form-row">
               <div className="form-group">
                 <label htmlFor="bt-batchcreator-4" className="barista-label">Varietal</label>
-                <input id="bt-batchcreator-4" aria-label="Varietal" className="candy-input" value={variety} onChange={(e) => setVariety(e.target.value)} type="text" placeholder="Ej. Bourbon" style={{ minHeight: '44px', fontSize: '13px' }} />
+                <input id="bt-batchcreator-4" aria-label="Varietal" className="candy-input" value={variety} onChange={(e) => setVariety(e.target.value)} type="text" placeholder="Ej. Bourbon" />
               </div>
               <div className="form-group">
                 <label htmlFor="bt-batchcreator-6" className="barista-label">Proceso</label>
-                <input id="bt-batchcreator-6" aria-label="Proceso" className="candy-input" value={process} onChange={(e) => setProcess(e.target.value)} type="text" placeholder="Ej. Anaeróbico" style={{ minHeight: '44px', fontSize: '13px' }} />
+                <input id="bt-batchcreator-6" aria-label="Proceso" className="candy-input" value={process} onChange={(e) => setProcess(e.target.value)} type="text" placeholder="Ej. Anaeróbico" />
               </div>
             </div>
             <div className="form-row">
               <div className="form-group">
                 <label htmlFor="bt-batchcreator-5" className="barista-label">Altitud</label>
-                <input id="bt-batchcreator-5" aria-label="Altitud" className="candy-input" value={altitude} onChange={(e) => setAltitude(e.target.value)} type="text" placeholder="Ej. 1800 msnm" style={{ minHeight: '44px', fontSize: '13px' }} />
+                <input id="bt-batchcreator-5" aria-label="Altitud" className="candy-input" value={altitude} onChange={(e) => setAltitude(e.target.value)} type="text" placeholder="Ej. 1800 msnm" />
               </div>
               <div className="form-group">
                 <label htmlFor="bt-batchcreator-10" className="barista-label">Fecha de Congelado</label>
-                <input id="bt-batchcreator-10" aria-label="Fecha de Congelado" className="candy-input" value={freezeDate} onChange={(e) => setFreezeDate(e.target.value)} type="date" style={{ minHeight: '44px', fontSize: '13px' }} />
+                <input id="bt-batchcreator-10" aria-label="Fecha de Congelado" className="candy-input" value={freezeDate} onChange={(e) => setFreezeDate(e.target.value)} type="date" />
               </div>
             </div>
             <div className="form-group">
@@ -754,7 +754,6 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                   min="0"
                   max="100"
                   placeholder="Ej. 87.5"
-                  style={{ minHeight: '44px', fontSize: '13px' }}
                 />
               </div>
             <div className="form-group" style={{ marginTop: '0px' }}>
@@ -882,7 +881,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                                     style={{
                                       '--note-icon': colors.border,
                                       padding: '8px 12px',
-                                      minHeight: '38px',
+                                      minHeight: '44px',
                                       fontFamily: 'var(--font-body)',
                                       fontSize: '12px',
                                       border: isSelected
@@ -919,7 +918,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
               </div>
             <div className="form-group">
                 <label htmlFor="bt-batchcreator-12" className="barista-label">Notas de Cata Adicionales</label>
-                <input id="bt-batchcreator-12" aria-label="Notas de Cata Adicionales" className="candy-input" value={notes} onChange={(e) => setNotes(e.target.value)} type="text" placeholder="Ej. Fresa, chocolate, cuerpo sedoso" style={{ minHeight: '44px', fontSize: '13px' }} />
+                <input id="bt-batchcreator-12" aria-label="Notas de Cata Adicionales" className="candy-input" value={notes} onChange={(e) => setNotes(e.target.value)} type="text" placeholder="Ej. Fresa, chocolate, cuerpo sedoso" />
               </div>
           </div>
           )}
@@ -937,7 +936,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
           <p style={{ fontSize: '12px', marginTop: 0 }}>Escribe este enlace en tus tags NFC usando la app "NFC Tools":</p>
           
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <input className="candy-input" value={generatedUrl} readOnly style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', flex: 1, minWidth: 0 }} />
+            <input className="candy-input" value={generatedUrl} readOnly style={{ fontFamily: 'var(--font-mono)', flex: 1, minWidth: 0 }} />
             <button type="button" className="btn-candy primary" style={{ margin: 0, flexShrink: 0, display: 'flex', alignItems: 'center', gap: '6px' }} onClick={copyUrl}>
               <ClipboardCopy size={16} strokeWidth={2.5} />
               Copiar

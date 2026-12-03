@@ -1309,7 +1309,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: '16px' }}>
           No pudimos encontrar los detalles del café especificado.
         </p>
-        <button className="btn-candy primary" onClick={onBack} style={{ margin: '0 auto', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px' }}>
+        <button type="button" className="btn-candy primary" onClick={onBack} style={{ margin: '0 auto', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 18px' }}>
           <ArrowLeft size={16} /> Volver al Inicio
         </button>
       </div>
@@ -1476,9 +1476,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       {/* Top Header - Row 1: Back Navigation + Compact iOS App handoff */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
         <button 
+          type="button"
           className="btn-candy" 
           onClick={onBack} 
-          style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', margin: 0, fontSize: '12px' }}
+          style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '10px 16px', margin: 0, fontSize: '13px' }}
         >
           <ArrowLeft size={16} strokeWidth={2.5} />
           <span>Volver</span>
@@ -1555,9 +1556,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
           </div>
           {!currentUser && onRequireAuth && (
             <button 
-              className="btn-candy primary"
+              type="button"
+              className="barista-btn-primary"
               onClick={onRequireAuth}
-              style={{ padding: '5px 10px', fontSize: '12px', whiteSpace: 'nowrap', margin: 0, fontWeight: 'bold' }}
+              style={{ minHeight: '44px', padding: '0 14px', fontSize: '12px', whiteSpace: 'nowrap', margin: 0 }}
             >
               Acceder
             </button>
@@ -1702,15 +1704,15 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                 padding: scale.connected ? '9px 12px' : '4px 2px',
                 marginBottom: '12px',
                 borderRadius: 'var(--r-control)',
-                background: scale.connected ? 'rgba(16, 185, 129, 0.08)' : 'transparent',
-                border: scale.connected ? '1.5px solid var(--ok, #10B981)' : 'none',
+                background: scale.connected ? 'var(--ok-bg)' : 'transparent',
+                border: scale.connected ? '1.5px solid var(--ok)' : 'none',
                 fontSize: '12px'
               }}
             >
               {scale.connected ? (
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <Scale size={15} style={{ color: 'var(--ok, #10B981)' }} />
+                    <Scale size={15} style={{ color: 'var(--ok)' }} />
                     <strong style={{ color: 'var(--ink)' }}>{scale.deviceName || 'Timemore Dot'}</strong>
                     <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
                       {Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'} g
@@ -1804,13 +1806,13 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                   padding: '9px 12px',
                   marginBottom: '12px',
                   borderRadius: 'var(--r-control)',
-                  background: 'var(--ok-bg, rgba(16, 185, 129, 0.1))',
-                  border: '1px solid var(--ok, #10B981)',
+                  background: 'var(--ok-bg)',
+                  border: '1px solid var(--ok)',
                   fontSize: '12px',
                   color: 'var(--ink)'
                 }}
               >
-                <Check size={15} style={{ color: 'var(--ok, #10B981)', flexShrink: 0 }} />
+                <Check size={15} style={{ color: 'var(--ok)', flexShrink: 0 }} />
                 <span>
                   <strong>Dosis ya descontada</strong>
                   {consumedFromRack && consumedFromRack.rackName
@@ -2265,14 +2267,14 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                     readOnly
                     aria-label="Enlace directo App iOS"
                     className="candy-input"
-                    style={{ flex: 1, minWidth: 0, fontSize: '12px', fontFamily: 'var(--font-mono)', margin: 0, padding: '6px' }}
+                    style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono)', margin: 0, padding: '8px 10px' }}
                     value={appDeepLinkUrl}
                     onClick={(e) => e.target.select()}
                   />
                   <button
                     type="button"
-                    className="btn-candy primary"
-                    style={{ padding: '6px 12px', fontSize: '12px', whiteSpace: 'nowrap', margin: 0 }}
+                    className="barista-btn-primary"
+                    style={{ minHeight: '44px', padding: '0 14px', fontSize: '12px', whiteSpace: 'nowrap', margin: 0 }}
                     onClick={handleCopyDeepLink}
                   >
                     Copiar App
@@ -2292,14 +2294,14 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                     readOnly 
                     aria-label="Enlace directo del lote"
                     className="candy-input" 
-                    style={{ flex: 1, minWidth: 0, fontSize: '12px', margin: 0, padding: '6px' }}
+                    style={{ flex: 1, minWidth: 0, margin: 0, padding: '8px 10px' }}
                     value={`${window.location.origin}/beantag/?batch=${encodeURIComponent(batch.id)}&action=new_brew`}
                     onClick={(e) => e.target.select()}
                   />
                   <button 
                     type="button" 
                     className="barista-btn-secondary" 
-                    style={{ padding: '6px 12px', fontSize: '12px', whiteSpace: 'nowrap', margin: 0 }}
+                    style={{ minHeight: '44px', padding: '0 14px', fontSize: '12px', whiteSpace: 'nowrap', margin: 0 }}
                     onClick={handleWriteNfc}
                   >
                     Copiar Web

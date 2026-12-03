@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Mail, Lock, User, LogIn, UserPlus, Sparkles, AlertCircle, KeyRound } from 'lucide-react';
 import { apiUrl } from '../utils/api';
 
@@ -191,19 +192,35 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
   };
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || typeof document === 'undefined') return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
-    <div className="bento-modal-overlay" onClick={onClose} style={{ zIndex: 'var(--z-modal)' }} role="dialog" aria-modal="true" aria-label="Iniciar sesión" tabIndex={-1}>
-      <div className="candy-card animate-entrance" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px', width: '100%', padding: '20px 18px', margin: 'auto', background: 'var(--color-surface)', boxSizing: 'border-box' }}>
+  return createPortal(
+    <div
+      className="bento-modal-overlay"
+      onClick={onClose}
+      style={{
+        zIndex: 'var(--z-modal)',
+        padding: 'calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px'
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Iniciar sesión"
+      tabIndex={-1}
+    >
+      <div className="candy-card static animate-entrance" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px', width: '100%', padding: '20px 18px', margin: 'auto', background: 'var(--color-surface)', boxSizing: 'border-box', cursor: 'default' }}>
         
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
@@ -218,24 +235,24 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
               </p>
             </div>
           </div>
-          <button aria-label="Cerrar" type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-            <X size={20} color="var(--color-text-muted)" />
+          <button aria-label="Cerrar" type="button" className="bt-icon-btn" onClick={onClose}>
+            <X size={18} />
           </button>
         </div>
 
         {errorMsg && (
           <div style={{
-            background: 'rgba(239, 68, 68, 0.08)',
-            color: 'var(--ink, var(--color-text))',
+            background: 'var(--bad-bg)',
+            color: 'var(--bad-text)',
             padding: '10px 12px',
             borderRadius: '12px',
             fontSize: '12.5px',
             marginBottom: '14px',
             fontWeight: '600',
-            border: '1px solid rgba(239, 68, 68, 0.28)'
+            border: '1px solid color-mix(in oklab, var(--bad) 32%, transparent)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <AlertCircle size={16} color="#EF4444" style={{ flexShrink: 0 }} />
+              <AlertCircle size={16} style={{ color: 'var(--bad)', flexShrink: 0 }} />
               <span>{errorMsg}</span>
             </div>
             {isGoogleOnlyError && (
@@ -246,8 +263,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
                   setErrorMsg('');
                   setIsGoogleOnlyError(false);
                 }}
-                className="btn-candy secondary"
-                style={{ width: '100%', marginTop: '8px', fontSize: '12px', padding: '8px 10px', background: 'var(--surface)', color: 'var(--ink)', borderColor: 'var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                className="barista-btn-secondary"
+                style={{ width: '100%', marginTop: '8px', fontSize: '12px', padding: '8px 10px' }}
               >
                 <KeyRound size={14} />
                 <span>Asignar contraseña a este correo en "Crear Cuenta"</span>
@@ -302,28 +319,22 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
         )}
 
         {/* Tab Switcher for Email Auth */}
-        <div style={{ display: 'flex', background: 'var(--color-bg)', borderRadius: 'var(--r-control)', padding: '4px', marginBottom: '14px' }}>
+        <div className="bt-seg" role="tablist" aria-label="Modo de acceso" style={{ marginBottom: '14px' }}>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
+            className={`bt-seg-btn${mode === 'login' ? ' is-active' : ''}`}
             onClick={() => { setMode('login'); setErrorMsg(''); setIsGoogleOnlyError(false); }}
-            style={{
-              flex: 1, padding: '7px', borderRadius: 'var(--r-control)', border: 'none', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer',
-              background: mode === 'login' ? 'var(--color-surface)' : 'transparent',
-              color: mode === 'login' ? 'var(--color-crimson)' : 'var(--color-text-muted)',
-              boxShadow: mode === 'login' ? '0 2px 4px rgba(0,0,0,0.08)' : 'none'
-            }}
           >
             Iniciar Sesión
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
+            className={`bt-seg-btn${mode === 'register' ? ' is-active' : ''}`}
             onClick={() => { setMode('register'); setErrorMsg(''); setIsGoogleOnlyError(false); }}
-            style={{
-              flex: 1, padding: '7px', borderRadius: 'var(--r-control)', border: 'none', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer',
-              background: mode === 'register' ? 'var(--color-surface)' : 'transparent',
-              color: mode === 'register' ? 'var(--color-crimson)' : 'var(--color-text-muted)',
-              boxShadow: mode === 'register' ? '0 2px 4px rgba(0,0,0,0.08)' : 'none'
-            }}
           >
             Crear Cuenta
           </button>
@@ -338,7 +349,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
                 <User size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
                 <input id="bt-authmodal-1" aria-label="Tu Nombre"
                   type="text" className="candy-input" placeholder="Tu Nombre"
-                  style={{ paddingLeft: '34px', fontSize: '12px' }} value={name} onChange={(e) => setName(e.target.value)}
+                  style={{ paddingLeft: '36px' }} value={name} onChange={(e) => setName(e.target.value)}
                 />
               </div>
             </div>
@@ -350,7 +361,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
               <Mail size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
               <input id="bt-authmodal-2"
                 type="email" aria-label="Correo Electrónico" autoComplete="email" className="candy-input" placeholder="barista@ejemplo.com" required
-                style={{ paddingLeft: '34px', fontSize: '12px' }} value={email} onChange={(e) => setEmail(e.target.value)}
+                style={{ paddingLeft: '36px' }} value={email} onChange={(e) => setEmail(e.target.value)}
               />
             </div>
           </div>
@@ -361,21 +372,22 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
               <Lock size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
               <input id="bt-authmodal-3"
                 type="password" aria-label="Contraseña" autoComplete="current-password" className="candy-input" placeholder="••••••••" required
-                style={{ paddingLeft: '34px', fontSize: '12px' }} value={password} onChange={(e) => setPassword(e.target.value)}
+                style={{ paddingLeft: '36px' }} value={password} onChange={(e) => setPassword(e.target.value)}
               />
             </div>
           </div>
 
           <button
-            type="submit" className="btn-candy primary" disabled={loading}
-            style={{ width: '100%', marginTop: '4px', padding: '10px', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+            type="submit" className="barista-btn-primary" disabled={loading}
+            style={{ width: '100%', marginTop: '4px' }}
           >
             {mode === 'login' ? <LogIn size={16} /> : <UserPlus size={16} />}
-            {loading ? 'Procesando...' : (mode === 'login' ? 'Entrar con Correo' : 'Registrar Cuenta Gratis')}
+            <span>{loading ? 'Procesando...' : (mode === 'login' ? 'Entrar con Correo' : 'Registrar Cuenta Gratis')}</span>
           </button>
         </form>
 
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

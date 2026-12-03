@@ -394,7 +394,7 @@ export default function BatchRackAssignModal({
                     type="button"
                     className="barista-btn-secondary"
                     onClick={handleAutoFillRack}
-                    style={{ minHeight: '38px', padding: '0 14px', fontSize: '12.5px', display: 'inline-flex', alignItems: 'center', gap: '6px', margin: 0 }}
+                    style={{ minHeight: '44px', padding: '0 14px', fontSize: '12.5px', display: 'inline-flex', alignItems: 'center', gap: '6px', margin: 0 }}
                   >
                     <Sparkles size={14} />
                     <span>Autocompletar ({autoFillCount})</span>
@@ -410,7 +410,7 @@ export default function BatchRackAssignModal({
                     type="button"
                     className="barista-btn-ghost"
                     onClick={handleClearAll}
-                    style={{ minHeight: '36px', padding: '0 10px', fontSize: '12px', color: 'var(--bad)', display: 'inline-flex', alignItems: 'center', gap: '5px', margin: 0 }}
+                    style={{ minHeight: '44px', padding: '0 12px', fontSize: '12px', color: 'var(--bad)', display: 'inline-flex', alignItems: 'center', gap: '5px', margin: 0 }}
                   >
                     <Trash2 size={13} />
                     <span>Quitar todos</span>

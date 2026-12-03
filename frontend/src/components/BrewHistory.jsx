@@ -386,7 +386,7 @@ export default function BrewHistory({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="candy-input"
-              style={{ width: '100%', padding: searchTerm ? '11px 40px 11px 40px' : '11px 14px 11px 40px', fontSize: '14px', boxSizing: 'border-box', borderRadius: 'var(--r-pill)' }}
+              style={{ width: '100%', padding: searchTerm ? '11px 46px 11px 40px' : '11px 14px 11px 40px', boxSizing: 'border-box', borderRadius: 'var(--r-pill)' }}
             />
             {searchTerm && (
               <button
@@ -395,14 +395,14 @@ export default function BrewHistory({
                 onClick={() => setSearchTerm('')}
                 style={{
                   position: 'absolute',
-                  right: '4px',
+                  right: '0px',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  width: '36px',
-                  height: '36px',
+                  width: '44px',
+                  height: '44px',
                   borderRadius: '50%',
                   border: 'none',
-                  background: 'var(--fill)',
+                  background: 'transparent',
                   color: 'var(--ink-muted)',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -410,7 +410,7 @@ export default function BrewHistory({
                   cursor: 'pointer'
                 }}
               >
-                <X size={14} />
+                <X size={16} />
               </button>
             )}
           </div>
@@ -470,6 +470,7 @@ export default function BrewHistory({
               : (fetchError ? 'Verifica tu conexión e inténtalo de nuevo.' : 'Selecciona un café de tu inventario y registra tu primera preparación.')}
           </p>
           <button
+            type="button"
             className="btn-candy primary"
             style={{ margin: '0 auto' }}
             onClick={!currentUser && onRequireAuth ? onRequireAuth : (fetchError ? () => { setHistory(null); setReloadKey(k => k + 1); } : onNavigateToInventory)}
@@ -486,7 +487,7 @@ export default function BrewHistory({
           <button
             type="button"
             className="barista-btn-secondary"
-            style={{ margin: '0 auto', minHeight: '38px', fontSize: '12.5px' }}
+            style={{ margin: '0 auto', minHeight: '44px', fontSize: '12.5px' }}
             onClick={() => { setSearchTerm(''); setMethodFilter('Todos'); }}
           >
             Limpiar filtros
@@ -775,29 +776,27 @@ export default function BrewHistory({
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '18px', gap: '8px' }}>
-              <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', flex: 1 }}>
-                <button type="button" className="btn-candy" style={{ padding: '8px 10px', margin: 0, fontSize: '12px', color: 'var(--color-crimson)', borderColor: 'var(--color-crimson)', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => handleDeleteRecipe(selectedRecipe.id)}>
-                  <Trash2 size={12} strokeWidth={2.5} />
-                  Eliminar
-                </button>
-                <button 
-                  type="button" 
-                  className="btn-candy" 
-                  style={{ padding: '8px 10px', margin: 0, fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }} 
-                  onClick={() => handleOpenEdit(selectedRecipe)}
-                >
-                  <Edit3 size={12} strokeWidth={2.5} />
-                  Editar
-                </button>
-                <button type="button" className="btn-candy" style={{ padding: '8px 10px', margin: 0, fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => exportRecipeAsImage(selectedRecipe, shareTemplate, shareIncludeRecipe)}>
-                  <ImageIcon size={12} strokeWidth={2.5} />
-                  Exportar ticket
-                </button>
-                <button type="button" className="btn-candy primary" style={{ padding: '8px 10px', margin: 0, fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => setSelectedRecipe(null)}>
-                  Cerrar
-                </button>
-              </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginTop: '18px' }}>
+              <button type="button" className="barista-btn-danger" style={{ width: '100%', minHeight: '44px', fontSize: '12px' }} onClick={() => handleDeleteRecipe(selectedRecipe.id)}>
+                <Trash2 size={13} strokeWidth={2.3} />
+                <span>Eliminar</span>
+              </button>
+              <button
+                type="button"
+                className="barista-btn-secondary"
+                style={{ width: '100%', minHeight: '44px', fontSize: '12px' }}
+                onClick={() => handleOpenEdit(selectedRecipe)}
+              >
+                <Edit3 size={13} strokeWidth={2.3} />
+                <span>Editar</span>
+              </button>
+              <button type="button" className="barista-btn-secondary" style={{ width: '100%', minHeight: '44px', fontSize: '12px' }} onClick={() => exportRecipeAsImage(selectedRecipe, shareTemplate, shareIncludeRecipe)}>
+                <ImageIcon size={13} strokeWidth={2.3} />
+                <span>Exportar ticket</span>
+              </button>
+              <button type="button" className="barista-btn-primary" style={{ width: '100%', minHeight: '44px', fontSize: '12px' }} onClick={() => setSelectedRecipe(null)}>
+                <span>Cerrar</span>
+              </button>
             </div>
           </div>
         </div>,

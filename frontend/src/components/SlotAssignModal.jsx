@@ -363,7 +363,7 @@ export default function SlotAssignModal({
               className="barista-btn-ghost"
               disabled={isSubmitting}
               onClick={handleClear}
-              style={{ width: '100%', minHeight: '38px', fontSize: '12px', color: 'var(--bad)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0 }}
+              style={{ width: '100%', minHeight: '44px', fontSize: '12px', color: 'var(--bad)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0 }}
             >
               <Trash2 size={14} />
               <span>Vaciar ranura (sin descontar dosis)</span>

@@ -398,7 +398,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
             <button
               type="button"
               className="barista-btn-secondary"
-              style={{ minHeight: '38px', padding: '6px 14px', fontSize: '12.5px', color: 'var(--bad)' }}
+              style={{ minHeight: '44px', padding: '8px 14px', fontSize: '12.5px', color: 'var(--bad)' }}
               onClick={async () => {
                 if (await confirmDialog(`¿Cerrar la sesión de ${currentUser.name || 'tu cuenta'}?`, { okText: 'Cerrar sesión' })) {
                   onLogout();
@@ -413,7 +413,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
               <button
                 type="button"
                 className="barista-btn-primary"
-                style={{ minHeight: '38px', padding: '6px 16px', fontSize: '12.5px' }}
+                style={{ minHeight: '44px', padding: '8px 16px', fontSize: '12.5px' }}
                 onClick={onRequireAuth}
               >
                 <span>Iniciar sesión</span>
@@ -606,6 +606,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button 
+              type="button"
               className="btn-candy" 
               style={{ margin: 0, fontSize: '12px', padding: '10px 14px', minHeight: '44px', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }} 
               onClick={handleExportBackup}
@@ -614,6 +615,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
               JSON Backup
             </button>
             <button 
+              type="button"
               className="btn-candy" 
               style={{ margin: 0, fontSize: '12px', padding: '10px 14px', minHeight: '44px', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }} 
               onClick={handleExportCsv}
@@ -774,7 +776,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                   <button
                     type="button"
                     className="barista-btn-primary"
-                    style={{ width: '100%', minHeight: '42px', fontSize: '13px', marginTop: '4px' }}
+                    style={{ width: '100%', minHeight: '44px', fontSize: '13px', marginTop: '4px' }}
                     onClick={() => onSelectBatch(sommelierResult.recommended_batch_id)}
                   >
                     <span>Abrir y preparar este café</span>
@@ -847,6 +849,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                   </button>
                 </div>
                 <button 
+                  type="button"
                   onClick={handleSaveKey} 
                   className="btn-candy primary"
                   style={{ margin: 0, padding: '10px 18px', fontSize: '13px', whiteSpace: 'nowrap', minHeight: '44px', fontWeight: 'bold' }}
@@ -854,6 +857,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                   Guardar
                 </button>
                 <button 
+                  type="button"
                   onClick={handleTestGroq} 
                   disabled={testGroqLoading}
                   className="btn-candy"
@@ -982,6 +986,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
             </div>
             <div style={{ display: 'flex', gap: '10px' }}>
               <button 
+                type="button"
                 className="btn-candy" 
                 style={{ flex: 1, padding: '10px', margin: 0 }}
                 onClick={() => setPendingImportData(null)}
@@ -989,6 +994,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                 Cancelar
               </button>
               <button 
+                type="button"
                 className="btn-candy primary" 
                 style={{ flex: 1, padding: '10px', margin: 0 }}
                 onClick={confirmImportWithMode}
