@@ -43,8 +43,9 @@ export function parseStages(recipe) {
   const mLower = String(recipe?.method || '').toLowerCase();
   const isEspresso = mLower.includes('espresso');
   const isPulsar = mLower.includes('pulsar');
-  const isAeroPress = mLower.includes('aeropress') || mLower.includes('go');
+  const isAeroPress = mLower.includes('aeropress') || /\baeropress\s*go\b/.test(mLower);
   const isFrench = mLower.includes('prensa') || mLower.includes('french');
+  const hasValveMethod = isPulsar || mLower.includes('switch') || mLower.includes('clever');
 
   // Verify if existing recipe.pours matches the current method (accent-insensitive + phase_type aware)
   const hasValidMethodPours = Array.isArray(recipe?.pours) && recipe.pours.length > 0 && (() => {
@@ -124,9 +125,11 @@ export function parseStages(recipe) {
       const stepWater = Number.isFinite(parsedStep) ? parsedStep : Math.max(0, totalWater - runningWater);
       runningWater = totalWater;
 
-      // Extract valve configuration
-      let valve = p.valve;
-      if (!valve && isPulsar) {
+      // Extract valve configuration only for valve-equipped brewers
+      let valve = p.valve && p.valve !== 'none' ? p.valve : undefined;
+      if (!hasValveMethod) {
+        valve = undefined;
+      } else if (!valve && isPulsar) {
         valve = idx === 0 ? 'closed' : (idx === 1 ? 'half' : 'open');
       } else if (!valve) {
         const textToScan = `${p.label || ''} ${p.description || ''}`.toLowerCase();
@@ -141,6 +144,7 @@ export function parseStages(recipe) {
 
       return {
         step: p.step || idx + 1,
+        phase_type: p.phase_type || null,
         label: p.label || p.title || `Fase ${idx + 1}`,
         description: p.description || '',
         water_g: stepWater,
@@ -148,6 +152,7 @@ export function parseStages(recipe) {
         startSec,
         endSec,
         duration: Math.max(5, duration),
+        temp_c: Number.isFinite(Number(p.temp_c)) ? Math.round(Number(p.temp_c)) : null,
         valve
       };
     });

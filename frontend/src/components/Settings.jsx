@@ -1,16 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Moon, Sun, Download, Upload, Nfc, FileSpreadsheet, Activity, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Eye, EyeOff, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight } from 'lucide-react';
+import { Moon, Sun, Download, Upload, Nfc, FileSpreadsheet, Activity, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Eye, EyeOff, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight, Droplet } from 'lucide-react';
 import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
+import { WATER_PROFILES, getStoredWaterProfile, setStoredWaterProfile } from '../utils/waterProfiles';
 import NfcToolsModal from './NfcToolsModal';
+import Wrapped2026Modal from './Wrapped2026Modal';
 import { apiUrl } from '../utils/api';
 import { GRINDERS } from '../utils/grinders';
 import { CARD_STYLE_OPTIONS, generateCoffeeMenuCardImage, generateCoffeeMenuText, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { copyToClipboard, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { confirmDialog } from '../utils/confirmDialog';
 
-export default function Settings({ theme, setTheme, currentUser, batches = [], onLogout, onRequireAuth, onSelectBatch, showToast }) {
+export default function Settings({ theme, setTheme, currentUser, batches = [], onLogout, onRequireAuth, onSelectBatch, onOpenWelcome2027, showToast }) {
   const [showNfcModal, setShowNfcModal] = useState(false);
+  const [showWrappedModal, setShowWrappedModal] = useState(false);
+  const [wrappedRecipes, setWrappedRecipes] = useState([]);
+  const [wrappedLoading, setWrappedLoading] = useState(false);
+  const [waterProfile, setWaterProfile] = useState(() => getStoredWaterProfile());
   const [pendingImportData, setPendingImportData] = useState(null);
   const [importMode, setImportMode] = useState('merge');
   // App Theme State & compact family filter ('light' | 'dark' | 'auto')
@@ -27,6 +33,36 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
     }
   }, [theme]);
 
+  const syncPreference = (patch) => {
+    const token = localStorage.getItem('beantag-token');
+    if (!token || !currentUser) return;
+    fetch(apiUrl('api/user/preferences'), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(patch)
+    }).catch(() => {});
+  };
+
+  const handleOpenWrapped = async () => {
+    const token = localStorage.getItem('beantag-token');
+    if (!token || !currentUser) {
+      setWrappedRecipes([]);
+      setShowWrappedModal(true);
+      return;
+    }
+    setWrappedLoading(true);
+    try {
+      const res = await fetch(apiUrl('api/recipes'), { headers: { Authorization: `Bearer ${token}` } });
+      const data = res.ok ? await res.json() : [];
+      setWrappedRecipes(Array.isArray(data) ? data : []);
+    } catch (_) {
+      setWrappedRecipes([]);
+    } finally {
+      setWrappedLoading(false);
+      setShowWrappedModal(true);
+    }
+  };
+
   const handleThemeChange = (nextTheme) => {
     setAppTheme(nextTheme);
     localStorage.setItem('beantag-theme', nextTheme);
@@ -34,6 +70,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
     if (typeof setTheme === 'function') {
       setTheme(nextTheme);
     }
+    syncPreference({ theme: nextTheme });
     try {
       window.dispatchEvent(new Event('beantag-theme-changed'));
     } catch (e) {}
@@ -537,9 +574,25 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                     }}
                   />
                 </span>
-                <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1px' }}>
-                  <span style={{ fontSize: '0.86rem', fontWeight: isActive ? 700 : 600, color: 'var(--ink)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {t.label}
+                <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1px', flex: 1 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
+                    <span style={{ fontSize: '0.86rem', fontWeight: isActive ? 700 : 600, color: 'var(--ink)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {t.label}
+                    </span>
+                    {t.badge && (
+                      <span style={{
+                        padding: '1px 5px',
+                        borderRadius: '999px',
+                        background: '#85CED1',
+                        color: '#0D2022',
+                        fontSize: '10.5px',
+                        fontWeight: 800,
+                        lineHeight: 1.2,
+                        flexShrink: 0
+                      }}>
+                        {t.badge}
+                      </span>
+                    )}
                   </span>
                   <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {t.desc}
@@ -570,6 +623,7 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
                 onClick={() => { 
                   setDefaultGrinder(grinder.id); 
                   localStorage.setItem('default-grinder', grinder.id); 
+                  syncPreference({ default_grinder: grinder.id });
                   if (showToast) showToast(`Molino predeterminado: ${grinder.name}`, { type: 'info', duration: 2000 }); 
                 }}
                 style={{
@@ -592,6 +646,85 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
               </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* Agua de Preparación (Química base del motor barista) */}
+      <section className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }} aria-labelledby="bt-water-title">
+        <h4 id="bt-water-title" className="bt-section-title" style={{ margin: '0 0 4px 0' }}>
+          <Droplet size={16} aria-hidden="true" />
+          <span>Agua de Preparación</span>
+        </h4>
+        <p className="bt-section-desc" style={{ marginBottom: '12px' }}>
+          Ajusta automáticamente molienda y temperatura en la asistencia IA según la mineralización de tu agua.
+        </p>
+        <div role="radiogroup" aria-label="Perfil de agua" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '8px' }}>
+          {WATER_PROFILES.map((wp) => {
+            const active = waterProfile === wp.id;
+            return (
+              <button
+                key={wp.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => {
+                  const saved = setStoredWaterProfile(wp.id);
+                  setWaterProfile(saved);
+                  syncPreference({ water_profile: saved });
+                  if (showToast) showToast(`Agua configurada: ${wp.label} (${wp.tdsRange})`, { type: 'success', duration: 2200 });
+                }}
+                style={{
+                  minHeight: '52px',
+                  padding: '10px 12px',
+                  borderRadius: 'var(--r-tile)',
+                  border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                  background: active ? 'var(--accent-bg)' : 'var(--raised)',
+                  color: 'var(--ink)',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px'
+                }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                  <strong style={{ fontSize: '12.5px', color: active ? 'var(--accent-text)' : 'var(--ink)' }}>{wp.label}</strong>
+                  <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--ink-muted)' }}>{wp.tdsRange}</span>
+                </span>
+                <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)', lineHeight: 1.25 }}>{wp.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Edición 2027 & Wrapped 2026 */}
+      <div className="candy-card static" style={{ padding: '16px 18px', cursor: 'default', marginBottom: '14px' }}>
+        <h4 className="bt-section-title" style={{ margin: '0 0 10px 0' }}>
+          <Sparkles size={16} aria-hidden="true" />
+          <span>Edición 2027 &amp; Resumen Anual</span>
+        </h4>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="barista-btn-primary"
+            style={{ flex: 1, minWidth: '160px', minHeight: '44px', fontSize: '12.5px', margin: 0 }}
+            disabled={wrappedLoading}
+            onClick={handleOpenWrapped}
+          >
+            <Sparkles size={15} aria-hidden="true" />
+            <span>{wrappedLoading ? 'Cargando…' : 'Ver BeanTag Wrapped 2026'}</span>
+          </button>
+          {typeof onOpenWelcome2027 === 'function' && (
+            <button
+              type="button"
+              className="barista-btn-secondary"
+              style={{ flex: 1, minWidth: '150px', minHeight: '44px', fontSize: '12.5px', margin: 0 }}
+              onClick={onOpenWelcome2027}
+            >
+              <span>Ver novedades V4 (2027)</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1173,9 +1306,18 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
         document.body
       )}
 
+      {showWrappedModal && (
+        <Wrapped2026Modal
+          isOpen={showWrappedModal}
+          onClose={() => setShowWrappedModal(false)}
+          recipes={wrappedRecipes}
+          batches={batches}
+        />
+      )}
+
       <div style={{ textAlign: 'center', marginTop: '40px', fontSize: '12px', color: 'var(--color-text-muted)' }}>
         <p style={{ fontWeight: 'bold', margin: 0 }}>BeanTag Coffee Bitácora</p>
-        <p style={{ margin: '4px 0 0 0' }}>Versión 1.2.0 • Home Barista Edition</p>
+        <p style={{ margin: '4px 0 0 0' }}>Versión {typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '4.0.0'} • Edición 2027</p>
       </div>
     </div>
   );

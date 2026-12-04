@@ -69,6 +69,7 @@ export function installThemeColorSync() {
 }
 
 export function registerServiceWorker() {
+  if (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.()) return;
   if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {});

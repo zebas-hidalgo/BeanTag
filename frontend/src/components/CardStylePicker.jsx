@@ -14,10 +14,11 @@ const STYLE_SWATCH = {
   origen: { bg: '#EEE8DC', dot: '#8E5226' },
   stretch: { bg: '#F0EEE9', dot: '#2440E6' },
   zine: { bg: '#FBF8F1', dot: '#B3261E' },
-  lata: { bg: '#2F6B3F', dot: '#FF6A1A' }
+  lata: { bg: '#2F6B3F', dot: '#FF6A1A' },
+  aqua27: { bg: '#85CED1', dot: '#0C1F22' }
 };
 
-// Two quick choices when sharing a sticker: 8 styles with mini color swatch + orientation.
+// Two quick choices when sharing a sticker: 9 styles with mini color swatch + orientation.
 export default function CardStylePicker({ value, onChange, orientation, onOrientationChange }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>

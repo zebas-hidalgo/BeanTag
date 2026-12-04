@@ -1,19 +1,37 @@
 /**
- * Sensory Correction Engine for BeanTag V3.0 (Barista Mode)
- * Deterministic micro-adjustments for grind dials and water temperature
+ * Sensory Correction Engine for BeanTag V4.0 (Barista Mode)
+ * Method-aware deterministic micro-adjustments (1-variable scientific rule)
  * based on post-extraction sensory feedback (Taste, Flow, Body).
  */
 
 import { getGrinderConfig, odeDialToContinuous, parseBaratzaSetting } from './grinders.js';
 
+function classifyBrewMethod(method = '') {
+  const m = String(method || '').toLowerCase();
+  if (m.includes('espresso')) return 'espresso';
+  if (/prensa|french|aeropress|clever|switch|steep/.test(m)) return 'immersion';
+  return 'filter';
+}
+
+const METHOD_STEP_TABLE = {
+  jmax: { espresso: 2, filter: 6, immersion: 9 },
+  k_ultra: { espresso: 0.1, filter: 0.2, immersion: 0.3 },
+  ode_gen2: { espresso: 1, filter: 1, immersion: 2 },
+  comandante: { espresso: 1, filter: 2, immersion: 3 },
+  femobook: { espresso: 1, filter: 2, immersion: 3 },
+  kingrinder: { espresso: 1, filter: 3, immersion: 4 },
+  timemore: { espresso: 1, filter: 2, immersion: 3 },
+  baratza: { espresso: 1, filter: 1, immersion: 2 }
+};
+
 /**
  * Evaluates sensory feedback dimensions and produces a diagnosis and rating score.
- * 
+ *
  * @param {Object} [feedback={}]
  * @param {'sour'|'balanced'|'bitter'} [feedback.taste]
  * @param {'fast'|'on_time'|'slow'} [feedback.flow]
  * @param {'thin'|'balanced'|'astringent'} [feedback.body]
- * @returns {{ diagnosis: 'sub-extracted'|'over-extracted'|'balanced', rating: number, score: number, defects: number }}
+ * @returns {{ diagnosis: 'sub-extracted'|'over-extracted'|'channeling'|'under-concentrated'|'balanced', rating: number, score: number, defects: number }}
  */
 export function evaluateDiagnosis(feedback = {}) {
   const fb = feedback || {};
@@ -45,8 +63,14 @@ export function evaluateDiagnosis(feedback = {}) {
   }
 
   let diagnosis = 'balanced';
-  if (fb.taste === 'sour' && fb.flow === 'slow') {
+  if (
+    (fb.taste === 'sour' && fb.flow === 'slow') ||
+    (fb.taste === 'bitter' && fb.flow === 'fast') ||
+    (fb.taste === 'sour' && fb.body === 'astringent')
+  ) {
     diagnosis = 'channeling';
+  } else if (fb.taste === 'balanced' && fb.body === 'thin') {
+    diagnosis = 'under-concentrated';
   } else if (score < 0) {
     diagnosis = 'sub-extracted';
   } else if (score > 0) {
@@ -56,7 +80,9 @@ export function evaluateDiagnosis(feedback = {}) {
   }
 
   let rating = 5;
-  if (diagnosis !== 'balanced') {
+  if (diagnosis === 'under-concentrated') {
+    rating = 4;
+  } else if (diagnosis !== 'balanced') {
     rating = defects >= 2 ? 3 : 4;
   }
 
@@ -64,27 +90,19 @@ export function evaluateDiagnosis(feedback = {}) {
 }
 
 /**
- * Computes deterministic physical corrections for the next brew.
+ * Computes deterministic physical corrections for the next brew following the 1-variable rule.
  *
  * @param {string} grinderId - Active grinder ID (e.g. 'femobook', 'jmax', 'k_ultra', etc.)
  * @param {string|number} currentDialText - Current dial setting string or value
  * @param {number|string} currentTemp - Current brew water temperature in °C
  * @param {Object} [feedback={}] - Sensory feedback object
- * @returns {{
- *   newGrindText: string,
- *   newTemp: number,
- *   clickDelta: number,
- *   tempDelta: number,
- *   diagnosis: 'sub-extracted'|'over-extracted'|'balanced',
- *   rating: number,
- *   explanation: string
- * }}
+ * @param {Object} [opts={}] - Optional context ({ method })
  */
-export function computeSensoryCorrection(grinderId, currentDialText, currentTemp, feedback = {}) {
+export function computeSensoryCorrection(grinderId, currentDialText, currentTemp, feedback = {}, opts = {}) {
   const fb = feedback || {};
   const { diagnosis, rating } = evaluateDiagnosis(fb);
+  const methodCat = classifyBrewMethod(opts?.method);
 
-  // Parse temperature safely with decimal support
   let rawTemp = typeof currentTemp === 'number' ? currentTemp : NaN;
   if (!Number.isFinite(rawTemp)) {
     const match = String(currentTemp || '').match(/\d+(?:\.\d+)?/);
@@ -92,40 +110,16 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
   }
   const temp = Number.isFinite(rawTemp) && rawTemp > 0 ? rawTemp : 93;
 
-  let tempDelta = 0;
-  let explanation = '';
-
-  if (diagnosis === 'sub-extracted') {
-    tempDelta = 1;
-    explanation = 'El agua atravesó el lecho sin disolver suficientes azúcares y componentes dulces internos. Cerramos la molienda e incrementamos temperatura (+1°C) para mayor solubilidad y cuerpo.';
-  } else if (diagnosis === 'over-extracted') {
-    tempDelta = -1;
-    explanation = 'El lecho acumuló excesiva resistencia hidráulica o los microfinos restringieron el flujo, extrayendo taninos y notas amargas pesadas. Abrimos la molienda y reducimos temperatura (-1°C) para restaurar fluidez y dulzor limpio.';
-  } else if (diagnosis === 'channeling') {
-    tempDelta = 0;
-    explanation = 'Señales mixtas (acidez con flujo lento o astringencia) suelen indicar canalización. Mantén la molienda y mejora la distribución (WDT) y uniformidad del vertido.';
-  } else {
-    tempDelta = 0;
-    explanation = '¡Extracción impecable! Esta receta ha alcanzado el equilibrio óptimo de dulzor, acidez y claridad para este lote.';
-  }
-
-  // Respect user's temperature when balanced; otherwise clamp within [70, 100]
-  const MIN_TEMP = 70;
-  const MAX_TEMP = 100;
-  const newTemp = tempDelta === 0 ? temp : Math.max(MIN_TEMP, Math.min(MAX_TEMP, temp + tempDelta));
-  const effectiveTempDelta = newTemp - temp;
-
-  // Resolve grinder config
   const grinderConfig = getGrinderConfig(grinderId);
   const gId = grinderConfig ? grinderConfig.id : 'jmax';
   const dialStr = String(currentDialText != null ? currentDialText : '').trim();
+  const stepMagnitude = METHOD_STEP_TABLE[gId]?.[methodCat] ?? METHOD_STEP_TABLE[gId]?.filter ?? 2;
 
   let clickDelta = 0;
   let newGrindText = dialStr;
 
   switch (gId) {
     case 'jmax': {
-      // Format: rot.num.click (e.g. "2.4.2" or "J-Max: 2.4.2")
       const clean = dialStr.replace(/^.*?J-Max:?\s*/i, '');
       const jmaxMatch = clean.match(/(\d+)\.(\d+)\.(\d+)/);
       let rot = 2, num = 4, click = 0;
@@ -136,11 +130,8 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
       }
       const totalClicks = (rot * 90) + (num * 10) + click;
       let delta = 0;
-      if (diagnosis === 'sub-extracted') {
-        delta = -10;
-      } else if (diagnosis === 'over-extracted') {
-        delta = 10;
-      }
+      if (diagnosis === 'sub-extracted') delta = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') delta = stepMagnitude;
       const newTotalClicks = Math.max(0, Math.min(450, totalClicks + delta));
       clickDelta = newTotalClicks - totalClicks;
 
@@ -154,28 +145,21 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
     }
 
     case 'k_ultra': {
-      // Format: 8.0, "K-Ultra: 8.0 (80 clics)", or "80 clics"
       const clean = dialStr.replace(/^.*?(?:1Zpresso\s*)?K-Ultra:?\s*/i, '');
       const dialDotMatch = clean.match(/(\d+\.\d+)/);
       const clicksMatch = clean.match(/(\d+(?:\.\d+)?)\s*clics?/i);
       const intMatch = clean.match(/(\d+)/);
       let currentVal = 8.0;
-      if (dialDotMatch) {
-        currentVal = parseFloat(dialDotMatch[1]);
-      } else if (clicksMatch) {
-        currentVal = parseFloat(clicksMatch[1]) / 10;
-      } else if (intMatch) {
+      if (dialDotMatch) currentVal = parseFloat(dialDotMatch[1]);
+      else if (clicksMatch) currentVal = parseFloat(clicksMatch[1]) / 10;
+      else if (intMatch) {
         const n = parseInt(intMatch[1], 10);
         currentVal = n > 15 ? n / 10 : n;
       }
       const initialClicks = Math.round(currentVal * 10);
-
       let dialDelta = 0;
-      if (diagnosis === 'sub-extracted') {
-        dialDelta = -0.2;
-      } else if (diagnosis === 'over-extracted') {
-        dialDelta = 0.2;
-      }
+      if (diagnosis === 'sub-extracted') dialDelta = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') dialDelta = stepMagnitude;
       const newVal = parseFloat(Math.max(2.0, Math.min(13.0, currentVal + dialDelta)).toFixed(1));
       const newClicks = Math.round(newVal * 10);
       clickDelta = newClicks - initialClicks;
@@ -194,7 +178,6 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
     }
 
     case 'ode_gen2': {
-      // Format: 4.2 or "Ode Gen 2: Ajuste 4.2" or "Fellow Ode Gen 2: Ajuste 4.2" (thirds .0/.1/.2, idx 0..30)
       const clean = dialStr.replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '');
       const odeMatch = clean.match(/(\d+(?:\.\d+)?)/);
       const rawVal = odeMatch ? parseFloat(odeMatch[1]) : 4.2;
@@ -202,95 +185,64 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
       const initialIdx = Math.max(0, Math.min(30, Math.round((cont - 1) * 3)));
 
       let deltaClicks = 0;
-      if (diagnosis === 'sub-extracted') {
-        deltaClicks = -1;
-      } else if (diagnosis === 'over-extracted') {
-        deltaClicks = 1;
-      }
+      if (diagnosis === 'sub-extracted') deltaClicks = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') deltaClicks = stepMagnitude;
       const newIdx = Math.max(0, Math.min(30, initialIdx + deltaClicks));
       clickDelta = newIdx - initialIdx;
       const formattedVal = `${Math.floor(newIdx / 3) + 1}.${newIdx % 3}`;
 
-      if (dialStr.includes('Fellow Ode Gen 2: Ajuste')) {
-        newGrindText = `Fellow Ode Gen 2: Ajuste ${formattedVal}`;
-      } else if (dialStr.includes('Fellow Ode Gen 2:')) {
-        newGrindText = `Fellow Ode Gen 2: ${formattedVal}`;
-      } else if (dialStr.includes('Ode Gen 2: Ajuste')) {
-        newGrindText = `Ode Gen 2: Ajuste ${formattedVal}`;
-      } else if (dialStr.includes('Ode Gen 2:')) {
-        newGrindText = `Ode Gen 2: ${formattedVal}`;
-      } else if (dialStr.includes('Ajuste')) {
-        newGrindText = `Ajuste ${formattedVal}`;
-      } else {
-        newGrindText = formattedVal;
-      }
+      if (dialStr.includes('Fellow Ode Gen 2: Ajuste')) newGrindText = `Fellow Ode Gen 2: Ajuste ${formattedVal}`;
+      else if (dialStr.includes('Fellow Ode Gen 2:')) newGrindText = `Fellow Ode Gen 2: ${formattedVal}`;
+      else if (dialStr.includes('Ode Gen 2: Ajuste')) newGrindText = `Ode Gen 2: Ajuste ${formattedVal}`;
+      else if (dialStr.includes('Ode Gen 2:')) newGrindText = `Ode Gen 2: ${formattedVal}`;
+      else if (dialStr.includes('Ajuste')) newGrindText = `Ajuste ${formattedVal}`;
+      else newGrindText = formattedVal;
       break;
     }
 
     case 'comandante': {
-      // Format: "23 clics" or "Comandante: 23 clics" or "23"
       const clean = dialStr.replace(/^.*?Comandante(?:\s*C40)?:?\s*/i, '');
       const comMatch = clean.match(/(\d+)/);
       const currentClicks = comMatch ? parseInt(comMatch[1], 10) : 23;
       let deltaClicks = 0;
-      if (diagnosis === 'sub-extracted') {
-        deltaClicks = -2;
-      } else if (diagnosis === 'over-extracted') {
-        deltaClicks = 2;
-      }
+      if (diagnosis === 'sub-extracted') deltaClicks = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') deltaClicks = stepMagnitude;
       const newClicks = Math.max(6, Math.min(45, currentClicks + deltaClicks));
       clickDelta = newClicks - currentClicks;
 
-      if (dialStr.includes('Comandante C40:')) {
-        newGrindText = `Comandante C40: ${newClicks} clics`;
-      } else if (dialStr.includes('Comandante:')) {
-        newGrindText = `Comandante: ${newClicks} clics`;
-      } else if (dialStr.includes('clic')) {
-        newGrindText = `${newClicks} clics`;
-      } else {
-        newGrindText = `${newClicks}`;
-      }
+      if (dialStr.includes('Comandante C40:')) newGrindText = `Comandante C40: ${newClicks} clics`;
+      else if (dialStr.includes('Comandante:')) newGrindText = `Comandante: ${newClicks} clics`;
+      else if (dialStr.includes('clic')) newGrindText = `${newClicks} clics`;
+      else newGrindText = `${newClicks}`;
       break;
     }
 
     case 'femobook': {
-      // Format: "68 clics (~1.7 Rot.)" or "Femobook A2: 68 clics (~1.7 Rot.)"
       const clean = dialStr.replace(/^.*?Femobook(?:\s*A2)?:?\s*/i, '');
       const femoMatch = clean.match(/(\d+)\s*clic/i) || clean.match(/(\d+)/);
       const currentClicks = femoMatch ? parseInt(femoMatch[1], 10) : 68;
       let deltaClicks = 0;
-      if (diagnosis === 'sub-extracted') {
-        deltaClicks = -2;
-      } else if (diagnosis === 'over-extracted') {
-        deltaClicks = 2;
-      }
+      if (diagnosis === 'sub-extracted') deltaClicks = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') deltaClicks = stepMagnitude;
       const newClicks = Math.max(4, Math.min(120, currentClicks + deltaClicks));
       clickDelta = newClicks - currentClicks;
 
       const rotStr = (Math.round((newClicks / 40) * 10) / 10).toFixed(1);
       const prefix = dialStr.includes('Femobook A2:') ? 'Femobook A2: ' : (dialStr.includes('Femobook:') ? 'Femobook: ' : '');
 
-      if (dialStr.includes('Rot') || dialStr.includes('~')) {
-        newGrindText = `${prefix}${newClicks} clics (~${rotStr} Rot.)`;
-      } else if (dialStr.includes('clic')) {
-        newGrindText = `${prefix}${newClicks} clics`;
-      } else {
-        newGrindText = `${newClicks}`;
-      }
+      if (dialStr.includes('Rot') || dialStr.includes('~')) newGrindText = `${prefix}${newClicks} clics (~${rotStr} Rot.)`;
+      else if (dialStr.includes('clic')) newGrindText = `${prefix}${newClicks} clics`;
+      else newGrindText = `${newClicks}`;
       break;
     }
 
     case 'kingrinder': {
-      // Format: "92 clics" or "Kingrinder K6: 92 clics (~1.32)"
       const clean = dialStr.replace(/^.*?Kingrinder(?:\s*K6)?:?\s*/i, '');
       const kingMatch = clean.match(/(\d+)\s*clic/i) || clean.match(/(\d+)/);
       const currentClicks = kingMatch ? parseInt(kingMatch[1], 10) : 92;
       let deltaClicks = 0;
-      if (diagnosis === 'sub-extracted') {
-        deltaClicks = -2;
-      } else if (diagnosis === 'over-extracted') {
-        deltaClicks = 2;
-      }
+      if (diagnosis === 'sub-extracted') deltaClicks = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') deltaClicks = stepMagnitude;
       const newClicks = Math.max(12, Math.min(180, currentClicks + deltaClicks));
       clickDelta = newClicks - currentClicks;
 
@@ -309,40 +261,28 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
     }
 
     case 'timemore': {
-      // Format: "17 clics" or "Timemore: 17 clics"
       const clean = dialStr.replace(/^.*?Timemore(?:\s*C[23])?:?\s*/i, '');
       const timeMatch = clean.match(/(\d+)/);
       const currentClicks = timeMatch ? parseInt(timeMatch[1], 10) : 17;
       let deltaClicks = 0;
-      if (diagnosis === 'sub-extracted') {
-        deltaClicks = -2;
-      } else if (diagnosis === 'over-extracted') {
-        deltaClicks = 2;
-      }
+      if (diagnosis === 'sub-extracted') deltaClicks = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') deltaClicks = stepMagnitude;
       const newClicks = Math.max(6, Math.min(36, currentClicks + deltaClicks));
       clickDelta = newClicks - currentClicks;
 
       const prefix = dialStr.includes('Timemore C2:') ? 'Timemore C2: ' : (dialStr.includes('Timemore C3:') ? 'Timemore C3: ' : (dialStr.includes('Timemore:') ? 'Timemore: ' : ''));
-      if (prefix) {
-        newGrindText = `${prefix}${newClicks} clics`;
-      } else if (dialStr.includes('clic')) {
-        newGrindText = `${prefix}${newClicks} clics`;
-      } else {
-        newGrindText = `${newClicks}`;
-      }
+      if (prefix) newGrindText = `${prefix}${newClicks} clics`;
+      else if (dialStr.includes('clic')) newGrindText = `${newClicks} clics`;
+      else newGrindText = `${newClicks}`;
       break;
     }
 
     case 'baratza': {
-      // Format: "15", "Baratza: Ajuste 15", "ESP Ajuste 11", or "Ajuste 15 (ESP: 25)"
       const parsed = parseBaratzaSetting(dialStr);
       const currentStep = parsed.step;
       let deltaStep = 0;
-      if (diagnosis === 'sub-extracted') {
-        deltaStep = -1;
-      } else if (diagnosis === 'over-extracted') {
-        deltaStep = 1;
-      }
+      if (diagnosis === 'sub-extracted') deltaStep = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') deltaStep = stepMagnitude;
       const maxStep = parsed.isEspMicro ? 20 : 40;
       const newStep = Math.max(1, Math.min(maxStep, currentStep + deltaStep));
       clickDelta = newStep - currentStep;
@@ -374,6 +314,42 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
       break;
     }
   }
+
+  // Scientific 1-variable rule: adjust grind first; adjust temperature only if grind hit its physical boundary
+  let tempDelta = 0;
+  let explanation = '';
+
+  if (diagnosis === 'sub-extracted') {
+    if (clickDelta !== 0) {
+      tempDelta = 0;
+      explanation = 'El agua atravesó el lecho sin disolver suficientes azúcares. Cerramos solo la molienda manteniendo la temperatura estable (regla de 1 variable) para ganar dulzor limpio.';
+    } else {
+      tempDelta = 1;
+      explanation = 'La molienda ya está en el límite fino de tu molino. Subimos temperatura (+1°C) para incrementar extracción y cuerpo.';
+    }
+  } else if (diagnosis === 'over-extracted') {
+    if (clickDelta !== 0) {
+      tempDelta = 0;
+      explanation = 'Exceso de resistencia o extracción tardía generó amargor seco. Abrimos solo la molienda manteniendo la temperatura estable (regla de 1 variable) para recuperar limpieza.';
+    } else {
+      tempDelta = -1;
+      explanation = 'La molienda ya está en su límite más grueso. Bajamos temperatura (-1°C) para suavizar taninos y amargor.';
+    }
+  } else if (diagnosis === 'under-concentrated') {
+    tempDelta = 0;
+    explanation = 'Extracción bien balanceada pero ligera en cuerpo. Mantén molienda y temperatura; cierra ligeramente el ratio (ej. 1:16 → 1:15) en la próxima taza.';
+  } else if (diagnosis === 'channeling') {
+    tempDelta = 0;
+    explanation = 'Señales mixtas (acidez con flujo lento o amargor con flujo rápido) indican canalización. Mantén molienda y temperatura; enfócate en WDT uniforme y vertido laminar suave.';
+  } else {
+    tempDelta = 0;
+    explanation = '¡Extracción impecable! Esta receta ha alcanzado el equilibrio óptimo de dulzor, acidez y claridad para este lote.';
+  }
+
+  const MIN_TEMP = 70;
+  const MAX_TEMP = 100;
+  const newTemp = tempDelta === 0 ? temp : Math.max(MIN_TEMP, Math.min(MAX_TEMP, temp + tempDelta));
+  const effectiveTempDelta = newTemp - temp;
 
   return {
     newGrindText,

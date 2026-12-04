@@ -49,8 +49,10 @@ const {
   callGeminiTts,
   normalizeRecipe
 } = require('./aiEngine');
+const backendPkg = require('./package.json');
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 // JWT secret: never use a hardcoded default. Load existing or generate and persist cleanly.
 function resolveJwtSecret() {
@@ -380,6 +382,81 @@ app.get('/api/auth/config', (req, res) => {
   });
 });
 
+// Health Endpoint
+app.get('/api/health', async (req, res) => {
+  try {
+    const db = await getDb();
+    await db.get('SELECT 1');
+    return res.json({ ok: true, version: backendPkg.version || '4.0.0', db: 'ok' });
+  } catch (err) {
+    return res.status(500).json({ ok: false, version: backendPkg.version || '4.0.0', db: 'error' });
+  }
+});
+
+const VALID_WATER_PROFILES = new Set(['soft_purified', 'sca_balanced', 'filtered_medium', 'hard_tap']);
+
+// User Preferences (theme, grinder, water_profile, card_style)
+app.get('/api/user/preferences', requireAuth, async (req, res) => {
+  try {
+    const db = await getDb();
+    const row = await db.get(
+      'SELECT theme, default_grinder, water_profile, preferred_card_style, updated_at FROM user_preferences WHERE user_id = ?',
+      [req.user.id]
+    );
+    return res.json(row || {
+      theme: null,
+      default_grinder: null,
+      water_profile: 'soft_purified',
+      preferred_card_style: null
+    });
+  } catch (err) {
+    return sendServerError(res, 'user/preferences/get', err, 'Error al cargar preferencias.');
+  }
+});
+
+app.patch('/api/user/preferences', requireAuth, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const cleanShort = (val) => (typeof val === 'string' ? val.trim().slice(0, 40) : null);
+    const theme = body.theme !== undefined ? cleanShort(body.theme) : undefined;
+    const defaultGrinder = body.default_grinder !== undefined ? cleanShort(body.default_grinder) : undefined;
+    const cardStyle = body.preferred_card_style !== undefined ? cleanShort(body.preferred_card_style) : undefined;
+    let waterProfile;
+    if (body.water_profile !== undefined) {
+      const wp = String(body.water_profile || '').trim();
+      waterProfile = VALID_WATER_PROFILES.has(wp) ? wp : 'soft_purified';
+    }
+
+    const db = await getDb();
+    const existing = await db.get(
+      'SELECT theme, default_grinder, water_profile, preferred_card_style FROM user_preferences WHERE user_id = ?',
+      [req.user.id]
+    );
+    const next = {
+      theme: theme !== undefined ? theme : (existing?.theme ?? null),
+      default_grinder: defaultGrinder !== undefined ? defaultGrinder : (existing?.default_grinder ?? null),
+      water_profile: waterProfile !== undefined ? waterProfile : (existing?.water_profile || 'soft_purified'),
+      preferred_card_style: cardStyle !== undefined ? cardStyle : (existing?.preferred_card_style ?? null)
+    };
+
+    await db.run(
+      `INSERT INTO user_preferences (user_id, theme, default_grinder, water_profile, preferred_card_style, updated_at)
+       VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(user_id) DO UPDATE SET
+         theme = excluded.theme,
+         default_grinder = excluded.default_grinder,
+         water_profile = excluded.water_profile,
+         preferred_card_style = excluded.preferred_card_style,
+         updated_at = CURRENT_TIMESTAMP`,
+      [req.user.id, next.theme, next.default_grinder, next.water_profile, next.preferred_card_style]
+    );
+
+    return res.json({ success: true, ...next });
+  } catch (err) {
+    return sendServerError(res, 'user/preferences/patch', err, 'Error al guardar preferencias.');
+  }
+});
+
 // --- API ROUTES ---
 
 // Helper: Fetch rack locations for one or more batches
@@ -447,7 +524,33 @@ app.get('/api/batches', async (req, res) => {
       );
     }
     const enriched = await attachRackSlotsToBatches(db, batches);
-    res.json(enriched);
+    const ids = enriched.map(b => b.id).filter(Boolean);
+    if (ids.length === 0) {
+      return res.json(enriched);
+    }
+    const placeholders = ids.map(() => '?').join(',');
+    const topRecipesRows = await db.all(
+      `SELECT id, batch_id, method, ratio, grind, temperature, brew_time, rating, dose_in_g, dose_out_g, is_favorite, created_at
+       FROM recipes
+       WHERE batch_id IN (${placeholders})
+       ORDER BY is_favorite DESC, COALESCE(rating, 0) DESC, created_at DESC`,
+      ids
+    );
+    const topByBatch = new Map();
+    for (const row of topRecipesRows) {
+      if (!topByBatch.has(row.batch_id)) {
+        topByBatch.set(row.batch_id, row);
+      }
+    }
+    const withOfficial = enriched.map(b => {
+      const top = topByBatch.get(b.id) || null;
+      return {
+        ...b,
+        official_recipe: top,
+        recipes: top ? [top] : []
+      };
+    });
+    res.json(withOfficial);
   } catch (err) {
     return sendServerError(res, 'batches/list', err, 'Error al cargar los cafés.');
   }
@@ -461,21 +564,31 @@ app.get('/api/batches/:id', async (req, res) => {
     if (!batch) {
       return res.status(404).json({ error: 'Lote no encontrado' });
     }
+    let host_name = null;
+    if (batch.user_id) {
+      const ownerRow = await db.get('SELECT name, email FROM users WHERE id = ?', batch.user_id);
+      if (ownerRow) {
+        host_name = ownerRow.name || (ownerRow.email ? String(ownerRow.email).split('@')[0] : null);
+      }
+    }
     const isOwner = await canAccessResource(db, req.user, batch.user_id);
     if (!isOwner) {
       const { user_id: _omitUserId, ...publicBatch } = batch;
       const publicRecipes = await db.all(
-        `SELECT id, batch_id, method, ratio, grind, temperature, brew_time, rating, dose_in_g, dose_out_g, created_at
+        `SELECT id, batch_id, method, ratio, grind, temperature, brew_time, rating, dose_in_g, dose_out_g, sensory_balance, sensory_body, is_favorite, created_at
          FROM recipes
          WHERE batch_id = ?
-         ORDER BY created_at DESC`,
+         ORDER BY is_favorite DESC, created_at DESC`,
         req.params.id
       );
-      return res.json({ ...publicBatch, recipes: publicRecipes, rack_slots: [] });
+      return res.json({ ...publicBatch, host_name, recipes: publicRecipes, rack_slots: [] });
     }
-    const recipes = await db.all('SELECT * FROM recipes WHERE batch_id = ? ORDER BY created_at DESC', req.params.id);
+    const recipes = await db.all(
+      'SELECT * FROM recipes WHERE batch_id = ? ORDER BY is_favorite DESC, created_at DESC',
+      req.params.id
+    );
     const rack_slots = await getRackSlotsForBatch(db, req.params.id);
-    res.json({ ...batch, recipes, rack_slots });
+    res.json({ ...batch, host_name, recipes, rack_slots });
   } catch (err) {
     return sendServerError(res, 'batches/detail', err, 'Error al obtener el detalle del lote.');
   }
@@ -907,7 +1020,9 @@ app.get('/api/recipes', async (req, res) => {
                b.roast_level as batch_roast_level,
                b.roaster_notes as batch_roaster_notes,
                b.roast_date as batch_roast_date,
-               b.process as batch_process
+               b.process as batch_process,
+               b.sca_score as batch_sca_score,
+               b.dose_weight as batch_dose_weight
         FROM recipes r 
         JOIN batches b ON r.batch_id = b.id
         LEFT JOIN users u ON b.user_id = u.id
@@ -926,7 +1041,9 @@ app.get('/api/recipes', async (req, res) => {
                b.roast_level as batch_roast_level,
                b.roaster_notes as batch_roaster_notes,
                b.roast_date as batch_roast_date,
-               b.process as batch_process
+               b.process as batch_process,
+               b.sca_score as batch_sca_score,
+               b.dose_weight as batch_dose_weight
         FROM recipes r 
         JOIN batches b ON r.batch_id = b.id
         WHERE b.user_id = ? OR r.user_id = ?
@@ -1076,6 +1193,44 @@ app.put('/api/recipes/:id', async (req, res) => {
     res.json({ success: true, recipe: updatedRecipe });
   } catch (err) {
     return sendServerError(res, 'recipes/update', err, 'Error al actualizar la receta.');
+  }
+});
+
+// Toggle official/favorite recipe for a batch (only one official per batch)
+app.patch('/api/recipes/:id/favorite', requireAuth, async (req, res) => {
+  try {
+    const db = await getDb();
+    const recipe = await db.get(
+      'SELECT r.id, r.batch_id, r.is_favorite, b.user_id FROM recipes r JOIN batches b ON r.batch_id = b.id WHERE r.id = ?',
+      [req.params.id]
+    );
+    if (!recipe) {
+      return res.status(404).json({ error: 'Receta no encontrada' });
+    }
+    if (!await canAccessResource(db, req.user, recipe.user_id)) {
+      return res.status(403).json({ error: 'Solo el propietario puede marcar una receta oficial en este lote.' });
+    }
+    const nextFav = req.body && req.body.is_favorite !== undefined
+      ? (req.body.is_favorite ? 1 : 0)
+      : (recipe.is_favorite ? 0 : 1);
+
+    await withTransaction(db, async () => {
+      if (nextFav === 1) {
+        await db.run('UPDATE recipes SET is_favorite = 0 WHERE batch_id = ?', [recipe.batch_id]);
+        await db.run('UPDATE recipes SET is_favorite = 1 WHERE id = ?', [recipe.id]);
+      } else {
+        await db.run('UPDATE recipes SET is_favorite = 0 WHERE id = ?', [recipe.id]);
+      }
+    });
+
+    return res.json({
+      success: true,
+      id: recipe.id,
+      batch_id: recipe.batch_id,
+      is_favorite: nextFav
+    });
+  } catch (err) {
+    return sendServerError(res, 'recipes/favorite', err, 'Error al actualizar la receta oficial.');
   }
 });
 
@@ -1802,7 +1957,7 @@ const sendManifest = (req, res) => {
   return res.send(JSON.stringify({
     name: 'BeanTag',
     short_name: 'BeanTag',
-    description: 'Gestión de café specialty congelado con NFC.',
+    description: 'Bitácora y laboratorio de café de especialidad con NFC.',
     start_url: '/beantag/',
     scope: '/beantag/',
     display: 'standalone',
@@ -2075,6 +2230,21 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
   const batchIdForHistory = body.batch_id || batchData.id || null;
   const rawCupStyle = String(body.cup_style || 'balanced').toLowerCase().trim();
   const cupStyle = ['clarity', 'balanced', 'body'].includes(rawCupStyle) ? rawCupStyle : 'balanced';
+  const brewMode = body.brew_mode === 'iced' && !String(targetMethod || '').toLowerCase().includes('espresso')
+    ? 'iced'
+    : 'hot';
+
+  let waterProfileId = body.water_profile_id ? String(body.water_profile_id).trim() : null;
+  if ((!waterProfileId || !VALID_WATER_PROFILES.has(waterProfileId)) && isAuthenticated) {
+    try {
+      const db = await getDb();
+      const pref = await db.get('SELECT water_profile FROM user_preferences WHERE user_id = ?', [req.user.id]);
+      if (pref?.water_profile && VALID_WATER_PROFILES.has(pref.water_profile)) {
+        waterProfileId = pref.water_profile;
+      }
+    } catch (_) {}
+  }
+  waterProfileId = VALID_WATER_PROFILES.has(waterProfileId) ? waterProfileId : 'soft_purified';
 
   let recentBrews = [];
   if (batchIdForHistory && isAuthenticated) {
@@ -2105,6 +2275,8 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
     method: targetMethod,
     dose_in_g: dose,
     cup_style: cupStyle,
+    brew_mode: brewMode,
+    water_profile_id: waterProfileId,
     optimize_min_dose: optimizeMinDose,
     target_water_g: targetWaterG,
     cups: cupsCount,
@@ -2122,7 +2294,9 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
     bypassWaterG: parseFloat(body.bypass_water_g) || null,
     anchorMicrons: Number.isFinite(anchorMicrons) && anchorMicrons > 0 ? anchorMicrons : null,
     anchorTemp: Number.isFinite(anchorTemp) ? anchorTemp : null,
-    roastLevel: roast_level
+    roastLevel: roast_level,
+    waterProfileId,
+    brewMode
   };
 
   const hasKey = Boolean(groqKey || geminiKey);

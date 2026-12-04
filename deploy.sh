@@ -19,6 +19,15 @@ ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=15 -o ServerAlive
   npm install --prefix backend && \
   npm install --prefix frontend && \
   npm run build-frontend && \
+  mkdir -p backend/backups && \
+  if [ -f backend/database.sqlite ]; then \
+    if command -v sqlite3 >/dev/null 2>&1; then \
+      sqlite3 backend/database.sqlite ".backup 'backend/backups/beantag-\$(date +%Y%m%d-%H%M%S).sqlite'"; \
+    else \
+      cp backend/database.sqlite "backend/backups/beantag-\$(date +%Y%m%d-%H%M%S).sqlite"; \
+    fi; \
+    ls -1t backend/backups/beantag-*.sqlite 2>/dev/null | tail -n +11 | xargs -r rm -f || true; \
+  fi && \
   pm2 restart beantag
 "
 

@@ -14,7 +14,7 @@
  *         origen (Origen), stretch (Tipográfica), zine (Collage), lata (Lata).
  */
 
-export const STORY_STYLES = ['stretch', 'zine', 'lata', 'etiqueta', 'origen', 'kissa', 'ceramica', 'botanico'];
+export const STORY_STYLES = ['stretch', 'zine', 'lata', 'etiqueta', 'origen', 'kissa', 'ceramica', 'botanico', 'aqua27'];
 
 const W = 1080;
 const H = 1920;
@@ -958,6 +958,80 @@ function drawBotanico(ctx, d, inc, lv) {
 }
 
 // ---------------------------------------------------------------------------
+// 9. Aqua 27: Pantone 2027 (Aqua Splash #85CED1) on mineral porcelain paper
+// ---------------------------------------------------------------------------
+function drawAqua27(ctx, d, inc, lv) {
+  const BG = '#EDF5F5', INK = '#0C1F22', MUTED = '#3B585C', ACCENT = '#0E6268';
+  const PANTONE = '#85CED1', RULE = 'rgba(14,98,104,0.22)', CHIP_BG = '#D3ECEE';
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  const wash = ctx.createRadialGradient(W * 0.85, 420, 20, W * 0.85, 420, 760);
+  wash.addColorStop(0, 'rgba(133,206,209,0.26)');
+  wash.addColorStop(1, 'rgba(133,206,209,0)');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W, H);
+
+  // Pantone 2027 pill band inside safe zone
+  ctx.fillStyle = PANTONE;
+  rr(ctx, M, 248, CW, 42, 21);
+  ctx.fill();
+  ctx.fillStyle = INK;
+  font(ctx, 700, 22, MONO);
+  spaced(ctx, 2);
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PANTONE 14-4812 · AQUA SPLASH 2027', M + 22, 270);
+  ctx.textBaseline = 'alphabetic';
+  spaced(ctx, 0);
+
+  const safeBottom = FOOT_Y - 76;
+  let y = 324;
+
+  const top = [d.roaster || 'Aqua 27', inc ? d.method : `Tueste ${roastOf(d).word}`].filter(Boolean).join(' · ');
+  spaced(ctx, 1.5);
+  const topF = fit(ctx, top, { maxW: d.sca ? CW - 260 : CW, maxLines: 2, max: LABEL, min: LABEL, weight: 500, family: MONO, lh: 1.3, upper: true });
+  ctx.fillStyle = MUTED; draw(ctx, topF, M, y); spaced(ctx, 0);
+  if (d.sca) label(ctx, `SCA ${d.sca}`, W - M, y, ACCENT, 'right');
+  y += topF.height + 30;
+
+  const tf = fit(ctx, d.name, { maxW: CW, maxLines: 4, maxH: 340 * lv.k, max: 112 * lv.k, min: 56, weight: 700, family: DISPLAY, lh: 1.0 });
+  ctx.fillStyle = INK; font(ctx, 700, tf.size, DISPLAY); spaced(ctx, -2);
+  y += draw(ctx, tf, M, y) + 22;
+  spaced(ctx, 0);
+
+  const place = placeOf(d);
+  if (place) {
+    ctx.fillStyle = MUTED;
+    const pf = fit(ctx, place, { maxW: CW, maxLines: 2, max: BODY, min: BODY, weight: 400, family: SANS, lh: 1.3 });
+    font(ctx, 400, BODY, SANS);
+    y += draw(ctx, pf, M, y) + 32;
+  } else {
+    y += 12;
+  }
+
+  ctx.fillStyle = RULE; ctx.fillRect(M, y, CW, 2); y += 36;
+  y += grid(ctx, cellsOf(d, inc), M, y, CW, { label: MUTED, ink: INK, family: MONO, weight: 600, value: 46 * lv.k, rule: RULE }) + 36;
+  ctx.fillStyle = RULE; ctx.fillRect(M, y, CW, 2); y += 36;
+
+  const tags = (d.tags || []).map(cap).filter(Boolean).slice(0, lv.tags);
+  if (tags.length && y < safeBottom) {
+    const ph = pills(ctx, tags, M, y, CW, { bg: CHIP_BG, ink: INK, size: 34, family: SANS, weight: 500, maxY: safeBottom });
+    if (ph) y += ph + 28;
+  }
+  if (inc && d.note && lv.note && y < safeBottom) {
+    ctx.fillStyle = MUTED;
+    const nf = fit(ctx, `“${d.note}”`, { maxW: CW, maxLines: 2, max: BODY, min: BODY, weight: 400, family: SANS, style: 'italic', lh: 1.3 });
+    if (y + nf.height <= safeBottom) {
+      font(ctx, 400, BODY, SANS, 'italic');
+      y += draw(ctx, nf, M, y);
+    }
+  }
+
+  footer(ctx, FOOT_Y, { ink: INK, muted: MUTED, markFill: CEREZA, markCut: BG }, inc ? d.extractionLabel || dateLabel() : roastOf(d).word);
+  return { fits: tf.ok && y <= safeBottom };
+}
+
+// ---------------------------------------------------------------------------
 const DRAW = {
   stretch: drawStretch,
   zine: drawZine,
@@ -966,7 +1040,8 @@ const DRAW = {
   origen: drawOrigen,
   kissa: drawKissa,
   ceramica: drawCeramica,
-  botanico: drawBotanico
+  botanico: drawBotanico,
+  aqua27: drawAqua27
 };
 
 export function drawStoryCard(ctx, style, d, incRecipe) {

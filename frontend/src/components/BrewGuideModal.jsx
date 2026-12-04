@@ -261,8 +261,8 @@ export default function BrewGuideModal({
 
   // Compute live sensory correction
   const sensoryCorrection = useMemo(() => {
-    return computeSensoryCorrection(activeGrinderId, currentDialText, currentWaterTemp, feedback);
-  }, [activeGrinderId, currentDialText, currentWaterTemp, feedback]);
+    return computeSensoryCorrection(activeGrinderId, currentDialText, currentWaterTemp, feedback, { method: recipe?.method });
+  }, [activeGrinderId, currentDialText, currentWaterTemp, feedback, recipe?.method]);
 
   const activeGrinderConfig = useMemo(() => {
     return getGrinderConfig(activeGrinderId);
@@ -483,16 +483,13 @@ export default function BrewGuideModal({
     syncStepsWithWeight
   ]);
 
-  // Handler: Skip forward to next stage
+  // Handler: Skip forward to next stage (preserves real elapsedSeconds so saved brew duration stays accurate)
   const handleNextStage = useCallback(() => {
     if (navigator.vibrate) navigator.vibrate(16);
     if (currentStageIndex < stages.length - 1) {
       const nextIdx = currentStageIndex + 1;
       const nextStage = stages[nextIdx];
       setCurrentStageIndex(nextIdx);
-      setElapsedSeconds(nextStage.startSec);
-      baseElapsedRef.current = nextStage.startSec;
-      startTimestampRef.current = Date.now();
       lastBeepSecRef.current = null;
       prevStageIndexRef.current = nextIdx;
       if (!isMuted) {
@@ -576,11 +573,10 @@ export default function BrewGuideModal({
   const handleSaveTuned = async (fbOverride = null) => {
     const fb = fbOverride || feedback;
     const corr = fbOverride
-      ? computeSensoryCorrection(activeGrinderId, currentDialText, currentWaterTemp, fb)
+      ? computeSensoryCorrection(activeGrinderId, currentDialText, currentWaterTemp, fb, { method: recipe?.method })
       : sensoryCorrection;
     if (typeof onSaveTunedRecipe !== 'function') {
-      onClose();
-      return null;
+      return { success: true, guestLocal: true, deducted: false, correction: corr, undo: null };
     }
 
     const TASTE_WORD = { sour: 'Ácido', balanced: 'Bien', bitter: 'Amargo' };
@@ -709,7 +705,7 @@ export default function BrewGuideModal({
                 textOverflow: 'ellipsis'
               }}
             >
-              {batch?.origin || batch?.name || 'Receta'} • {recipe?.dose_in_g || 15}g café • {recipe?.temperature || 93}°C
+              {batch?.origin || batch?.name || 'Receta'} • {recipe?.dose_in_g || 15}g café • {currentWaterTemp}°C{recipe?.brew_mode === 'iced' && recipe?.ice_g ? ` · +${recipe.ice_g}g hielo` : ''}
             </div>
           </div>
         </div>
@@ -1231,6 +1227,19 @@ export default function BrewGuideModal({
                   <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-crimson)' }}>
                     Paso {currentStageIndex + 1}/{stages.length} · {currentStage.title || currentStage.label}
                   </span>
+                  {Number.isFinite(currentStage?.temp_c) && currentStage.temp_c !== currentWaterTemp && (
+                    <span style={{
+                      padding: '2px 7px',
+                      borderRadius: 'var(--r-pill)',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      fontFamily: 'var(--font-mono)',
+                      backgroundColor: 'var(--cryo-bg)',
+                      color: 'var(--cryo-text)'
+                    }}>
+                      {currentStage.temp_c}°C
+                    </span>
+                  )}
                   {currentStage?.valve && (
                     <span
                       style={{
@@ -1407,43 +1416,74 @@ export default function BrewGuideModal({
             >
               {/* Primary Play/Pause Row */}
               <div style={{ display: 'flex', gap: '10px', width: '100%' }}>
-                <button
-                  type="button"
-                  onClick={handleTogglePlay}
-                  style={{
-                    flex: 2,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '10px',
-                    padding: '14px 20px',
-                    borderRadius: 'var(--r-pill)',
-                    backgroundColor: isActive ? '#B91C1C' : 'var(--accent)',
-                    color: isActive ? '#FFFFFF' : 'var(--on-accent)',
-                    fontSize: '16px',
-                    fontWeight: '600',
-                    fontFamily: 'var(--font-display)',
-                    letterSpacing: '0.02em',
-                    border: 'none',
-                    cursor: 'pointer',
-                    minHeight: '56px',
-                    height: '56px',
-                    boxShadow: isActive ? 'var(--shadow-float)' : '0 6px 18px var(--accent-glow)',
-                    transition: 'var(--transition-ui)'
-                  }}
-                >
-                  {isActive ? (
-                    <>
-                      <Pause size={22} />
-                      <span>Pausar</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play size={22} fill="currentColor" />
-                      <span>{elapsedSeconds > 0 ? 'Reanudar' : 'Empezar'}</span>
-                    </>
-                  )}
-                </button>
+                {elapsedSeconds >= totalBrewDuration && totalBrewDuration > 0 ? (
+                  <button
+                    type="button"
+                    className="bt-guide-play"
+                    onClick={handleFinishExtraction}
+                    style={{
+                      flex: 2,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '10px',
+                      padding: '14px 20px',
+                      borderRadius: 'var(--r-pill)',
+                      backgroundColor: 'var(--accent)',
+                      color: 'var(--on-accent)',
+                      fontSize: '15px',
+                      fontWeight: '700',
+                      fontFamily: 'var(--font-display)',
+                      border: 'none',
+                      cursor: 'pointer',
+                      minHeight: '56px',
+                      height: '56px',
+                      boxShadow: '0 6px 18px var(--accent-glow)',
+                      transition: 'var(--transition-ui)'
+                    }}
+                  >
+                    <Check size={20} strokeWidth={2.5} aria-hidden="true" />
+                    <span>Terminar y evaluar</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleTogglePlay}
+                    style={{
+                      flex: 2,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '10px',
+                      padding: '14px 20px',
+                      borderRadius: 'var(--r-pill)',
+                      backgroundColor: isActive ? '#B91C1C' : 'var(--accent)',
+                      color: isActive ? '#FFFFFF' : 'var(--on-accent)',
+                      fontSize: '16px',
+                      fontWeight: '600',
+                      fontFamily: 'var(--font-display)',
+                      letterSpacing: '0.02em',
+                      border: 'none',
+                      cursor: 'pointer',
+                      minHeight: '56px',
+                      height: '56px',
+                      boxShadow: isActive ? 'var(--shadow-float)' : '0 6px 18px var(--accent-glow)',
+                      transition: 'var(--transition-ui)'
+                    }}
+                  >
+                    {isActive ? (
+                      <>
+                        <Pause size={22} />
+                        <span>Pausar</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play size={22} fill="currentColor" />
+                        <span>{elapsedSeconds > 0 ? 'Reanudar' : 'Empezar'}</span>
+                      </>
+                    )}
+                  </button>
+                )}
 
                 {/* Siguiente Fase Button */}
                 <button

@@ -2,11 +2,12 @@ import React, { useState, useRef, useMemo, lazy, Suspense } from 'react';
 import {
   Camera, Upload, Sparkles, Play, Share2, Loader2,
   Minus, Plus, Coffee, CheckCircle2, AlertTriangle, Lock, Zap, Unlock, Droplet,
-  BookmarkPlus, Sliders, Check
+  BookmarkPlus, Sliders, Check, Snowflake
 } from 'lucide-react';
 import { apiUrl } from '../utils/api';
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { GRINDERS, getGrinderConfig } from '../utils/grinders';
+import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { computeSensoryCorrection } from '../utils/sensoryTuner';
 import { MethodIcon } from './icons/CoffeeIcons';
 import StickerShareModal from './StickerShareModal';
@@ -144,9 +145,10 @@ export default function QuickBrewView({
   const [aiRecipe, setAiRecipe] = useState(null);
   const [recipeSpecKey, setRecipeSpecKey] = useState('');
   const [cupStyle, setCupStyle] = useState('balanced'); // 'clarity' | 'balanced' | 'body'
+  const [brewMode, setBrewMode] = useState('hot'); // 'hot' | 'iced'
   const [brewOpen, setBrewOpen] = useState(false);
 
-  const currentSpecKey = `${method}|${grinder}|${targetWaterMl}|${doseOverride === null ? 'auto' : doseInG}|${cupStyle}`;
+  const currentSpecKey = `${method}|${grinder}|${targetWaterMl}|${doseOverride === null ? 'auto' : doseInG}|${cupStyle}|${isEspresso ? 'hot' : brewMode}`;
   const isRecipeStale = Boolean(aiRecipe && recipeSpecKey && recipeSpecKey !== currentSpecKey);
 
   // Save to inventory / Bitácora & quick post-cup sensory tuner state
@@ -390,6 +392,8 @@ export default function QuickBrewView({
           optimize_min_dose: doseOverride === null,
           dose_in_g: doseInG,
           cup_style: cupStyle,
+          brew_mode: isEspresso ? 'hot' : brewMode,
+          water_profile_id: getStoredWaterProfile(),
           grinder
         })
       });
@@ -837,6 +841,46 @@ export default function QuickBrewView({
             })}
           </div>
         </div>
+
+        {/* Temperatura de servicio: Caliente vs Flash Brew (Hielo) */}
+        {!isEspresso && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginTop: '8px', padding: '8px 12px', borderRadius: 'var(--r-control)', background: 'var(--fill)' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Snowflake size={14} style={{ color: brewMode === 'iced' ? 'var(--cryo-text, var(--accent-text))' : 'var(--ink-muted)' }} aria-hidden="true" />
+              <span>Servicio</span>
+            </span>
+            <div style={{ display: 'inline-flex', gap: '5px' }} role="radiogroup" aria-label="Modo de extracción caliente o con hielo">
+              {[
+                { id: 'hot', label: 'Caliente' },
+                { id: 'iced', label: 'Flash Brew (Hielo)' }
+              ].map((opt) => {
+                const active = brewMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setBrewMode(opt.id)}
+                    style={{
+                      minHeight: '44px',
+                      padding: '0 12px',
+                      borderRadius: 'var(--r-pill)',
+                      border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                      background: active ? 'var(--accent-bg)' : 'var(--surface)',
+                      color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
+                      fontSize: '12px',
+                      fontWeight: active ? 700 : 500,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Generate CTA */}
@@ -909,7 +953,11 @@ export default function QuickBrewView({
               </div>
             </div>
             <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
-              <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>Agua · Ratio {syntheticRecipe.ratio}</div>
+              <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>
+                {syntheticRecipe.brew_mode === 'iced' && syntheticRecipe.ice_g
+                  ? `${syntheticRecipe.ice_g}g hielo + ${syntheticRecipe.hot_water_g}g agua`
+                  : `Agua · Ratio ${syntheticRecipe.ratio}`}
+              </div>
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
                 {syntheticRecipe.water_total_g}g
               </div>

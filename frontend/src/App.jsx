@@ -15,6 +15,7 @@ const Settings = lazy(() => import('./components/Settings'));
 const QuickBrewView = lazy(() => import('./components/QuickBrewView'));
 const NfcToolsModal = lazy(() => import('./components/NfcToolsModal'));
 const AuthModal = lazy(() => import('./components/AuthModal'));
+const Welcome2027Modal = lazy(() => import('./components/Welcome2027Modal'));
 
 const getInitialRoute = () => {
   const path = window.location.pathname;
@@ -60,6 +61,7 @@ export default function App() {
   const [batchToEdit, setBatchToEdit] = useState(null);
   const [showNfcTools, setShowNfcTools] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showWelcome2027, setShowWelcome2027] = useState(false);
   
   // User Authentication State
   const [currentUser, setCurrentUser] = useState(() => {
@@ -89,6 +91,15 @@ export default function App() {
       localStorage.setItem('beantag-theme', theme);
     }
   }, [theme]);
+
+  useEffect(() => {
+    if (!currentUser || initialRoute.batchId || selectedBatchId) return;
+    try {
+      if (!localStorage.getItem('beantag-v4-2027-seen')) {
+        setShowWelcome2027(true);
+      }
+    } catch (_) {}
+  }, [currentUser, selectedBatchId]);
 
   // iOS / Mobile Virtual Keyboard UX: track visualViewport height, hide BottomNav while typing, and keep focused inputs visible
   useEffect(() => {
@@ -262,7 +273,12 @@ export default function App() {
         headers: { 'Authorization': `Bearer ${savedToken}` }
       })
       .then(res => {
-        if (!res.ok) throw new Error('Token expirado');
+        if (res.status === 401 || res.status === 403) {
+          const authErr = new Error('Token expirado');
+          authErr.isAuthInvalid = true;
+          throw authErr;
+        }
+        if (!res.ok) throw new Error('Error temporal de servidor');
         return res.json();
       })
       .then(data => {
@@ -270,6 +286,16 @@ export default function App() {
           setCurrentUser(data.user);
           localStorage.setItem('beantag-user', JSON.stringify(data.user));
           fetchBatches(savedToken);
+          fetch(apiUrl('api/user/preferences'), {
+            headers: { 'Authorization': `Bearer ${savedToken}` }
+          })
+            .then(r => (r.ok ? r.json() : null))
+            .then(pref => {
+              if (pref?.water_profile) {
+                try { localStorage.setItem('beantag-water-profile', pref.water_profile); } catch (_) {}
+              }
+            })
+            .catch(() => {});
         } else {
           setCurrentUser(null);
           setToken('');
@@ -279,12 +305,17 @@ export default function App() {
         }
       })
       .catch((err) => {
-        console.warn('Sesión no válida o expirada:', err);
-        setCurrentUser(null);
-        setToken('');
-        localStorage.removeItem('beantag-token');
-        localStorage.removeItem('beantag-user');
-        fetchBatches('');
+        if (err && err.isAuthInvalid) {
+          console.warn('Sesión no válida o expirada:', err);
+          setCurrentUser(null);
+          setToken('');
+          localStorage.removeItem('beantag-token');
+          localStorage.removeItem('beantag-user');
+          fetchBatches('');
+        } else {
+          console.warn('Error de red validando sesión; manteniendo sesión cacheada:', err);
+          fetchBatches(savedToken);
+        }
       });
     } else {
       fetchBatches('');
@@ -797,6 +828,7 @@ export default function App() {
               onLogout={handleLogout}
               onRequireAuth={() => setShowAuthModal(true)}
               onSelectBatch={handleSelectBatch}
+              onOpenWelcome2027={() => setShowWelcome2027(true)}
               showToast={showToast}
             />
           )}
@@ -916,6 +948,26 @@ export default function App() {
             onClose={() => setShowAuthModal(false)} 
             onSuccess={handleAuthSuccess} 
             showToast={showToast} 
+          />
+        )}
+
+        {showWelcome2027 && (
+          <Welcome2027Modal
+            isOpen={showWelcome2027}
+            currentTheme={theme}
+            onSelectTheme={(nextTheme) => {
+              setTheme(nextTheme);
+              localStorage.setItem('beantag-theme', nextTheme);
+              if (token) {
+                fetch(apiUrl('api/user/preferences'), {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                  body: JSON.stringify({ theme: nextTheme })
+                }).catch(() => {});
+              }
+              showToast(`Tema activado: ${nextTheme === 'aqua' ? 'Aqua 27' : 'Kissa Aqua'}`, { type: 'info', duration: 2500 });
+            }}
+            onClose={() => setShowWelcome2027(false)}
           />
         )}
       </Suspense>

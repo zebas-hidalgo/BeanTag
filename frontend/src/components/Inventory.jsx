@@ -340,7 +340,7 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
               const isBag = batch.storage_type === 'bag';
               const isLowStock = batch.remaining_doses <= 2 && batch.remaining_doses > 0;
               const grams = Math.round(parseFloat(batch.remaining_weight_g || 0));
-              const firstRecipe = batch.recipes && batch.recipes.length > 0 ? batch.recipes[0] : null;
+              const firstRecipe = batch.official_recipe || (batch.recipes && batch.recipes.length > 0 ? batch.recipes[0] : null);
               const roast = getRoast(batch.roast_level);
               const place = batch.origin || batch.producer || batch.roaster || '';
               const methodOrVar = batch.process || batch.variety || '';

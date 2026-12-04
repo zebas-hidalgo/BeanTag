@@ -104,7 +104,7 @@
 
 /* ── Tueste (warm dark) — system dark unless user picked a light theme ── */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="matcha"]):not([data-theme="gesha"]):not([data-theme="nordic"]):not([data-theme="terracotta"]):not([data-theme="lavanda"]):not([data-theme="sakura"]):not([data-theme="yuzu"]):not([data-theme="porcelana"]) {
+  :root:not([data-theme="light"]):not([data-theme="matcha"]):not([data-theme="gesha"]):not([data-theme="nordic"]):not([data-theme="terracotta"]):not([data-theme="lavanda"]):not([data-theme="sakura"]):not([data-theme="yuzu"]):not([data-theme="porcelana"]):not([data-theme="aqua"]) {
     color-scheme: dark;
     --bg: #120F0D; --surface: #1C1815; --raised: #262019;
     --fill: rgba(242, 237, 230, 0.07); --fill-strong: rgba(242, 237, 230, 0.12); --fill-solid: #241E19;
@@ -388,6 +388,45 @@
   --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.5);
   --shadow-2: 0 12px 32px -10px rgba(0, 0, 0, 0.82);
   --shadow-float: 0 14px 34px -10px rgba(0, 0, 0, 0.84);
+}
+
+/* ── Aqua 27 (Pantone 2027 · PANTONE 14-4812 Aqua Splash #85CED1 · light mineral) ── */
+:root[data-theme="aqua"] {
+  color-scheme: light;
+  --bg: #EBF5F5; --surface: #F7FCFC; --raised: #FFFFFF;
+  --fill: rgba(13, 32, 34, 0.055); --fill-strong: rgba(13, 32, 34, 0.10); --fill-solid: #E1F1F2;
+  --glass: rgba(247, 252, 252, 0.82); --glass-strong: rgba(247, 252, 252, 0.96); --glass-edge: rgba(133, 206, 209, 0.38);
+  --ink: #0D2022; --ink-2: #2B4548; --ink-muted: #4C696D; --ink-disabled: #8EA8AC;
+  --line: rgba(13, 32, 34, 0.10); --line-strong: rgba(13, 32, 34, 0.22);
+  --action: #0D2022; --on-action: #F7FCFC;
+  --accent: #0F6B70; --accent-strong: #0A4F54; --accent-bg: rgba(133, 206, 209, 0.28); --accent-text: #0B565B;
+  --accent-line: rgba(15, 107, 112, 0.36); --accent-glow: rgba(133, 206, 209, 0.42); --on-accent: #FFFFFF; --focus: #0F6B70;
+  --pantone-2027: #85CED1; --on-pantone-2027: #0D2022;
+  --cryo: #1D4ED8; --cryo-bg: rgba(29, 78, 216, 0.11); --cryo-text: #1E40AF;
+}
+
+/* ── Kissa Aqua (Pantone 2027 · PANTONE 14-4812 Aqua Splash #85CED1 · dark mineral) ── */
+:root[data-theme="aqua-dark"] {
+  color-scheme: dark;
+  --bg: #0B1416; --surface: #121E21; --raised: #19292D;
+  --fill: rgba(133, 206, 209, 0.08); --fill-strong: rgba(133, 206, 209, 0.14); --fill-solid: #162428;
+  --glass: rgba(18, 30, 33, 0.74); --glass-strong: rgba(18, 30, 33, 0.95); --glass-edge: rgba(133, 206, 209, 0.16);
+  --ink: #ECF6F6; --ink-2: #C2D8DA; --ink-muted: #8FAEB1; --ink-disabled: #557074;
+  --line: rgba(133, 206, 209, 0.14); --line-strong: rgba(133, 206, 209, 0.28);
+  --action: #85CED1; --on-action: #091719;
+  --accent: #85CED1; --accent-strong: #A6DFE2; --accent-bg: rgba(133, 206, 209, 0.16); --accent-text: #99D9DC;
+  --accent-line: rgba(133, 206, 209, 0.44); --accent-glow: rgba(133, 206, 209, 0.24); --on-accent: #091719; --focus: #85CED1;
+  --pantone-2027: #85CED1; --on-pantone-2027: #091719;
+  --ok: #5CC98E; --ok-bg: rgba(92, 201, 142, 0.16); --ok-text: #7EDDA8;
+  --warn: #F0B35A; --warn-bg: rgba(240, 179, 90, 0.16); --warn-text: #F5C77F;
+  --bad: #FF8A7A; --bad-bg: rgba(255, 138, 122, 0.16); --bad-text: #FFA699;
+  --cryo: #60A5FA; --cryo-bg: rgba(96, 165, 250, 0.16); --cryo-text: #93C5FD;
+  --valve-closed-bg: rgba(239, 68, 68, 0.18); --valve-closed-text: #FCA5A5;
+  --valve-half-bg: rgba(245, 158, 11, 0.18);  --valve-half-text: #FDE68A;
+  --valve-open-bg: rgba(16, 185, 129, 0.18);  --valve-open-text: #A7F3D0;
+  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.48);
+  --shadow-2: 0 12px 32px -10px rgba(0, 0, 0, 0.78);
+  --shadow-float: 0 14px 34px -10px rgba(0, 0, 0, 0.8);
 }
 
 /* ── Barra (OLED, high contrast) — brew/extraction screens, any theme ── */

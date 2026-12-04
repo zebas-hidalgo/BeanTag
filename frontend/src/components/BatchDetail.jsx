@@ -2,12 +2,13 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { formatLocalDateStr } from '../utils/date';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
-import { Calculator, Scale, Droplet, Thermometer, Gauge, Timer, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, Zap, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, SlidersHorizontal, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake } from 'lucide-react';
+import { Calculator, Scale, Droplet, Thermometer, Gauge, Timer, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, Zap, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, SlidersHorizontal, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake, Star } from 'lucide-react';
 import { copyToClipboard, copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { apiUrl } from '../utils/api';
 import { generateRecipeCardImage, generateCoffeeMenuCardImage, generateCoffeeMenuText, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
 import { GRINDERS, getGrinderConfig, scaleGrinderSettingForDose, calculateDoseDeltaMicrons } from '../utils/grinders';
+import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { groupRackSlots, formatRackPositions, pickNextPullSlot } from '../utils/rackLocation';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 
@@ -68,7 +69,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   );
 
   useEffect(() => {
-    if (!batch || batch.error) return;
+    if (!batch || batch.error || !isOwner) return;
     const isNewBrew = window.location.search.includes('action=new_brew');
     if (isNewBrew && brewFormRef.current) {
       setTimeout(() => {
@@ -81,7 +82,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         }
       }, 250);
     }
-  }, [batchId, batch?.id]);
+  }, [batchId, batch?.id, isOwner]);
 
   // iOS Safari -> Sideloaded Capacitor App deep link (beantag://batch/<id>)
   const isIosBrowser = typeof navigator !== 'undefined' &&
@@ -421,9 +422,46 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   const [aiLoading, setAiLoading] = useState(false);
   const [aiRecommendation, setAiRecommendation] = useState(null);
   const [cupStyle, setCupStyle] = useState('balanced'); // 'clarity' | 'balanced' | 'body'
+  const [brewMode, setBrewMode] = useState('hot'); // 'hot' | 'iced'
+  const [showRecipeList, setShowRecipeList] = useState(false);
+  const [favBusyId, setFavBusyId] = useState(null);
 
-  const handleAiRecommend = (overrideStyle = null) => {
+  const handleToggleFavoriteRecipe = async (recipeId) => {
+    if (!isOwner || !recipeId) return;
+    const token = localStorage.getItem('beantag-token');
+    if (!token) return;
+    setFavBusyId(recipeId);
+    try {
+      const res = await fetch(apiUrl(`api/recipes/${recipeId}/favorite`), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo marcar la receta oficial');
+      setBatch(prev => {
+        if (!prev || !Array.isArray(prev.recipes)) return prev;
+        const updated = prev.recipes.map(r => ({
+          ...r,
+          is_favorite: data.is_favorite ? (r.id === recipeId ? 1 : 0) : (r.id === recipeId ? 0 : r.is_favorite)
+        }));
+        updated.sort((a, b) => (b.is_favorite ? 1 : 0) - (a.is_favorite ? 1 : 0) || new Date(b.created_at) - new Date(a.created_at));
+        return { ...prev, recipes: updated };
+      });
+      if (onRefreshBatches) onRefreshBatches();
+      if (showToast) {
+        showToast(data.is_favorite ? 'Receta fijada como Oficial del lote.' : 'Receta quitada de Oficial.', { type: 'success', duration: 2200 });
+      }
+    } catch (err) {
+      if (showToast) showToast(err.message || 'Error al actualizar favorita', { type: 'error' });
+    } finally {
+      setFavBusyId(null);
+    }
+  };
+
+  const handleAiRecommend = (overrideStyle = null, overrideMode = null) => {
     const styleToUse = typeof overrideStyle === 'string' ? overrideStyle : cupStyle;
+    const modeToUse = typeof overrideMode === 'string' ? overrideMode : brewMode;
     const groqKey = (localStorage.getItem('groq-key') || '').trim();
     const rawGroqModel = localStorage.getItem('groq-model');
     const groqModel = (!rawGroqModel || rawGroqModel.includes('llama')) ? 'openai/gpt-oss-120b' : rawGroqModel;
@@ -459,6 +497,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         method: method,
         dose_in_g: doseInG,
         cup_style: styleToUse,
+        brew_mode: method === 'Espresso' ? 'hot' : modeToUse,
+        water_profile_id: getStoredWaterProfile(),
         grinder: grinderType || localStorage.getItem('default-grinder') || 'jmax'
       })
     })
@@ -1318,7 +1358,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
 
   const doseNum = parseFloat(batch.dose_weight) || 20.0;
   const isLowStock = batch.remaining_doses <= 2;
-  const lastRecipe = batch.recipes && batch.recipes.length > 0 ? batch.recipes[0] : null;
+  const officialRecipe = Array.isArray(batch.recipes) && batch.recipes.length > 0
+    ? (batch.recipes.find(r => Boolean(r.is_favorite)) || batch.recipes[0])
+    : null;
+  const lastRecipe = officialRecipe;
 
   // Cava Criogénica & Tiempos de Reposo
   const isFrozen = Boolean(batch?.freeze_date && String(batch.freeze_date).trim() !== '');
@@ -1528,36 +1571,35 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         )}
       </div>
 
-      {/* Guest Mode Banner */}
+      {/* Modo Carta de Barra (Invitado NFC cálido) */}
       {!isOwner && (
         <div style={{
-          background: 'linear-gradient(135deg, rgba(234, 88, 12, 0.08) 0%, rgba(220, 38, 38, 0.05) 100%)',
-          border: '1.5px solid rgba(234, 88, 12, 0.25)',
-          borderRadius: 'var(--r-control)',
-          padding: '10px 14px',
+          background: 'var(--accent-bg)',
+          border: '1.5px solid var(--accent-line)',
+          borderRadius: 'var(--r-tile)',
+          padding: '12px 14px',
           marginBottom: '12px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '10px'
+          gap: '10px',
+          flexWrap: 'wrap'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Eye size={18} strokeWidth={2} aria-hidden="true" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <Coffee size={18} strokeWidth={2.2} style={{ color: 'var(--accent-text)', flexShrink: 0 }} aria-hidden="true" />
             <div>
-              <div style={{ fontSize: '12px', fontWeight: '600', color: 'var(--color-text-main)' }}>
-                Modo Invitado (NFC)
+              <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--ink)' }}>
+                Carta de Barra · NFC
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
-                {currentUser 
-                  ? 'Ficha en modo solo lectura.'
-                  : 'Ficha pública de solo lectura. Inicia sesión si eres el dueño.'}
+              <div style={{ fontSize: '12px', color: 'var(--ink-2)' }}>
+                Estás probando un café de <strong>{batch.host_name || 'la barra'}</strong>
               </div>
             </div>
           </div>
           {!currentUser && onRequireAuth && (
-            <button 
+            <button
               type="button"
-              className="barista-btn-primary"
+              className="barista-btn-secondary"
               onClick={onRequireAuth}
               style={{ minHeight: '44px', padding: '0 14px', fontSize: '12px', whiteSpace: 'nowrap', margin: 0 }}
             >
@@ -1580,6 +1622,214 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         roastDotColor={getRoastDotColor(batch.roast_level)}
         lastRecipe={lastRecipe}
       />
+
+      {/* Receta Oficial / Última Receta del Lote */}
+      {officialRecipe && (
+        <section
+          aria-label={officialRecipe.is_favorite ? 'Receta Oficial del lote' : 'Última receta del lote'}
+          style={{
+            marginBottom: '14px',
+            padding: '13px 14px',
+            borderRadius: 'var(--r-tile)',
+            background: 'var(--surface)',
+            border: officialRecipe.is_favorite ? '1.5px solid var(--accent-line)' : '1px solid var(--line)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
+              <Star
+                size={15}
+                fill={officialRecipe.is_favorite ? 'currentColor' : 'none'}
+                style={{ color: officialRecipe.is_favorite ? 'var(--accent-text)' : 'var(--ink-muted)', flexShrink: 0 }}
+                aria-hidden="true"
+              />
+              <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--ink)' }}>
+                {officialRecipe.is_favorite ? 'Receta Oficial' : 'Receta de la Barra'}
+              </span>
+              <span style={{ fontSize: '12px', color: 'var(--ink-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                · {String(officialRecipe.method || 'Filtro').replace(/\s*\(.*\)\s*$/, '')}
+              </span>
+            </div>
+            {isOwner && (
+              <button
+                type="button"
+                aria-label={officialRecipe.is_favorite ? 'Quitar de receta oficial' : 'Fijar como receta oficial'}
+                disabled={favBusyId === officialRecipe.id}
+                onClick={() => handleToggleFavoriteRecipe(officialRecipe.id)}
+                style={{
+                  minWidth: '44px',
+                  minHeight: '44px',
+                  padding: '0 10px',
+                  borderRadius: 'var(--r-pill)',
+                  border: '1px solid var(--line)',
+                  background: officialRecipe.is_favorite ? 'var(--accent-bg)' : 'var(--fill)',
+                  color: officialRecipe.is_favorite ? 'var(--accent-text)' : 'var(--ink-muted)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '5px',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <Star size={14} fill={officialRecipe.is_favorite ? 'currentColor' : 'none'} aria-hidden="true" />
+                <span>{officialRecipe.is_favorite ? 'Oficial' : 'Fijar'}</span>
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 14px', fontSize: '12.5px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--ink-2)' }}>
+            {officialRecipe.grind && <span><strong>Molienda:</strong> {officialRecipe.grind}</span>}
+            {officialRecipe.dose_in_g && (
+              <span>
+                <strong>Dosis:</strong> {officialRecipe.dose_in_g}g{officialRecipe.dose_out_g ? ` → ${officialRecipe.dose_out_g}g` : (officialRecipe.ratio ? ` · ${officialRecipe.ratio}` : '')}
+              </span>
+            )}
+            {officialRecipe.temperature && <span><strong>Temp:</strong> {officialRecipe.temperature}</span>}
+            {officialRecipe.brew_time && <span><strong>Tiempo:</strong> {officialRecipe.brew_time}</span>}
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="barista-btn-primary"
+              style={{ flex: 1, minWidth: '130px', minHeight: '44px', fontSize: '12.5px', margin: 0 }}
+              onClick={() => handleStartBrewGuide(officialRecipe)}
+            >
+              <Play size={15} fill="currentColor" aria-hidden="true" />
+              <span>Preparar</span>
+            </button>
+            {isOwner ? (
+              <button
+                type="button"
+                className="barista-btn-secondary"
+                style={{ minHeight: '44px', padding: '0 14px', fontSize: '12.5px', margin: 0 }}
+                onClick={() => handleLoadRecipeToForm(officialRecipe)}
+              >
+                <span>Cargar en editor</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="barista-btn-secondary"
+                  style={{ minHeight: '44px', padding: '0 12px', fontSize: '12.5px', margin: 0 }}
+                  onClick={() => {
+                    handleLoadRecipeToForm(officialRecipe);
+                    if (brewFormRef.current) {
+                      brewFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                  }}
+                >
+                  <span>Adaptar a mi molino</span>
+                </button>
+                <button
+                  type="button"
+                  className="barista-btn-secondary"
+                  style={{ minHeight: '44px', padding: '0 12px', fontSize: '12.5px', margin: 0 }}
+                  onClick={() => handleShareBatchCard(true)}
+                >
+                  <Share2 size={14} aria-hidden="true" />
+                  <span>Story</span>
+                </button>
+              </>
+            )}
+          </div>
+
+          {isOwner && Array.isArray(batch.recipes) && batch.recipes.length > 1 && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowRecipeList(v => !v)}
+                style={{
+                  minHeight: '44px',
+                  width: '100%',
+                  background: 'transparent',
+                  border: 'none',
+                  borderTop: '1px solid var(--line)',
+                  padding: '8px 2px 0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  color: 'var(--ink-muted)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                <span>Ver todas las recetas del lote ({batch.recipes.length})</span>
+                <span>{showRecipeList ? 'Ocultar' : 'Mostrar'}</span>
+              </button>
+              {showRecipeList && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+                  {batch.recipes.map((rec) => (
+                    <div
+                      key={rec.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        borderRadius: 'var(--r-control)',
+                        background: 'var(--fill)'
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleLoadRecipeToForm(rec)}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          minHeight: '44px',
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          color: 'var(--ink)'
+                        }}
+                      >
+                        <div style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {rec.method} · {rec.ratio || '1:15'} · {rec.temperature || '93°C'}
+                        </div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {rec.grind || 'Sin molienda'}{rec.brew_time ? ` · ${rec.brew_time}` : ''}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={rec.is_favorite ? 'Quitar de receta oficial' : 'Marcar como receta oficial'}
+                        disabled={favBusyId === rec.id}
+                        onClick={() => handleToggleFavoriteRecipe(rec.id)}
+                        style={{
+                          minWidth: '44px',
+                          minHeight: '44px',
+                          borderRadius: 'var(--r-pill)',
+                          border: '1px solid var(--line)',
+                          background: rec.is_favorite ? 'var(--accent-bg)' : 'var(--surface)',
+                          color: rec.is_favorite ? 'var(--accent-text)' : 'var(--ink-muted)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          flexShrink: 0
+                        }}
+                      >
+                        <Star size={16} fill={rec.is_favorite ? 'currentColor' : 'none'} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Ubicación en Portatubos (solo lotes en tubos) */}
       {batch.storage_type !== 'bag' && (isOwner || (Array.isArray(batch.rack_slots) && batch.rack_slots.length > 0)) && (() => {
@@ -1949,6 +2199,44 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                     })}
                   </div>
                 </div>
+                {method !== 'Espresso' && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <Snowflake size={13} aria-hidden="true" />
+                      <span>Servicio</span>
+                    </span>
+                    <div style={{ display: 'inline-flex', gap: '5px' }} role="radiogroup" aria-label="Modo de extracción caliente o con hielo">
+                      {[
+                        { id: 'hot', label: 'Caliente' },
+                        { id: 'iced', label: 'Flash Brew (Hielo)' }
+                      ].map((opt) => {
+                        const active = brewMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => setBrewMode(opt.id)}
+                            style={{
+                              minHeight: '44px',
+                              padding: '0 12px',
+                              borderRadius: 'var(--r-pill)',
+                              border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                              background: active ? 'var(--accent-bg)' : 'var(--surface)',
+                              color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
+                              fontSize: '12px',
+                              fontWeight: active ? 700 : 500,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <button
                   type="button"
                   className="btn-candy secondary"
@@ -2026,6 +2314,11 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
 
                   {/* Chips resumen multivariable */}
                   <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', fontSize: '11.5px' }}>
+                    {aiRecommendation.brew_mode === 'iced' && aiRecommendation.ice_g && (
+                      <span style={{ background: 'var(--cryo-bg)', color: 'var(--cryo-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                        <Snowflake size={10} /> {aiRecommendation.ice_g}g hielo + {aiRecommendation.hot_water_g}g agua
+                      </span>
+                    )}
                     {aiRecommendation.is_frozen && <span style={{ background: 'var(--cryo-bg)', color: 'var(--cryo-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>Frozen Dosing (-18°C)</span>}
                     {aiRecommendation.days_since_roast !== null && <span style={{ background: 'var(--accent-bg)', color: 'var(--accent-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Timer size={10} /> Día {aiRecommendation.days_since_roast}</span>}
                     {aiRecommendation.water_profile && <span style={{ background: 'var(--cryo-bg)', color: 'var(--cryo-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Droplet size={10} /> {aiRecommendation.water_profile}</span>}

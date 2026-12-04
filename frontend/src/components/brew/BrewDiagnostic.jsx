@@ -122,14 +122,16 @@ export default function BrewDiagnostic({
   if (saved) {
     const corr = saved.correction || {};
     const changed = corr.diagnosis && corr.diagnosis !== 'balanced';
-    const deductionNote = saved.deducted === false
-      ? 'dosis ya descontada previamente'
-      : `se descontaron ${dose} g`;
+    const deductionNote = saved.guestLocal
+      ? 'modo invitado (sin modificar inventario)'
+      : (saved.deducted === false
+        ? 'dosis ya descontada previamente'
+        : `se descontaron ${dose} g`);
     return (
       <div className="bt-diag">
         <div className="bt-diag-done">
           <span className="bt-diag-check" aria-hidden="true"><Check size={28} strokeWidth={2.6} /></span>
-          <h2 className="bt-diag-title">Guardado en tu bitácora</h2>
+          <h2 className="bt-diag-title">{saved.guestLocal ? 'Diagnóstico listo' : 'Guardado en tu bitácora'}</h2>
           <p className="bt-diag-sub">
             {tasteLabel(saved.feedback.taste)} · {formatTime(elapsedSeconds)} · {deductionNote}
           </p>

@@ -29,6 +29,7 @@ export const DEFAULT_CARD_STYLE = 'etiqueta';
 
 // Card styles, in picker order (one tap, no other options)
 export const CARD_STYLE_OPTIONS = [
+  { id: 'aqua27', label: 'Aqua 27' },
   { id: 'kissa', label: 'Kissa' },
   { id: 'ceramica', label: 'Cerámica' },
   { id: 'botanico', label: 'Botánico' },
@@ -64,6 +65,7 @@ export function normalizeCardStyle(tpl) {
   if (/washi|paper|vintage|collage/.test(lower)) return 'zine';
   if (/botanic|matcha/.test(lower)) return 'botanico';
   if (/can|craft/.test(lower)) return 'lata';
+  if (/aqua|2027|pantone/.test(lower)) return 'aqua27';
   return DEFAULT_CARD_STYLE;
 }
 
@@ -450,6 +452,170 @@ export async function generateCoffeeStickerImage(batchOrRecipe, options = {}) {
     const item = batchOrRecipe || {};
     const d = buildCardData(item.recipe ? { ...item.recipe, ...item } : item, includeRecipe);
     drawSticker(canvas.getContext('2d'), style, d, includeRecipe, orientation, w, h, transparent);
+    return canvas.toDataURL('image/png', 1.0);
+  } finally {
+    releaseCanvas(canvas);
+  }
+}
+
+export async function generateWrappedStoryImage(stats = {}) {
+  const W = 1080;
+  const H = 1920;
+  const M = 88;
+  const CW = W - M * 2;
+  await ensureFontsLoaded();
+  const canvas = createCanvas(W, H);
+  try {
+    const ctx = canvas.getContext('2d');
+    const BG = '#0B1416';
+    const SURFACE = '#121E21';
+    const INK = '#ECF6F6';
+    const MUTED = '#8FAEB1';
+    const AQUA = '#85CED1';
+    const CEREZA = '#C23B22';
+    const SANS = '"Inter", -apple-system, "Helvetica Neue", Arial, sans-serif';
+    const DISPLAY = '"Bricolage Grotesque", "Inter", Arial, sans-serif';
+    const MONO = '"JetBrains Mono", "SF Mono", Menlo, monospace';
+
+    const rrPath = (x, y, w, h, r) => {
+      const k = Math.max(0, Math.min(r, w / 2, h / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + k, y);
+      ctx.lineTo(x + w - k, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + k);
+      ctx.lineTo(x + w, y + h - k);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - k, y + h);
+      ctx.lineTo(x + k, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - k);
+      ctx.lineTo(x, y + k);
+      ctx.quadraticCurveTo(x, y, x + k, y);
+      ctx.closePath();
+    };
+
+    const drawFitLine = (text, x, y, maxW, maxSize, weight, family, color) => {
+      let s = maxSize;
+      while (s > 22) {
+        ctx.font = `${weight} ${s}px ${family}`;
+        if (ctx.measureText(text).width <= maxW) break;
+        s -= 2;
+      }
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y);
+    };
+
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, W, H);
+
+    const glow = ctx.createRadialGradient(W * 0.82, 260, 20, W * 0.82, 260, 720);
+    glow.addColorStop(0, 'rgba(133, 206, 209, 0.24)');
+    glow.addColorStop(1, 'rgba(133, 206, 209, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Top Pantone 2027 pill badge
+    ctx.fillStyle = AQUA;
+    rrPath(M, 210, 560, 48, 24);
+    ctx.fill();
+    ctx.fillStyle = '#091719';
+    ctx.font = `700 22px ${MONO}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`BEANTAG · ${String(stats.periodLabel || 'WRAPPED 2026').toUpperCase()}`, M + 26, 235);
+    ctx.textBaseline = 'alphabetic';
+
+    // Archetype title
+    const archTitle = stats.archetype?.title || 'Barista de Autor';
+    drawFitLine(archTitle, M, 355, CW, 76, 800, DISPLAY, INK);
+    const archSub = stats.archetype?.subtitle || 'Extracciones calibradas con precisión.';
+    ctx.font = `400 32px ${SANS}`;
+    ctx.fillStyle = MUTED;
+    const words = archSub.split(/\s+/);
+    let line1 = '';
+    let line2 = '';
+    for (const w of words) {
+      const cand = line1 ? `${line1} ${w}` : w;
+      if (ctx.measureText(cand).width <= CW && !line2) line1 = cand;
+      else line2 = line2 ? `${line2} ${w}` : w;
+    }
+    ctx.fillText(line1, M, 412);
+    if (line2) ctx.fillText(line2, M, 456);
+
+    // 2x2 Stats Tiles
+    const tiles = [
+      { label: 'EXTRACCIÓN TOTAL', val: `${stats.totalBrews || 0} tazas`, sub: `${stats.uniqueBatches || 0} cafés probados` },
+      { label: 'VOLUMEN ANUAL', val: `${stats.totalCoffeeGrams || 0} g`, sub: `${stats.totalWaterLiters || 0} L preparados` },
+      { label: 'MÉTODO REY', val: stats.topMethod?.name || 'V60', sub: stats.topMethodPct ? `${stats.topMethodPct}% de tus tazas` : 'Preferido' },
+      { label: 'ORIGEN & TOSTADOR', val: stats.topOrigin?.name || 'Especialidad', sub: stats.topRoaster?.name || 'Cava personal' }
+    ];
+
+    const gap = 24;
+    const tileW = (CW - gap) / 2;
+    const tileH = 260;
+    const startY = 530;
+    tiles.forEach((tile, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const tx = M + col * (tileW + gap);
+      const ty = startY + row * (tileH + gap);
+
+      ctx.fillStyle = SURFACE;
+      rrPath(tx, ty, tileW, tileH, 28);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(133, 206, 209, 0.25)';
+      ctx.lineWidth = 2;
+      rrPath(tx, ty, tileW, tileH, 28);
+      ctx.stroke();
+
+      ctx.fillStyle = AQUA;
+      ctx.font = `700 22px ${MONO}`;
+      ctx.fillText(tile.label, tx + 28, ty + 52);
+
+      drawFitLine(String(tile.val), tx + 28, ty + 148, tileW - 56, 56, 800, MONO, INK);
+
+      ctx.fillStyle = MUTED;
+      ctx.font = `500 26px ${SANS}`;
+      ctx.fillText(String(tile.sub).slice(0, 26), tx + 28, ty + 206);
+    });
+
+    // Best cup spotlight box
+    const bestY = startY + 2 * (tileH + gap) + 20;
+    ctx.fillStyle = 'rgba(133, 206, 209, 0.12)';
+    rrPath(M, bestY, CW, 250, 28);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(133, 206, 209, 0.45)';
+    ctx.lineWidth = 2;
+    rrPath(M, bestY, CW, 250, 28);
+    ctx.stroke();
+
+    ctx.fillStyle = AQUA;
+    ctx.font = `700 22px ${MONO}`;
+    ctx.fillText('MEJOR TAZA DEL AÑO', M + 32, bestY + 52);
+    const bestName = stats.bestCup?.name || 'Cosecha de Especialidad';
+    drawFitLine(bestName, M + 32, bestY + 124, CW - 64, 50, 700, DISPLAY, INK);
+    const bestMeta = [
+      stats.bestCup?.origin,
+      stats.bestCup?.method,
+      stats.bestCup?.rating ? `${stats.bestCup.rating}/5` : '',
+      stats.bestCup?.sca ? `SCA ${stats.bestCup.sca}` : ''
+    ].filter(Boolean).join(' · ');
+    drawFitLine(bestMeta || 'Calibración perfecta', M + 32, bestY + 190, CW - 64, 30, 500, MONO, MUTED);
+
+    // Footer with BeanTag Cherry mark
+    const footY = 1600;
+    ctx.fillStyle = 'rgba(133, 206, 209, 0.25)';
+    ctx.fillRect(M, footY - 46, CW, 2);
+    ctx.fillStyle = CEREZA;
+    ctx.beginPath();
+    ctx.arc(M + 22, footY + 2, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.font = `700 28px ${DISPLAY}`;
+    ctx.fillText('BeanTag · Edición 2027', M + 62, footY + 12);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = MUTED;
+    ctx.font = `600 24px ${MONO}`;
+    ctx.fillText('#85CED1', W - M, footY + 12);
+    ctx.textAlign = 'left';
+
     return canvas.toDataURL('image/png', 1.0);
   } finally {
     releaseCanvas(canvas);

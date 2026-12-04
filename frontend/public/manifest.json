@@ -1,7 +1,7 @@
 {
   "name": "BeanTag",
   "short_name": "BeanTag",
-  "description": "Gestión de café specialty congelado con NFC.",
+  "description": "Bitácora y laboratorio de café de especialidad con NFC.",
   "start_url": "/beantag/",
   "scope": "/beantag/",
   "display": "standalone",

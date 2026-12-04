@@ -123,7 +123,8 @@ const tunedRecipe = computeOfflineTuning({
 });
 
 assert.ok(tunedRecipe.correction_reason, 'Should provide correction explanation');
-assert.ok(tunedRecipe.temperature >= 93, 'Should increase temperature for sub-extraction');
+assert.ok(parseInt(tunedRecipe.grind_microns, 10) < 885, 'Should tighten grind for sub-extraction (1-variable rule)');
+assert.equal(tunedRecipe.temperature, 92, 'Should keep temperature steady when grind adjusts (1-variable rule)');
 assert.equal(tunedRecipe._source, 'barista_fallback');
 console.log('✅ Sensory tuning passed. Reason:', tunedRecipe.correction_reason);
 

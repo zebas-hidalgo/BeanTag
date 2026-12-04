@@ -2,13 +2,14 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmDialog, alertDialog } from '../utils/confirmDialog';
 import { formatLocalDateStr } from '../utils/date';
-import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw, Filter, Zap, Droplet, Coffee, Edit3, SlidersHorizontal, Play } from 'lucide-react';
+import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw, Filter, Zap, Droplet, Coffee, Edit3, SlidersHorizontal, Play, Sparkles } from 'lucide-react';
 import { stripEmojis, RenderScaChips } from '../utils/scaIcons';
 import { apiUrl } from '../utils/api';
 import { generateRecipeCardImage, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { parseGrindToMicrons } from '../utils/grinders';
 import StickerShareModal from './StickerShareModal';
+import Wrapped2026Modal from './Wrapped2026Modal';
 import { MethodIcon } from './icons/CoffeeIcons';
 
 const BrewGuideModal = lazy(() => import('./BrewGuideModal'));
@@ -97,6 +98,7 @@ export default function BrewHistory({
 
   const [searchTerm, setSearchTerm] = useState('');
   const [methodFilter, setMethodFilter] = useState('Todos');
+  const [showWrapped, setShowWrapped] = useState(false);
 
   const handleSaveRepeatedBrew = async (tunedData) => {
     if (!repeatBrew?.batch?.id || !tunedData) return null;
@@ -373,6 +375,69 @@ export default function BrewHistory({
           </span>
         )}
       </div>
+
+      {safeHistory.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowWrapped(true)}
+          style={{
+            width: '100%',
+            minHeight: '52px',
+            marginBottom: '14px',
+            padding: '10px 14px',
+            borderRadius: 'var(--r-tile)',
+            border: '1px solid rgba(133, 206, 209, 0.45)',
+            background: 'linear-gradient(135deg, #0B1416 0%, #121E21 100%)',
+            color: '#ECF6F6',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            cursor: 'pointer',
+            textAlign: 'left'
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <span style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '10px',
+              background: '#85CED1',
+              color: '#091719',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}>
+              <Sparkles size={16} aria-hidden="true" />
+            </span>
+            <span style={{ minWidth: 0 }}>
+              <strong style={{ display: 'block', fontSize: '13px', color: '#ECF6F6' }}>BeanTag Wrapped 2026</strong>
+              <span style={{ display: 'block', fontSize: '11.5px', color: '#8FAEB1' }}>Tu resumen anual + tarjeta Story 9:16</span>
+            </span>
+          </span>
+          <span style={{
+            padding: '4px 10px',
+            borderRadius: 'var(--r-pill)',
+            background: '#85CED1',
+            color: '#091719',
+            fontSize: '11.5px',
+            fontWeight: 800,
+            whiteSpace: 'nowrap'
+          }}>
+            Ver
+          </span>
+        </button>
+      )}
+
+      {showWrapped && (
+        <Wrapped2026Modal
+          isOpen={showWrapped}
+          onClose={() => setShowWrapped(false)}
+          recipes={safeHistory}
+          batches={batches}
+        />
+      )}
 
       {safeHistory.length > 0 && (
         <div style={{ marginBottom: '16px' }}>

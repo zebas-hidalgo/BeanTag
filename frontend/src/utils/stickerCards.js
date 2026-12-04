@@ -17,7 +17,7 @@
  *         origen (Origen), stretch (Tipográfica), zine (Collage), lata (Lata).
  */
 
-export const STICKER_STYLES = ['stretch', 'zine', 'lata', 'etiqueta', 'origen', 'kissa', 'ceramica', 'botanico'];
+export const STICKER_STYLES = ['stretch', 'zine', 'lata', 'etiqueta', 'origen', 'kissa', 'ceramica', 'botanico', 'aqua27'];
 export const STICKER_SIZES = { horizontal: { w: 1280, h: 720 }, vertical: { w: 960, h: 1280 } };
 
 const SPEC = {
@@ -81,22 +81,28 @@ const THEMES = {
     card: '#EEF4EE', ink: '#15241B', muted: '#4A6354', accent: '#23533C', rule: 'rgba(35,83,60,0.20)',
     title: { family: DISPLAY, weight: 700, lh: 1.0 },
     value: { family: MONO, weight: 600 }, notes: 'chips', chipBg: '#DDEADF', sca: 'top', mark: ['#23533C', '#EEF4EE']
+  },
+  aqua27: {
+    card: '#EDF5F5', ink: '#0C1F22', muted: '#3B585C', accent: '#0E6268', rule: 'rgba(14,98,104,0.22)',
+    title: { family: DISPLAY, weight: 700, lh: 1.0 },
+    value: { family: MONO, weight: 600 }, notes: 'chips', chipBg: '#D3ECEE', sca: 'top', mark: [CEREZA, '#EDF5F5']
   }
 };
 
 function themeOf(style, transparent = false) {
   const base = THEMES[style] || THEMES.stretch;
   if (!transparent) return base;
+  const isAqua = style === 'aqua27';
   return {
     ...base,
     transparent: true,
     card: 'transparent',
     ink: '#FFFDF9',
     muted: 'rgba(255, 253, 249, 0.80)',
-    accent: '#F5B87A',
+    accent: isAqua ? '#85CED1' : '#F5B87A',
     rule: 'rgba(255, 253, 249, 0.34)',
     chipBg: 'rgba(20, 16, 13, 0.50)',
-    mark: ['#F5B87A', '#1A1410']
+    mark: isAqua ? ['#85CED1', '#0B1416'] : ['#F5B87A', '#1A1410']
   };
 }
 
@@ -443,6 +449,16 @@ function shape(ctx, style, d, sp, W, H, vertical, transparent = false) {
     ctx.fillStyle = '#23533C'; ctx.fillRect(x, y, w, 14);
     ctx.restore();
     return { x: x + p, y: y + p + 12, w: w - 2 * p, h: h - 2 * p - 12 };
+  }
+  if (style === 'aqua27') {
+    ctx.save(); rr(ctx, x, y, w, h, 40); ctx.clip();
+    const g = ctx.createRadialGradient(x + w * 0.85, y + h * 0.16, 16, x + w * 0.85, y + h * 0.16, Math.max(w, h) * 0.65);
+    g.addColorStop(0, 'rgba(133, 206, 209, 0.24)');
+    g.addColorStop(1, 'rgba(133, 206, 209, 0)');
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#85CED1'; ctx.fillRect(x, y, w, 10);
+    ctx.restore();
+    return { x: x + p, y: y + p + 10, w: w - 2 * p, h: h - 2 * p - 10 };
   }
   if (style === 'origen') {
     ctx.save(); rr(ctx, x, y, w, h, 40); ctx.clip();

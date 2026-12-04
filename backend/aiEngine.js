@@ -188,24 +188,79 @@ function jMaxClicksToMicrons(totalClicks) {
   return Math.min(1300, Math.round(780 + ((c - 222) / 63) * 370));
 }
 
+const IS_AEROPRESS_GO_RE = /\baeropress\s*go\b/i;
+
 /**
  * Returns physical chamber capacity in ml/g for chamber-limited brewers, or null if unrestricted.
  */
 function getChamberMaxForMethod(method) {
   const m = String(method || '').toLowerCase();
-  if (m.includes('go') && m.includes('aero')) return 210;
-  if (m.includes('go')) return 210;
+  if (IS_AEROPRESS_GO_RE.test(m)) return 210;
   if (m.includes('aeropress') || m.includes('aero')) return 250;
   if (m.includes('pulsar')) return 400;
   return null;
 }
 
+const WATER_PROFILES = {
+  soft_purified: {
+    id: 'soft_purified',
+    label: 'Bidón 20L / Benedictino (<35 ppm)',
+    tdsRange: '<35 ppm',
+    tempDelta: 0,
+    micronDelta: 0,
+    desc: 'ultra-blanda (<35 ppm TDS, baja dureza GH y muy bajo KH)'
+  },
+  sca_balanced: {
+    id: 'sca_balanced',
+    label: 'SCA Balanceada (60–90 ppm)',
+    tdsRange: '60–90 ppm',
+    tempDelta: 0,
+    micronDelta: 15,
+    desc: 'balanceada SCA (60-90 ppm TDS, buffer óptimo para dulzor y claridad)'
+  },
+  filtered_medium: {
+    id: 'filtered_medium',
+    label: 'Agua Filtrada Media (100–160 ppm)',
+    tdsRange: '100–160 ppm',
+    tempDelta: 1,
+    micronDelta: -15,
+    desc: 'filtrada media (100-160 ppm TDS, alcalinidad moderada)'
+  },
+  hard_tap: {
+    id: 'hard_tap',
+    label: 'Agua de Llave / Dura (>180 ppm)',
+    tdsRange: '>180 ppm',
+    tempDelta: 1,
+    micronDelta: -25,
+    desc: 'agua dura (>180 ppm TDS, alta alcalinidad amortiguadora)'
+  }
+};
+
+function normalizeWaterProfileId(id) {
+  const clean = String(id || '').trim().toLowerCase();
+  return WATER_PROFILES[clean] ? clean : 'soft_purified';
+}
+
 /**
- * Computes a deterministic water guidance profile optimized for purified 20L / Benedictino water (<35 ppm TDS).
+ * Computes a deterministic water guidance profile calibrated to the selected water chemistry.
  */
-function computeWaterProfile(roastLevel, method) {
+function computeWaterProfile(roastLevel, method, waterProfileId = 'soft_purified') {
   const m = String(method || '').toLowerCase();
   const r = String(roastLevel || '').toLowerCase();
+  const wp = WATER_PROFILES[normalizeWaterProfileId(waterProfileId)];
+
+  if (wp.id === 'sca_balanced') {
+    if (m.includes('espresso')) return `${wp.label} · Balance ideal en crema y dulzor sin exceso de acidez`;
+    if (/claro|light|n[oó]rdico|nordic/.test(r)) return `${wp.label} · Buffer óptimo para notas florales limpias`;
+    return `${wp.label} · Extracción estándar calibrada para balance y cuerpo`;
+  }
+  if (wp.id === 'filtered_medium') {
+    return `${wp.label} · Ajuste levemente más fino y +1°C para sostener acidez viva`;
+  }
+  if (wp.id === 'hard_tap') {
+    return `${wp.label} · Molienda -25 µm y +1°C para compensar alcalinidad y rescatar brillo`;
+  }
+
   if (m.includes('espresso')) {
     return 'Bidón 20L / Benedictino (<35 ppm) · Pre-infusión 6-8s para dulzor y cuerpo';
   }
@@ -516,11 +571,13 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   const mLower = String(method || '').toLowerCase();
   const isEspresso = mLower.includes('espresso');
   const isPulsar = mLower.includes('pulsar');
-  const isGo = mLower.includes('go');
+  const isGo = IS_AEROPRESS_GO_RE.test(mLower);
   const isAeroPress = mLower.includes('aeropress') || isGo;
   const isFrench = mLower.includes('prensa') || mLower.includes('french');
   const isChemex = mLower.includes('chemex');
   const isPourOver = !isEspresso && !isAeroPress && !isFrench;
+  const brewMode = ((opts?.brewMode || rawRec.brew_mode) === 'iced' && !isEspresso) ? 'iced' : 'hot';
+  const waterProfileId = normalizeWaterProfileId(opts?.waterProfileId || rawRec.water_profile_id);
 
   const parsedDose = parseFloat(dose);
   const rawDose = parseFloat(rawRec.dose_in_g);
@@ -550,12 +607,15 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     waterTotalG = 210;
   }
 
-  let chamberWaterTarget = chamberMax ? Math.min(waterTotalG, chamberMax) : waterTotalG;
-  let effectiveBypassG = Math.max(0, waterTotalG - chamberWaterTarget);
+  const iceG = brewMode === 'iced' ? Math.round(waterTotalG * 0.38) : 0;
+  const hotWaterTarget = brewMode === 'iced' ? Math.max(40, waterTotalG - iceG) : waterTotalG;
+
+  let chamberWaterTarget = chamberMax ? Math.min(hotWaterTarget, chamberMax) : hotWaterTarget;
+  let effectiveBypassG = Math.max(0, hotWaterTarget - chamberWaterTarget);
   const reqBypassOpt = Number(opts?.bypassWaterG);
-  if (Number.isFinite(reqBypassOpt) && reqBypassOpt > 0 && effectiveBypassG === 0) {
-    effectiveBypassG = Math.min(waterTotalG, Math.round(reqBypassOpt));
-    chamberWaterTarget = Math.max(0, waterTotalG - effectiveBypassG);
+  if (Number.isFinite(reqBypassOpt) && reqBypassOpt > 0 && effectiveBypassG === 0 && brewMode !== 'iced') {
+    effectiveBypassG = Math.min(hotWaterTarget, Math.round(reqBypassOpt));
+    chamberWaterTarget = Math.max(0, hotWaterTarget - effectiveBypassG);
   }
 
   const ratioVal = Math.round((waterTotalG / doseNum) * 10) / 10;
@@ -701,20 +761,20 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     }
   }
 
-  // Balance in-chamber water strictly within chamberWaterTarget (<= chamberMax)
+  // Balance in-chamber water strictly within chamberWaterTarget (<= chamberMax, or hotWaterTarget in Flash Brew)
   const wetIndices = [];
   pours.forEach((p, i) => {
     const w = Math.round(parseFloat(p.water_g || p.water) || 0);
     const pt = String(p.phase_type || '').toLowerCase();
-    if (w > 0 && !['drawdown', 'press', 'steep', 'agitation'].includes(pt)) {
+    if (w > 0 && !['drawdown', 'press', 'steep', 'agitation', 'ice_prep'].includes(pt)) {
       wetIndices.push(i);
     }
   });
   let lastWetIdx = wetIndices.length > 0 ? wetIndices[wetIndices.length - 1] : (pours.length > 0 ? 0 : -1);
 
   const rawChamberSum = wetIndices.reduce((sum, idx) => sum + Math.round(parseFloat(pours[idx].water_g || pours[idx].water) || 0), 0);
-  if (rawChamberSum > chamberWaterTarget && wetIndices.length > 1) {
-    const scale = chamberWaterTarget / rawChamberSum;
+  if ((rawChamberSum > chamberWaterTarget || (brewMode === 'iced' && rawChamberSum !== chamberWaterTarget)) && wetIndices.length > 0) {
+    const scale = rawChamberSum > 0 ? (chamberWaterTarget / rawChamberSum) : 1;
     wetIndices.forEach(idx => {
       const origW = Math.round(parseFloat(pours[idx].water_g || pours[idx].water) || 0);
       pours[idx] = { ...pours[idx], water_g: Math.max(0, Math.round(origW * scale)) };
@@ -733,9 +793,27 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
       duration_sec: 15,
       valve: 'none',
       flow_rate: 'Directo a taza',
-      description: existingBypassStep?.description || `Añade +${effectiveBypassG}g de agua caliente directo a la taza o servidor para diluir el concentrado hasta ${waterTotalG}g totales${chamberMax ? ` (límite cámara ${chamberMax} ml)` : ''}.`
+      description: existingBypassStep?.description || `Añade +${effectiveBypassG}g de agua caliente directo a la taza o servidor para diluir el concentrado hasta ${hotWaterTarget}g totales${chamberMax ? ` (límite cámara ${chamberMax} ml)` : ''}.`
     });
     bypassIdx = pours.length - 1;
+  }
+
+  // Prepend ice_prep stage when Flash Brew (iced) mode is active
+  if (brewMode === 'iced' && !pours.some(p => String(p.phase_type || '').toLowerCase() === 'ice_prep')) {
+    pours.unshift({
+      step: 1,
+      phase_type: 'ice_prep',
+      label: 'Hielo en Jarra (Flash Brew)',
+      title: 'Hielo en Jarra (Flash Brew)',
+      water_g: 0,
+      total_water_g: 0,
+      duration_sec: 15,
+      valve: 'none',
+      flow_rate: 'En frío',
+      description: `Coloca ${iceG} g de hielo en la jarra/servidor y tara antes de verter los ${hotWaterTarget} g de agua caliente.`
+    });
+    if (bypassIdx >= 0) bypassIdx += 1;
+    if (lastWetIdx >= 0) lastWetIdx += 1;
   }
 
   let runningWater = 0;
@@ -748,7 +826,7 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     const pt = String(p.phase_type || '').toLowerCase();
     if (idx === bypassIdx) {
       stepW = effectiveBypassG;
-    } else if (idx > lastWetIdx || (['drawdown', 'press', 'steep', 'agitation'].includes(pt) && idx !== lastWetIdx)) {
+    } else if (pt === 'ice_prep' || idx > lastWetIdx || (['drawdown', 'press', 'steep', 'agitation'].includes(pt) && idx !== lastWetIdx)) {
       stepW = 0;
     } else if (idx === lastWetIdx) {
       stepW = Math.max(0, chamberWaterTarget - runningWater);
@@ -759,23 +837,26 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
 
     // Normalize continuous timestamps
     const parsedRange = parseTimeRangeSecs(p.time);
-    let dur = Number.isFinite(Number(p.duration_sec)) && Number(p.duration_sec) > 0
-      ? Math.round(Number(p.duration_sec))
-      : (Number.isFinite(Number(p.end_sec)) && Number.isFinite(Number(p.start_sec)) && Number(p.end_sec) > Number(p.start_sec)
-        ? Math.round(Number(p.end_sec) - Number(p.start_sec))
-        : (parsedRange && parsedRange.end > parsedRange.start
-          ? Math.round(parsedRange.end - parsedRange.start)
-          : (isEspresso ? (idx === 0 ? 7 : 23) : (idx === 0 ? 40 : 40))));
+    let dur = pt === 'ice_prep'
+      ? 15
+      : (Number.isFinite(Number(p.duration_sec)) && Number(p.duration_sec) > 0
+        ? Math.round(Number(p.duration_sec))
+        : (Number.isFinite(Number(p.end_sec)) && Number.isFinite(Number(p.start_sec)) && Number(p.end_sec) > Number(p.start_sec)
+          ? Math.round(Number(p.end_sec) - Number(p.start_sec))
+          : (parsedRange && parsedRange.end > parsedRange.start
+            ? Math.round(parsedRange.end - parsedRange.start)
+            : (isEspresso ? (idx === 0 ? 7 : 23) : (idx === 0 ? 40 : 40)))));
     dur = Math.max(isEspresso ? 4 : 10, Math.min(isFrench ? 240 : 120, dur));
     const startSec = runningSec;
     const endSec = startSec + dur;
     runningSec = endSec;
 
     let valve = p.valve;
-    if (idx === bypassIdx) {
+    if (idx === bypassIdx || pt === 'ice_prep') {
       valve = 'none';
     } else if (isPulsar) {
-      if (idx === 0) valve = 'closed';
+      const pulsarWetOffset = brewMode === 'iced' ? 1 : 0;
+      if (idx === pulsarWetOffset) valve = 'closed';
       else if (idx === lastChamberIdx) valve = 'open';
       else valve = (valve === 'open' || valve === 'half' || valve === 'closed') ? valve : 'half';
     } else if (hasValveMethod) {
@@ -785,6 +866,7 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     }
 
     const cleanLabel = p.label || p.title || `Paso ${idx + 1}`;
+    const parsedStageTemp = Number(p.temp_c);
     return {
       ...p,
       step: idx + 1,
@@ -796,6 +878,7 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
       end_sec: endSec,
       duration_sec: dur,
       time: isEspresso ? `${startSec}s - ${endSec}s` : `${formatSecMMSS(startSec)} - ${formatSecMMSS(endSec)}`,
+      ...(Number.isFinite(parsedStageTemp) && parsedStageTemp > 0 ? { temp_c: Math.round(parsedStageTemp) } : {}),
       valve
     };
   });
@@ -945,16 +1028,19 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     ? rawRec.notes.trim()
     : (physicsAnalysis.extraction_strategy || rawRec.grind_adjustment_reason || `Receta calibrada para ${method} a ${ratioStr} y ${temp}°C.`);
 
-  const waterProfile = (typeof rawRec.water_profile === 'string' && rawRec.water_profile.trim())
+  const waterProfile = (typeof rawRec.water_profile === 'string' && rawRec.water_profile.trim() && waterProfileId === 'soft_purified')
     ? rawRec.water_profile.trim()
-    : computeWaterProfile(rawRec.roast_level || opts?.roastLevel, method);
+    : computeWaterProfile(rawRec.roast_level || opts?.roastLevel, method, waterProfileId);
 
   return {
     ...rawRec,
     method,
+    brew_mode: brewMode,
+    ...(brewMode === 'iced' ? { ice_g: iceG, hot_water_g: hotWaterTarget } : {}),
     ratio: ratioStr,
     water_total_g: waterTotalG,
     temperature: temp,
+    water_profile_id: waterProfileId,
     water_profile: waterProfile,
     brew_time: brewTimeStr || rawRec.brew_time || '2:45 min',
     grind: calibratedGrindStr,
@@ -985,10 +1071,13 @@ function computeOfflineRecipe(batch) {
 
   const isEspresso = method.toLowerCase().includes('espresso');
   const isPulsar = method.toLowerCase().includes('pulsar');
-  const isAeropressGo = method.toLowerCase().includes('go');
+  const isAeropressGo = IS_AEROPRESS_GO_RE.test(method);
   const isAeropress = !isAeropressGo && method.toLowerCase().includes('aero');
   const isFrench = method.toLowerCase().includes('prensa') || method.toLowerCase().includes('french');
   const isChemex = method.toLowerCase().includes('chemex');
+  const brewMode = batch.brew_mode === 'iced' && !isEspresso ? 'iced' : 'hot';
+  const waterProfileId = normalizeWaterProfileId(batch.water_profile_id || batch.water_profile);
+  const waterProfileCfg = WATER_PROFILES[waterProfileId];
 
   let refDose = 15.0;
   if (isEspresso || isPulsar) {
@@ -1199,14 +1288,28 @@ function computeOfflineRecipe(batch) {
     reasons.push('Perfil Cuerpo/Dulzor (ratio más concentrado y pulsos cortos para textura sedosa)');
   }
 
-  // Base Bar Water Optimization: Purified 20L / Agua Benedictino (<35 ppm TDS, very low GH & KH)
-  if (!isDarkRoast && !isAnaerobic) {
-    if (!isPulsar) {
-      deltaMicrons -= isEspresso ? 5 : 15;
+  // Base Bar Water Optimization (default: Bidón 20L / Benedictino <35 ppm; selectable SCA / Medium / Hard presets)
+  if (waterProfileId === 'soft_purified') {
+    if (!isDarkRoast && !isAnaerobic) {
+      if (!isPulsar) {
+        deltaMicrons -= isEspresso ? 5 : 15;
+      }
+      const maxWaterTempCap = isEspresso ? 94 : (isPulsar ? 95 : ((isAeropressGo || isAeropress) ? 91 : 96));
+      baseTemp = Math.min(maxWaterTempCap, baseTemp + 1);
+      reasons.push('Agua base purificada (Bidón 20L / Benedictino <35 ppm TDS): extracción compensada con mayor energía térmica/superficie para ganar dulzor y redondear acidez');
     }
-    const maxWaterTempCap = isEspresso ? 94 : (isPulsar ? 95 : ((isAeropressGo || isAeropress) ? 91 : 96));
-    baseTemp = Math.min(maxWaterTempCap, baseTemp + 1);
-    reasons.push('Agua base purificada (Bidón 20L / Benedictino <35 ppm TDS): extracción compensada con mayor energía térmica/superficie para ganar dulzor y redondear acidez');
+  } else {
+    deltaMicrons += waterProfileCfg.micronDelta;
+    const maxWaterTempCap = isEspresso ? 94 : (isPulsar ? 95 : ((isAeropressGo || isAeropress) ? 92 : 96));
+    baseTemp = Math.min(maxWaterTempCap, baseTemp + waterProfileCfg.tempDelta);
+    reasons.push(`Agua ${waterProfileCfg.label}: ajuste calibrado (${waterProfileCfg.micronDelta >= 0 ? '+' : ''}${waterProfileCfg.micronDelta} µm${waterProfileCfg.tempDelta ? `, +${waterProfileCfg.tempDelta}°C` : ''})`);
+  }
+
+  // Summer Flash Brew (Iced Pour-Over / Filter): -50 µm and +1°C to extract cleanly into hot concentrate over ice
+  if (brewMode === 'iced') {
+    deltaMicrons -= 50;
+    baseTemp = Math.min(96, baseTemp + 1);
+    reasons.push('Modo Flash Brew (Hielo): -50 µm y +1°C para extraer con 62% de agua caliente sobre 38% de hielo en jarra');
   }
 
   // Clamping within safe physical SCA particle size boundaries
@@ -1529,10 +1632,12 @@ function computeOfflineRecipe(batch) {
 
   const rawRec = {
     method,
+    brew_mode: brewMode,
     roast_level: batch.roast_level || 'Medio',
     ratio: ratioStr,
     water_total_g: totalWaterG,
-    water_profile: computeWaterProfile(batch.roast_level, method),
+    water_profile_id: waterProfileId,
+    water_profile: computeWaterProfile(batch.roast_level, method, waterProfileId),
     grind: `${grindDesc} (${jmaxObj.display})`,
     grind_microns: `${finalMicrons} µm`,
     grind_adjustment_reason: reasonText,
@@ -1555,63 +1660,132 @@ function computeOfflineRecipe(batch) {
   return normalizeRecipe(rawRec, method, dose, activeGrinderRaw, {
     exactWaterG: (hasExplicitWater || bypassWaterG > 0) ? totalWaterG : null,
     bypassWaterG: bypassWaterG || null,
-    roastLevel: batch.roast_level
+    roastLevel: batch.roast_level,
+    waterProfileId,
+    brewMode
   });
 }
 
+function resolveMicronsFromTuningInput(data = {}) {
+  const explicit = parseInt(String(data.grind_microns || '').replace(/[^\d]/g, ''), 10);
+  if (Number.isFinite(explicit) && explicit >= 150 && explicit <= 1400) return explicit;
+
+  const gStr = String(data.grind || '');
+  const micronsInText = gStr.match(/(\d{3,4})\s*(?:µm|um|micr)/i);
+  if (micronsInText) {
+    const val = parseInt(micronsInText[1], 10);
+    if (val >= 150 && val <= 1400) return val;
+  }
+
+  const gId = String(data.grinder || '').toLowerCase();
+  const jmaxMatch = gStr.match(/(\d+)\.(\d+)\.(\d+)/);
+  if (jmaxMatch && (gId.includes('jmax') || gStr.toLowerCase().includes('j-max') || !gId)) {
+    return jMaxClicksToMicrons(jMaxToClicks(jmaxMatch[1], jmaxMatch[2], jmaxMatch[3]));
+  }
+  const kMatch = gStr.match(/k-ultra:?\s*(\d+\.\d+)/i) || ((gId.includes('k_ultra') || gId.includes('kultra')) && gStr.match(/(\d+(?:\.\d+)?)/));
+  if (kMatch) {
+    const val = parseFloat(kMatch[1]);
+    if (val <= 4.2) return Math.round(180 + ((val - 2.5) / 1.7) * 140);
+    if (val <= 6.2) return Math.round(320 + ((val - 4.2) / 2.0) * 300);
+    if (val <= 8.2) return Math.round(620 + ((val - 6.2) / 2.0) * 160);
+    return Math.min(1300, Math.round(780 + ((val - 8.2) / 3.0) * 370));
+  }
+  const comMatch = gStr.match(/Comandante(?:\s*C40)?(?:\s*MK\d)?:?\s*(\d+)/i) || (gId.includes('comandante') && gStr.match(/(\d+)\s*clic/i));
+  if (comMatch) {
+    const c = parseInt(comMatch[1], 10);
+    if (c <= 13) return Math.max(180, Math.round(180 + ((c - 8) / 5) * 140));
+    if (c <= 17) return Math.round(320 + ((c - 13) / 4) * 300);
+    if (c <= 25) return Math.round(620 + ((c - 17) / 8) * 160);
+    return Math.min(1300, Math.round(780 + ((c - 25) / 8) * 370));
+  }
+  const femoMatch = gStr.match(/Femobook(?:\s*A2)?:?\s*(\d+)/i) || (gId.includes('femobook') && gStr.match(/(\d+)\s*clic/i));
+  if (femoMatch) {
+    const c = parseInt(femoMatch[1], 10);
+    if (c <= 14) return Math.max(180, Math.round(180 + ((c - 8) / 6) * 140));
+    if (c <= 50) return Math.round(320 + ((c - 14) / 36) * 300);
+    if (c <= 68) return Math.round(620 + ((c - 50) / 18) * 160);
+    return Math.min(1300, Math.round(780 + ((c - 68) / 28) * 370));
+  }
+
+  if (data.jmax_rot !== undefined || data.jmax_num !== undefined || data.jmax_click !== undefined) {
+    return jMaxClicksToMicrons(jMaxToClicks(data.jmax_rot || 2, data.jmax_num || 4, data.jmax_click || 5));
+  }
+  return null;
+}
+
 /**
- * Deterministic Sensory Recalibration Engine
+ * Deterministic Sensory Recalibration Engine (V4.0: multi-grinder, method-aware, 1-variable rule)
  * Adjusts recipe parameters scientifically based on user taste feedback.
  */
 function computeOfflineTuning(data) {
   const method = data.method || 'V60 (Filtrado)';
-  const dose = parseFloat(data.dose_in_g) || 20.0;
-  const currentTemp = parseInt(data.temperature, 10) || 93;
-  const currentRot = parseInt(data.jmax_rot, 10) || 2;
-  const currentNum = parseInt(data.jmax_num, 10) || 4;
-  const currentClick = parseInt(data.jmax_click, 10) || 5;
+  const mLower = method.toLowerCase();
+  const isEsp = mLower.includes('espresso');
+  const isPulsar = mLower.includes('pulsar');
+  const isGo = IS_AEROPRESS_GO_RE.test(mLower);
+  const isFrench = mLower.includes('prensa') || mLower.includes('french');
+  const isAero = !isGo && mLower.includes('aero');
+  const isChemex = mLower.includes('chemex');
+  const isImmersion = isFrench || isAero || isGo || mLower.includes('switch') || mLower.includes('clever');
+
+  const dose = parseFloat(data.dose_in_g) || (isEsp || isPulsar ? 18.0 : 15.0);
+  const currentTemp = parseInt(data.temperature, 10) || (isEsp ? 92 : 93);
   const extraction = (data.sensory_extraction || '').toLowerCase();
   const sensoryFlow = (data.sensory_flow || '').toLowerCase();
+  const sensoryBody = (data.sensory_body || '').toLowerCase();
   const batchName = data.batch_name || 'Especialidad';
 
-  let currentTotalClicks = jMaxToClicks(currentRot, currentNum, currentClick);
+  const minSafeM = isEsp ? 200 : (isFrench ? 900 : (isPulsar ? 740 : (isGo ? 480 : (isAero ? 500 : (isChemex ? 760 : 580)))));
+  const maxSafeM = isEsp ? 350 : (isFrench ? 1250 : (isPulsar ? 860 : (isGo ? 720 : (isAero ? 760 : (isChemex ? 1020 : 860)))));
+  const defaultM = isEsp ? 260 : (isFrench ? 1050 : (isPulsar ? 780 : (isGo ? 580 : (isAero ? 620 : (isChemex ? 880 : 720)))));
+  const parsedM = resolveMicronsFromTuningInput(data);
+  let targetMicrons = parsedM !== null ? Math.max(minSafeM, Math.min(maxSafeM, parsedM)) : defaultM;
+
+  const micronStep = isEsp ? 18 : (isImmersion ? 75 : 50);
   let adjustedTemp = currentTemp;
   let reason = '';
   let pourAdjustment = '';
 
+  const isUnderText = extraction.includes('sub') || extraction.includes('agrio') || extraction.includes('ácid') || extraction.includes('acid') || extraction.includes('sour');
+  const isOverText = extraction.includes('sobre') || extraction.includes('amargo') || extraction.includes('seco') || extraction.includes('bitter');
+  const isSlow = sensoryFlow.includes('slow') || sensoryFlow.includes('lent');
+  const isFast = sensoryFlow.includes('fast') || sensoryFlow.includes('rápid') || sensoryFlow.includes('rapid');
+  const isThin = sensoryBody.includes('thin') || sensoryBody.includes('aguad') || sensoryBody.includes('liger');
+  const isAstringent = sensoryBody.includes('astring') || sensoryBody.includes('ásper') || sensoryBody.includes('asper');
+
   const isChanneling = extraction.includes('canaliz') || extraction.includes('channel') ||
-    ((extraction.includes('sub') || extraction.includes('agrio') || extraction.includes('ácido')) && sensoryFlow.includes('slow'));
+    (isUnderText && isSlow) || (isOverText && isFast) || (isUnderText && isAstringent);
 
   if (isChanneling) {
     reason = 'Señales mixtas de canalización detectadas. Mantenemos molienda y temperatura; enfócate en WDT uniforme y vertido laminar suave.';
     pourAdjustment = 'Realizar WDT cuidadoso en cama seca y verter a baja altura sin agitar bruscamente.';
-  } else if (extraction.includes('sub') || extraction.includes('agrio') || extraction.includes('ácido')) {
-    // Under-extracted: increase extraction yield (finer grind, higher water temp)
-    currentTotalClicks = Math.max(70, currentTotalClicks - 5);
-    adjustedTemp = Math.min(96, currentTemp + 2);
-    reason = 'Sub-extracción detectada (acidez punzante). Afinamos 5 clics y subimos 2°C para incrementar dulzor y cuerpo.';
-    pourAdjustment = 'Aumentar tiempo de pre-infusión en 10s para mejorar contacto hidrodinámico.';
-  } else if (extraction.includes('sobre') || extraction.includes('amargo') || extraction.includes('seco')) {
-    // Over-extracted: decrease extraction yield (coarser grind, lower water temp)
-    currentTotalClicks = Math.min(330, currentTotalClicks + 6);
-    adjustedTemp = Math.max(88, currentTemp - 2);
-    reason = 'Sobre-extracción detectada (amargor / astringencia). Abrimos 6 clics y reducimos 2°C para ganar claridad y suavidad.';
+  } else if (!isUnderText && !isOverText && isThin) {
+    reason = 'Balance bueno pero baja concentración en taza. Mantenemos molienda y temperatura; cierra levemente el ratio en la próxima extracción.';
+    pourAdjustment = 'Reducir agua total ~5-8% para ganar cuerpo manteniendo la dulzura.';
+  } else if (isUnderText) {
+    const nextMicrons = Math.max(minSafeM, targetMicrons - micronStep);
+    if (nextMicrons !== targetMicrons) {
+      targetMicrons = nextMicrons;
+      reason = `Sub-extracción detectada. Cerramos solo la molienda (~-${micronStep} µm) manteniendo ${adjustedTemp}°C (regla de 1 variable) para elevar el dulzor.`;
+    } else {
+      adjustedTemp = Math.min(96, currentTemp + 1);
+      reason = 'Sub-extracción con molienda en límite fino. Subimos temperatura +1°C para aumentar solubilidad.';
+    }
+    pourAdjustment = 'Asegurar bloom homogéneo de 40-45s para saturar todo el lecho.';
+  } else if (isOverText) {
+    const nextMicrons = Math.min(maxSafeM, targetMicrons + micronStep);
+    if (nextMicrons !== targetMicrons) {
+      targetMicrons = nextMicrons;
+      reason = `Sobre-extracción detectada. Abrimos solo la molienda (~+${micronStep} µm) manteniendo ${adjustedTemp}°C (regla de 1 variable) para limpiar el amargor.`;
+    } else {
+      adjustedTemp = Math.max(88, currentTemp - 1);
+      reason = 'Sobre-extracción con molienda en límite grueso. Reducimos temperatura -1°C para suavizar taninos.';
+    }
     pourAdjustment = 'Agitación más suave en vertidos para minimizar canalizaciones secundarias.';
   } else {
-    // Balanced or body tweak
-    currentTotalClicks = Math.min(330, currentTotalClicks + 1);
-    reason = 'Receta bien encaminada. Micro-ajuste barístico para maximizar limpieza en taza.';
+    reason = 'Receta bien encaminada. Micro-calibración confirmada sin alterar molienda ni temperatura.';
     pourAdjustment = 'Mantener vertidos controlados en espiral continua.';
   }
-
-  currentTotalClicks = Math.max(70, Math.min(330, currentTotalClicks));
-  const currentMicrons = jMaxClicksToMicrons(currentTotalClicks);
-  const mLower = method.toLowerCase();
-  const isEsp = mLower.includes('espresso');
-  const isPulsar = mLower.includes('pulsar');
-  const isGo = mLower.includes('go');
-  const isFrench = mLower.includes('prensa') || mLower.includes('french');
-  const isChemex = mLower.includes('chemex');
 
   const ratioMultiplier = isEsp ? 2.2 : (isPulsar ? 16.67 : (isGo ? 14.3 : (isChemex ? 16.0 : (isFrench ? 15.0 : 15.5))));
   const reqWater = parseFloat(data.water_total_g);
@@ -1626,7 +1800,7 @@ function computeOfflineTuning(data) {
     dose_in_g: dose,
     ratio: `1:${ratioMultiplier}`,
     water_total_g: totalWater,
-    grind_microns: currentMicrons,
+    grind_microns: targetMicrons,
     temperature: adjustedTemp,
     correction_reason: reason,
     notes: `Recalibración completada: ${reason} (${pourAdjustment})`,
@@ -1634,14 +1808,15 @@ function computeOfflineTuning(data) {
   }, method, dose, activeGrinderRaw, {
     exactWaterG: (Number.isFinite(reqWater) && reqWater > 0) ? totalWater : null,
     bypassWaterG: parseFloat(data.bypass_water_g) || null,
-    roastLevel: data.roast_level
+    roastLevel: data.roast_level,
+    waterProfileId: data.water_profile_id
   });
 
   return {
     ...normalized,
     correction_reason: reason,
     steps: [
-      `Ajustar molino ${normalized.active_grinder_dial.grinder_name} a ${normalized.active_grinder_dial.dial} (~${currentMicrons} µm).`,
+      `Ajustar molino ${normalized.active_grinder_dial.grinder_name} a ${normalized.active_grinder_dial.dial} (~${targetMicrons} µm).`,
       `Fijar temperatura de agua a ${normalized.temperature}°C. ${pourAdjustment}`,
       `Seguir cronograma de vertidos corregido para ${batchName}.`
     ],
@@ -1901,8 +2076,8 @@ function getMethodBlueprint(targetMethod, cupStyle, dose, anchorWater, bypassWat
 - Paso 3 (pour, valve: "half" o "open", ~45-55s): completa hasta ${pulsarInChamber}g en cámara manteniendo la columna de agua constante sin agitar bruscamente.
 - Paso 4 (drawdown, valve: "open", water_g: 0, ~40-55s): abre válvula al 100% para drenado libre por gravedad hasta cama plana (tiempo total ~3:05-3:35 min).${pulsarBypass > 0 ? `\n- Paso 5 (pour, valve: "none", ~15s): bypass en taza/servidor añadiendo +${pulsarBypass}g de agua caliente hasta ${anchorWater}g totales sin desbordar los 400 ml de cámara.` : ''}`;
   }
-  if (m.includes('aeropress') || m.includes('go')) {
-    return `PROTOCOLO ${m.includes('go') ? 'AEROPRESS GO (cámara compacta máx 210g)' : 'AEROPRESS (cámara máx 250g)'} (4 fases):
+  if (m.includes('aeropress') || IS_AEROPRESS_GO_RE.test(m)) {
+    return `PROTOCOLO ${IS_AEROPRESS_GO_RE.test(m) ? 'AEROPRESS GO (cámara compacta máx 210g)' : 'AEROPRESS (cámara máx 250g)'} (4 fases):
 - Paso 1 (pour, 00:00-00:15): verter todo el agua de cámara${bypassWaterG ? ` (${anchorWater - bypassWaterG}g en cámara)` : ` (${anchorWater}g)`}.
 - Paso 2 (agitation, water_g: 0, 00:15-00:25): 4-5 remociones suaves en cruz con paleta.
 - Paso 3 (steep, water_g: 0, 00:25-01:20): colocar émbolo para sello de vacío y reposar.
@@ -1967,9 +2142,12 @@ function generateAiRecipePrompt(batch) {
     : cupStyle === 'body'
       ? 'Cuerpo sedoso, dulzor intenso y textura envolvente'
       : 'Balance óptimo entre dulzor, acidez viva y claridad';
+  const waterProfileId = normalizeWaterProfileId(batch.water_profile_id || batch.water_profile);
+  const waterProfileCfg = WATER_PROFILES[waterProfileId];
+  const isIced = batch.brew_mode === 'iced' && !String(targetMethod || '').toLowerCase().includes('espresso');
 
   // Compute deterministic physics anchor so the LLM stays within real brewing bounds
-  const anchor = computeOfflineRecipe({ ...batch, cup_style: cupStyle });
+  const anchor = computeOfflineRecipe({ ...batch, cup_style: cupStyle, water_profile_id: waterProfileId, brew_mode: isIced ? 'iced' : 'hot' });
   const anchorMicrons = parseInt(String(anchor.grind_microns || '720').replace(/[^\d]/g, ''), 10) || 720;
   const minM = Math.max(200, anchorMicrons - 45);
   const maxM = Math.min(1250, anchorMicrons + 45);
@@ -1977,6 +2155,8 @@ function generateAiRecipePrompt(batch) {
   const anchorWater = batch.optimize_min_dose && batch.target_water_g
     ? Math.round(parseFloat(batch.target_water_g))
     : (anchor.water_total_g || Math.round(dose * 16));
+  const hotTargetForPrompt = isIced ? Math.max(40, anchorWater - Math.round(anchorWater * 0.38)) : anchorWater;
+  const iceTargetForPrompt = isIced ? Math.round(anchorWater * 0.38) : 0;
   const activeGrinderName = anchor.active_grinder_dial?.grinder_name || batch.grinder || 'Molino de especialidad';
   const activeBurrType = anchor.active_grinder_dial?.burr_type || 'Muelas cónicas';
   const daysSinceRoast = calculateDaysSinceRoast(roast_date, freeze_date);
@@ -1990,7 +2170,7 @@ function generateAiRecipePrompt(batch) {
       ).join('\n')}\n`
     : '';
 
-  const methodBlueprint = getMethodBlueprint(targetMethod, cupStyle, dose, anchorWater, batch.bypass_water_g);
+  const methodBlueprint = getMethodBlueprint(targetMethod, cupStyle, dose, hotTargetForPrompt, batch.bypass_water_g);
 
   const user = `LOTE DE CAFÉ:
 - Nombre: ${batch.batch_name || 'Café de Especialidad'}
@@ -2002,15 +2182,15 @@ function generateAiRecipePrompt(batch) {
 - Notas del tostador: ${roaster_notes || 'Perfil clásico de origen'}
 
 EQUIPO Y OBJETIVO SENSORIAL:
-- Método: "${targetMethod}"
+- Método: "${targetMethod}"${isIced ? ` en MODO FLASH BREW / HIELO (${iceTargetForPrompt} g de hielo en jarra + ${hotTargetForPrompt} g de agua caliente = ${anchorWater} g totales en taza)` : ''}
 - Dosis: ${batch.optimize_min_dose && batch.target_water_g ? `Optimizar mínimo café para ${anchorWater}g de agua (${batch.cups || 1} taza/s), sugiere "dose_in_g" entre ${Math.max(5, Math.round((anchorWater / 17.5) * 2) / 2)}g y ${Math.round((anchorWater / 15.5) * 2) / 2}g` : `${dose}g`}
 - Molino del usuario: ${activeGrinderName} (${activeBurrType})
-- Agua habitual: Agua purificada (Bidón clásico 20L o Agua Benedictino — ultra-blanda <35 ppm TDS, baja dureza GH y muy bajo KH)
+- Agua habitual: ${waterProfileCfg.label} (${waterProfileCfg.desc})
 - Perfil de taza buscado: ${cupStyleLabel}
 
 ANCLA FÍSICA PRE-CALCULADA (respeta estos límites reales):
 - Molienda recomendada: ${anchorMicrons} µm (rango seguro permitido: ${minM}–${maxM} µm)
-- Agua total objetivo: ${anchorWater}g (ratio ref. ${anchor.ratio})
+- Agua total objetivo: ${anchorWater}g (ratio ref. ${anchor.ratio})${isIced ? ` — IMPORTANTE: en "pours", la suma de water_g debe ser exactamente ${hotTargetForPrompt}g de agua caliente (el servidor ya tiene ${iceTargetForPrompt}g de hielo)` : ''}
 - Temperatura base: ${anchor.temperature}°C (ajusta ±2°C según tu criterio experto)
 - Tiempo objetivo ref.: ${anchor.brew_time}
 ${historyBlock}
@@ -2436,6 +2616,8 @@ module.exports = {
   computeOfflineRecipe,
   computeOfflineTuning,
   computeOfflineSommelier,
+  computeWaterProfile,
+  WATER_PROFILES,
   callGeminiWithRetry,
   callGroqWithRetry,
   callGeminiTts,

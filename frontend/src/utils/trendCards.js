@@ -6,7 +6,7 @@
  */
 import { getScaCanvasPalette } from './scaIcons';
 
-export const TREND_STYLES = ['kissa', 'ceramica', 'botanico', 'etiqueta', 'origen', 'stretch', 'zine', 'lata'];
+export const TREND_STYLES = ['kissa', 'ceramica', 'botanico', 'etiqueta', 'origen', 'stretch', 'zine', 'lata', 'aqua27'];
 
 // Minimal theme info used by the story wrapper and by legacy fallbacks
 export const TREND_THEMES = {
@@ -19,7 +19,8 @@ export const TREND_THEMES = {
   stretch: { bg: '#F0EEE9', textSecondary: '#555555', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
   zine: { bg: '#E9E2D3', textSecondary: '#3B3B3B', fontMono: '"JetBrains Mono", monospace', legacy: 'kissaten' },
   vhs: { bg: '#0E0B14', textSecondary: '#8C84A6', fontMono: '"JetBrains Mono", monospace', legacy: 'blueprint' },
-  lata: { bg: '#2F6B3F', textSecondary: '#FFF6E6', fontMono: '"JetBrains Mono", monospace', legacy: 'diner' }
+  lata: { bg: '#2F6B3F', textSecondary: '#FFF6E6', fontMono: '"JetBrains Mono", monospace', legacy: 'diner' },
+  aqua27: { bg: '#EDF5F5', textSecondary: '#3B585C', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' }
 };
 
 const W = 1080;
@@ -812,6 +813,66 @@ const SKINS = {
     }
   },
 
+  // ------------------------------------------------------------------ AQUA 27
+  aqua27: {
+    text: '#0C1F22', muted: '#3B585C', accent: '#0E6268', tagGap: 10,
+    page(ctx, w, h) {
+      ctx.fillStyle = '#EDF5F5'; ctx.fillRect(0, 0, w, h);
+      const g = ctx.createRadialGradient(w * 0.85, h * 0.14, 20, w * 0.85, h * 0.14, Math.max(w, h) * 0.6);
+      g.addColorStop(0, 'rgba(133,206,209,0.28)'); g.addColorStop(1, 'rgba(133,206,209,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#85CED1'; ctx.fillRect(0, 0, w, 18);
+    },
+    title(ctx, text, x, y, maxW, maxLines, maxSize) {
+      const { size, lines } = fitTitle(ctx, text, maxW, maxLines, maxSize, Math.round(maxSize * 0.5), 700, DISPLAY);
+      const lh = Math.round(size * 1.0);
+      ctx.fillStyle = '#0C1F22'; setFont(ctx, 700, size, DISPLAY);
+      lines.forEach((l, i) => ctx.fillText(l, x, y + size * 0.82 + i * lh));
+      return y + size * 0.82 + (lines.length - 1) * lh;
+    },
+    meta(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#3B585C'; fitText(ctx, text, x, y, maxW, size, 15, 500, MONO); },
+    small(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#0E6268'; spaced(ctx, 2); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 14, 700, MONO); spaced(ctx, 0); },
+    tagH: 40,
+    tagW(ctx, tag) { setFont(ctx, 600, 22, SANS); return ctx.measureText(titleCase(tag)).width + 36; },
+    tag(ctx, tag, x, y) {
+      const w = this.tagW(ctx, tag);
+      ctx.fillStyle = '#D3ECEE'; rr(ctx, x, y + 6, w, 40, 20); ctx.fill();
+      ctx.fillStyle = '#0C1F22'; setFont(ctx, 600, 22, SANS); ctx.textBaseline = 'middle';
+      ctx.fillText(titleCase(tag), x + 18, y + 27); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    badge(ctx, text, rightX, y) {
+      setFont(ctx, 700, 22, MONO);
+      const w = ctx.measureText(text).width + 36;
+      ctx.fillStyle = '#85CED1'; rr(ctx, rightX - w, y, w, 46, 23); ctx.fill();
+      ctx.fillStyle = '#0C1F22'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, rightX - w + 18, y + 24); ctx.textBaseline = 'alphabetic';
+      return w;
+    },
+    row(ctx, x, y, w, h) {
+      ctx.fillStyle = '#F7FCFC'; rr(ctx, x, y, w, h, 22); ctx.fill();
+      ctx.strokeStyle = 'rgba(14,98,104,0.22)'; ctx.lineWidth = 1.5; rr(ctx, x, y, w, h, 22); ctx.stroke();
+    },
+    index(ctx, i, x, y) {
+      ctx.fillStyle = '#85CED1'; ctx.beginPath(); ctx.arc(x + 32, y + 32, 31, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0C1F22'; setFont(ctx, 700, 26, MONO); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + 32, y + 33); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    },
+    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = '#0C1F22'; fitText(ctx, text, x, y, maxW, 40, 24, 700, DISPLAY); },
+    header(ctx, w, n) {
+      this.small(ctx, 'BEANTAG · PANTONE 2027 AQUA SPLASH', 60, 86, w - 120, 22);
+      this.title(ctx, 'Carta de la cava', 60, 124, w - 120, 1, 94);
+      this.meta(ctx, `${n} ${n === 1 ? 'lote disponible' : 'lotes disponibles'}`, 60, 282, w - 120, 24);
+      ctx.fillStyle = 'rgba(14,98,104,0.24)'; ctx.fillRect(60, 312, w - 120, 2);
+      return 340;
+    },
+    footer(ctx, w, h) {
+      ctx.fillStyle = '#3B585C'; setFont(ctx, 500, 22, MONO);
+      ctx.fillText('BEANTAG · AQUA 27', 60, h - 46);
+      ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 60, h - 46); ctx.textAlign = 'left';
+    }
+  },
+
   // ------------------------------------------------------------------ ETIQUETA
   etiqueta: {
     text: '#1B1411', muted: '#5C554D', accent: '#C23B22', tagGap: 10,
@@ -975,6 +1036,7 @@ export function trendMenuSize(style, count) {
     kissa: 340,
     ceramica: 340,
     botanico: 340,
+    aqua27: 340,
     etiqueta: 340,
     origen: 340,
     squishy: 340,

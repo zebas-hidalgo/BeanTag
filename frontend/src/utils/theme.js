@@ -1,5 +1,6 @@
 export const THEME_OPTIONS = [
   { id: 'auto', label: 'Automático', desc: 'Según el sistema', swatch: 'linear-gradient(135deg, #FAF9F7 50%, #1C1815 50%)', accent: '#8E5226', mode: 'auto' },
+  { id: 'aqua', label: 'Aqua 27', desc: 'Pantone 2027 · Mineral', swatch: '#85CED1', accent: '#0F6B70', mode: 'light', badge: '2027' },
   { id: 'light', label: 'Crema', desc: 'Claro cálido', swatch: '#FAF9F7', accent: '#8E5226', mode: 'light' },
   { id: 'terracotta', label: 'Terracota', desc: 'Arcilla artesanal', swatch: '#FAF4EE', accent: '#B84A2E', mode: 'light' },
   { id: 'matcha', label: 'Matcha Uji', desc: 'Claro ceremonial', swatch: '#F7FAF6', accent: '#2D6A4F', mode: 'light' },
@@ -9,6 +10,7 @@ export const THEME_OPTIONS = [
   { id: 'porcelana', label: 'Porcelana', desc: 'Cerámica azul', swatch: '#F4F8FC', accent: '#285C84', mode: 'light' },
   { id: 'gesha', label: 'Gesha Floral', desc: 'Botánico claro', swatch: '#FCF9FA', accent: '#B23A58', mode: 'light' },
   { id: 'nordic', label: 'Nórdico', desc: 'Pizarra clara', swatch: '#F6F9FC', accent: '#1D5B8C', mode: 'light' },
+  { id: 'aqua-dark', label: 'Kissa Aqua', desc: 'Pantone 2027 · Nocturno', swatch: '#0B1416', accent: '#85CED1', mode: 'dark', badge: '2027' },
   { id: 'dark', label: 'Tueste', desc: 'Oscuro tostado', swatch: '#1C1815', accent: '#E0A46A', mode: 'dark' },
   { id: 'bosque', label: 'Bosque', desc: 'Pino nocturno', swatch: '#101915', accent: '#62BA90', mode: 'dark' },
   { id: 'cobre', label: 'Cobre', desc: 'Grafito & cobre', swatch: '#151517', accent: '#D88557', mode: 'dark' },
