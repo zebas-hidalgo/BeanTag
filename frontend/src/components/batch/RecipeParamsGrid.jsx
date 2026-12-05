@@ -6,12 +6,16 @@ import { FAMOUS_RECIPES } from '../../utils/famousRecipes';
 const CHAMBER_MAX_ML = {
   'AeroPress Go': 210,
   'AeroPress': 250,
-  'NextLevel Pulsar Mini': 400
+  'NextLevel Pulsar Mini': 400,
+  'Hario Switch': 350
 };
 
 const METHODS = [
   { id: 'NextLevel Pulsar Mini', label: 'Pulsar Mini' },
   { id: 'V60 (Filtrado)', label: 'V60' },
+  { id: 'Hario Switch', label: 'Switch' },
+  { id: 'Kalita Wave', label: 'Kalita' },
+  { id: 'Origami', label: 'Origami' },
   { id: 'AeroPress Go', label: 'AeroPress Go' },
   { id: 'AeroPress', label: 'AeroPress' },
   { id: 'Chemex', label: 'Chemex' },

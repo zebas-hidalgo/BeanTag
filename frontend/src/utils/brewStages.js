@@ -43,9 +43,12 @@ export function parseStages(recipe) {
   const mLower = String(recipe?.method || '').toLowerCase();
   const isEspresso = mLower.includes('espresso');
   const isPulsar = mLower.includes('pulsar');
+  const isSwitch = mLower.includes('switch');
+  const isKalita = mLower.includes('kalita');
+  const isOrigami = mLower.includes('origami');
   const isAeroPress = mLower.includes('aeropress') || /\baeropress\s*go\b/.test(mLower);
   const isFrench = mLower.includes('prensa') || mLower.includes('french');
-  const hasValveMethod = isPulsar || mLower.includes('switch') || mLower.includes('clever');
+  const hasValveMethod = isPulsar || isSwitch || mLower.includes('clever');
 
   // Verify if existing recipe.pours matches the current method (accent-insensitive + phase_type aware)
   const hasValidMethodPours = Array.isArray(recipe?.pours) && recipe.pours.length > 0 && (() => {
@@ -55,6 +58,9 @@ export function parseStages(recipe) {
     }
     if (isPulsar) {
       return recipe.pours.some(p => p.valve || norm(`${p.label} ${p.description}`).includes('valvula'));
+    }
+    if (isSwitch) {
+      return recipe.pours.some(p => p.valve || /valvula|switch|inmersion|cerrad|abiert/.test(norm(`${p.label} ${p.description}`)));
     }
     if (isAeroPress) {
       return recipe.pours.some(p => ['press', 'steep', 'agitation'].includes(p.phase_type) || /prens|inmers|agit/.test(norm(`${p.label} ${p.description}`)));
@@ -237,6 +243,87 @@ export function parseStages(recipe) {
         duration: pulse2Sec,
         valve: 'open'
       }
+    ];
+  }
+
+  // 2B. HARIO SWITCH (Híbrido Percolación + Inmersión)
+  if (isSwitch) {
+    const bloomWater = Math.min(60, Math.round(dose * 3)) || Math.round(totalWater * 0.2);
+    const openPourWater = Math.round((totalWater - bloomWater) * 0.5);
+    const steepPourWater = Math.max(0, totalWater - bloomWater - openPourWater);
+    return [
+      {
+        step: 1,
+        label: 'Bloom en Percolación (Válvula ABIERTA)',
+        description: 'Vierte en espiral con el switch abajo (abierto) para pre-infusión limpia.',
+        water_g: bloomWater,
+        total_water_g: bloomWater,
+        startSec: 0,
+        endSec: 45,
+        duration: 45,
+        valve: 'open'
+      },
+      {
+        step: 2,
+        label: '1º Vertido Abierto (Válvula ABIERTA)',
+        description: 'Vierte suavemente manteniendo la válvula abierta para claridad aromática.',
+        water_g: openPourWater,
+        total_water_g: bloomWater + openPourWater,
+        startSec: 45,
+        endSec: 90,
+        duration: 45,
+        valve: 'open'
+      },
+      {
+        step: 3,
+        label: 'Inmersión Completa (Válvula CERRADA)',
+        description: 'Cierra el switch, completa el agua y deja infusionar para dulzor y cuerpo.',
+        water_g: steepPourWater,
+        total_water_g: totalWater,
+        startSec: 90,
+        endSec: 150,
+        duration: 60,
+        valve: 'closed'
+      },
+      {
+        step: 4,
+        label: 'Liberación y Drenado (Válvula ABIERTA)',
+        description: 'Abre la válvula para liberar la infusión hasta obtener una cama plana.',
+        water_g: 0,
+        total_water_g: totalWater,
+        startSec: 150,
+        endSec: Math.max(185, totalBrewSec),
+        duration: Math.max(35, totalBrewSec - 150),
+        valve: 'open'
+      }
+    ];
+  }
+
+  // 2C. KALITA WAVE (Fondo plano: pulsos constantes para lecho nivelado)
+  if (isKalita) {
+    const bloomW = Math.min(60, Math.round(dose * 3));
+    const rem = Math.max(0, totalWater - bloomW);
+    const pulse = Math.round(rem / 3);
+    const pulseLast = Math.max(0, rem - pulse * 2);
+    return [
+      { step: 1, label: 'Bloom Plano', description: 'Satura parejo sobre las 3 perforaciones del fondo plano.', water_g: bloomW, total_water_g: bloomW, startSec: 0, endSec: 40, duration: 40 },
+      { step: 2, label: '1º Pulso Wave', description: 'Círculos suaves desde el centro manteniendo nivel bajo y estable.', water_g: pulse, total_water_g: bloomW + pulse, startSec: 40, endSec: 80, duration: 40 },
+      { step: 3, label: '2º Pulso Wave', description: 'Segundo pulso manteniendo altura uniforme sin mojar las ondas de papel.', water_g: pulse, total_water_g: bloomW + pulse * 2, startSec: 80, endSec: 120, duration: 40 },
+      { step: 4, label: '3º Pulso & Drenado', description: 'Completa el agua objetivo y deja drenar en cama completamente plana.', water_g: pulseLast, total_water_g: totalWater, startSec: 120, endSec: Math.max(180, totalBrewSec), duration: Math.max(60, totalBrewSec - 120) }
+    ];
+  }
+
+  // 2D. ORIGAMI (20 canales: flujo rápido laminar)
+  if (isOrigami) {
+    const bloomW = Math.min(60, Math.round(dose * 3));
+    const rem = Math.max(0, totalWater - bloomW);
+    const p1 = Math.round(rem * 0.55);
+    const p2 = Math.max(0, rem - p1);
+    return [
+      { step: 1, label: 'Bloom Rápido Origami', description: 'Humectación homogénea en cono de 20 canales.', water_g: bloomW, total_water_g: bloomW, startSec: 0, endSec: 35, duration: 35 },
+      { step: 2, label: '1º Vertido Central', description: 'Vertido laminar centrado (5 g/s) aprovechando la aireación lateral.', water_g: p1, total_water_g: bloomW + p1, startSec: 35, endSec: 80, duration: 45 },
+      { step: 3, label: '2º Vertido Suave', description: 'Completa el agua sin exceso de turbulencia.', water_g: p2, total_water_g: totalWater, startSec: 80, endSec: 120, duration: 40 },
+      { step: 4, label: 'Drenado Limpio', description: 'Drenado ágil por los canales hasta secar levemente la cama.', water_g: 0, total_water_g: totalWater, startSec: 120, endSec: Math.max(155, totalBrewSec), duration: Math.max(35, totalBrewSec - 120) }
     ];
   }
 

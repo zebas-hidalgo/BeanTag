@@ -198,6 +198,7 @@ function getChamberMaxForMethod(method) {
   if (IS_AEROPRESS_GO_RE.test(m)) return 210;
   if (m.includes('aeropress') || m.includes('aero')) return 250;
   if (m.includes('pulsar')) return 400;
+  if (m.includes('switch')) return 350;
   return null;
 }
 
@@ -571,6 +572,9 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   const mLower = String(method || '').toLowerCase();
   const isEspresso = mLower.includes('espresso');
   const isPulsar = mLower.includes('pulsar');
+  const isSwitch = mLower.includes('switch');
+  const isKalita = mLower.includes('kalita');
+  const isOrigami = mLower.includes('origami');
   const isGo = IS_AEROPRESS_GO_RE.test(mLower);
   const isAeroPress = mLower.includes('aeropress') || isGo;
   const isFrench = mLower.includes('prensa') || mLower.includes('french');
@@ -668,6 +672,37 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
         { step: 2, phase_type: 'pour', label: '1º Vertido Principal', water_g: pulse1, start_sec: 45, end_sec: 105, description: 'Vertido concéntrico lento a baja altura evitando tocar las paredes del filtro grueso.' },
         { step: 3, phase_type: 'pour', label: '2º Vertido Final', water_g: Math.max(0, rem - pulse1), start_sec: 105, end_sec: 165, description: 'Completa el agua al centro con caudal estable para sostener temperatura y claridad.' },
         { step: 4, phase_type: 'drawdown', label: 'Caída Final / Drawdown', water_g: 0, start_sec: 165, end_sec: 240, description: 'Deja drenar completamente sin agitar hasta que el lecho quede uniforme y plano.' }
+      ];
+    } else if (isSwitch) {
+      const bloom = Math.min(60, Math.round((doseNum * 3) / 5) * 5);
+      const rem = Math.max(0, chamberWaterTarget - bloom);
+      const openPour = Math.round((rem * 0.5) / 5) * 5;
+      pours = [
+        { step: 1, phase_type: 'bloom', label: 'Bloom Abierto', valve: 'open', water_g: bloom, start_sec: 0, end_sec: 45, description: 'Con switch abierto, satura parejo el lecho para desgasificar limpio.' },
+        { step: 2, phase_type: 'pour', label: '1º Vertido Percolación (Abierto)', valve: 'open', water_g: openPour, start_sec: 45, end_sec: 90, description: 'Switch abierto: vertido espiral suave para extraer claridad.' },
+        { step: 3, phase_type: 'steep', label: 'Inmersión Híbrida (Cerrado)', valve: 'closed', water_g: Math.max(0, rem - openPour), start_sec: 90, end_sec: 150, description: 'Cierra el switch, completa el agua e infusiona 60s para redondear dulzor y cuerpo.' },
+        { step: 4, phase_type: 'drawdown', label: 'Apertura y Drenado (Abierto)', valve: 'open', water_g: 0, start_sec: 150, end_sec: 185, description: 'Abre el switch al 100% y deja drenar hasta cama plana.' }
+      ];
+    } else if (isKalita) {
+      const bloom = Math.min(60, Math.round((doseNum * 3) / 5) * 5);
+      const rem = Math.max(0, chamberWaterTarget - bloom);
+      const pulse = Math.round((rem / 3) / 5) * 5;
+      pours = [
+        { step: 1, phase_type: 'bloom', label: 'Bloom Plano', water_g: bloom, start_sec: 0, end_sec: 40, description: 'Satura parejo sobre el fondo plano sin perturbar las ondas.' },
+        { step: 2, phase_type: 'pour', label: '1º Pulso Wave', water_g: pulse, start_sec: 40, end_sec: 80, description: 'Círculos suaves al centro manteniendo columna baja.' },
+        { step: 3, phase_type: 'pour', label: '2º Pulso Wave', water_g: pulse, start_sec: 80, end_sec: 120, description: 'Segundo pulso manteniendo lecho completamente plano.' },
+        { step: 4, phase_type: 'pour', label: '3º Pulso Final', water_g: Math.max(0, rem - pulse * 2), start_sec: 120, end_sec: 155, description: 'Completa el agua suavemente al centro.' },
+        { step: 5, phase_type: 'drawdown', label: 'Drenado Plano', water_g: 0, start_sec: 155, end_sec: 185, description: 'Deja drenar parejo por los tres orificios del Wave.' }
+      ];
+    } else if (isOrigami) {
+      const bloom = Math.min(60, Math.round((doseNum * 3) / 5) * 5);
+      const rem = Math.max(0, chamberWaterTarget - bloom);
+      const pulse1 = Math.round((rem * 0.55) / 5) * 5;
+      pours = [
+        { step: 1, phase_type: 'bloom', label: 'Bloom Origami', water_g: bloom, start_sec: 0, end_sec: 35, description: 'Humectación homogénea en cono de 20 nervaduras.' },
+        { step: 2, phase_type: 'pour', label: '1º Vertido Central', water_g: pulse1, start_sec: 35, end_sec: 80, description: 'Vertido laminar centrado aprovechando la aireación lateral.' },
+        { step: 3, phase_type: 'pour', label: '2º Vertido Suave', water_g: Math.max(0, rem - pulse1), start_sec: 80, end_sec: 120, description: 'Completa el agua objetivo manteniendo claridad floral.' },
+        { step: 4, phase_type: 'drawdown', label: 'Drenado Limpio', water_g: 0, start_sec: 120, end_sec: 155, description: 'Drenado rápido hasta cama plana y brillante.' }
       ];
     } else {
       const bloom = Math.min(65, Math.round((doseNum * 3) / 5) * 5);
@@ -903,6 +938,9 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   else if (isPulsar) { minSafeM = 740; maxSafeM = 860; defaultM = 780; }
   else if (isGo) { minSafeM = 480; maxSafeM = 720; defaultM = 580; }
   else if (isAeroPress) { minSafeM = 500; maxSafeM = 760; defaultM = 620; }
+  else if (isSwitch) { minSafeM = 560; maxSafeM = 860; defaultM = 700; }
+  else if (isKalita) { minSafeM = 620; maxSafeM = 900; defaultM = 760; }
+  else if (isOrigami) { minSafeM = 540; maxSafeM = 840; defaultM = 680; }
   else if (isChemex) { minSafeM = 760; maxSafeM = 1020; defaultM = 880; }
   else if (isFrench) { minSafeM = 900; maxSafeM = 1250; defaultM = 1050; }
 
@@ -1071,6 +1109,9 @@ function computeOfflineRecipe(batch) {
 
   const isEspresso = method.toLowerCase().includes('espresso');
   const isPulsar = method.toLowerCase().includes('pulsar');
+  const isSwitch = method.toLowerCase().includes('switch');
+  const isKalita = method.toLowerCase().includes('kalita');
+  const isOrigami = method.toLowerCase().includes('origami');
   const isAeropressGo = IS_AEROPRESS_GO_RE.test(method);
   const isAeropress = !isAeropressGo && method.toLowerCase().includes('aero');
   const isFrench = method.toLowerCase().includes('prensa') || method.toLowerCase().includes('french');
@@ -1164,6 +1205,27 @@ function computeOfflineRecipe(batch) {
     baseTemp = 94;
     brewTime = '4:00 min';
     grindDesc = 'Medio-Grueso (Chemex)';
+  } else if (isSwitch) {
+    ratioMultiplier = 16.0;
+    ratioStr = '1:16';
+    baseMicrons = 700;
+    baseTemp = 93;
+    brewTime = '3:00 min';
+    grindDesc = 'Media Híbrida (Hario Switch)';
+  } else if (isKalita) {
+    ratioMultiplier = 16.0;
+    ratioStr = '1:16';
+    baseMicrons = 760;
+    baseTemp = 93;
+    brewTime = '3:00 min';
+    grindDesc = 'Media Plana (Kalita Wave)';
+  } else if (isOrigami) {
+    ratioMultiplier = 16.2;
+    ratioStr = '1:16.2';
+    baseMicrons = 680;
+    baseTemp = 93;
+    brewTime = '2:35 min';
+    grindDesc = 'Media-Fina Cónica (Origami)';
   } else {
     // V60 / Pour-over adaptive ratio & temp
     baseMicrons = 720;
@@ -1312,6 +1374,23 @@ function computeOfflineRecipe(batch) {
     reasons.push('Modo Flash Brew (Hielo): -50 µm y +1°C para extraer con 62% de agua caliente sobre 38% de hielo en jarra');
   }
 
+  // Memoria Barista: shift baseline anchor BEFORE clamping when batch+method has recent sensory history
+  const recentSameBatch = Array.isArray(batch.recent_brews)
+    ? batch.recent_brews.filter(r => r && !r.isUserPalateFallback)
+    : [];
+  if (recentSameBatch.length > 0) {
+    const lastBrew = recentSameBatch[0];
+    const ext = String(lastBrew.sensory_extraction || '').toLowerCase();
+    const stepShift = isEspresso ? 15 : 30;
+    if (/sub|ácid|acid|agrio|sour/.test(ext)) {
+      deltaMicrons -= stepShift;
+      reasons.push(`Memoria Barista: cerramos -${stepShift} µm respecto al ancla tras tu última taza sub-extraída en ${method}`);
+    } else if (/sobre|amarg|bitter|seco/.test(ext)) {
+      deltaMicrons += stepShift;
+      reasons.push(`Memoria Barista: abrimos +${stepShift} µm respecto al ancla tras tu última taza sobre-extraída en ${method}`);
+    }
+  }
+
   // Clamping within safe physical SCA particle size boundaries
   let minSafeM = 200;
   let maxSafeM = 1250;
@@ -1319,6 +1398,9 @@ function computeOfflineRecipe(batch) {
   else if (isFrench) { minSafeM = 850; maxSafeM = 1250; }
   else if (isPulsar) { minSafeM = 740; maxSafeM = 880; } // Rango seguro no-bypass: evita colapso de flujo en filtro plano
   else if (isAeropressGo || isAeropress) { minSafeM = 480; maxSafeM = 720; }
+  else if (isSwitch) { minSafeM = 560; maxSafeM = 860; }
+  else if (isKalita) { minSafeM = 620; maxSafeM = 900; }
+  else if (isOrigami) { minSafeM = 540; maxSafeM = 840; }
   else if (isChemex) { minSafeM = 800; maxSafeM = 1000; }
   else { minSafeM = 580; maxSafeM = 880; } // V60 / Pour-over
 
@@ -1511,6 +1593,49 @@ function computeOfflineRecipe(batch) {
       `Verter ${totalWaterG}g de agua a ${baseTemp}°C y colocar la tapa sin bajar el émbolo.`,
       `A los 3:30 minutos, romper la costra con cuchara y limpiar impurezas flotantes.`,
       `Bajar el émbolo lentamente hasta el nivel del líquido y decantar suavemente.`
+    ];
+  } else if (isSwitch) {
+    const openPour = Math.round(remainingWaterG * 0.5);
+    const steepPour = Math.max(0, remainingWaterG - openPour);
+    pours = [
+      { step: 1, phase_type: 'bloom', label: 'Bloom Abierto (Switch)', valve: 'open', water_g: bloomWaterG, total_water_g: bloomWaterG, time: bloomTimeStr, description: 'Válvula abierta para saturar el lecho y desgasificar CO₂ de forma limpia.' },
+      { step: 2, phase_type: 'pour', label: '1º Vertido Percolación (Abierto)', valve: 'open', water_g: openPour, total_water_g: bloomWaterG + openPour, time: '0:45 - 1:30', description: 'Válvula abierta: vertido en espiral suave para nitidez y acidez brillante.' },
+      { step: 3, phase_type: 'steep', label: 'Inmersión Híbrida (Cerrado)', valve: 'closed', water_g: steepPour, total_water_g: chamberWaterG, time: '1:30 - 2:30', description: 'Cerrar switch, completar el agua y dejar infusionar 60s para dulzor y cuerpo.' },
+      { step: 4, phase_type: 'drawdown', label: 'Liberación Final (Abierto)', valve: 'open', water_g: 0, total_water_g: chamberWaterG, time: '2:30 - 3:05', description: 'Abrir switch al 100% y dejar drenar hasta cama plana.' }
+    ];
+    steps = [
+      'Enjuagar filtro cónico V60 en el Hario Switch y dejar la válvula abierta.',
+      `Añadir ${dose}g molidos a ajuste ${jmaxObj.display} (J-Max) o ${finalFemobook} (Femobook A2).`,
+      `Bloom (${bloomWaterG}g) + 1º vertido (${openPour}g) con válvula abierta a ${baseTemp}°C.`,
+      `Cerrar la válvula, verter ${steepPour}g restantes hasta ${chamberWaterG}g y dejar infusionar 60s.`,
+      'Abrir válvula y servir al finalizar el drenado.'
+    ];
+  } else if (isKalita) {
+    const kPulse = Math.round(remainingWaterG / 3);
+    const kLast = Math.max(0, remainingWaterG - kPulse * 2);
+    pours = [
+      { step: 1, phase_type: 'bloom', label: 'Bloom Plano Wave', water_g: bloomWaterG, total_water_g: bloomWaterG, time: bloomTimeStr, description: bloomDesc },
+      { step: 2, phase_type: 'pour', label: '1º Pulso Wave', water_g: kPulse, total_water_g: bloomWaterG + kPulse, time: '0:45 - 1:20', description: 'Pulsos concéntricos al centro manteniendo lecho nivelado.' },
+      { step: 3, phase_type: 'pour', label: '2º Pulso Wave', water_g: kPulse, total_water_g: bloomWaterG + kPulse * 2, time: '1:20 - 1:55', description: 'Mantener columna de agua baja y constante.' },
+      { step: 4, phase_type: 'pour', label: '3º Pulso Final', water_g: kLast, total_water_g: totalWaterG, time: '1:55 - 3:00', description: 'Completar agua y dejar drenar por los 3 orificios del Wave.' }
+    ];
+    steps = [
+      'Enjuagar filtro Kalita Wave respetando las ondas laterales.',
+      `Moler ${dose}g a ajuste ${jmaxObj.display} (J-Max) o ${finalFemobook} (Femobook A2).`,
+      `Bloom de ${bloomWaterG}g a ${baseTemp}°C seguido de 3 pulsos simétricos centrados.`
+    ];
+  } else if (isOrigami) {
+    const oPulse1 = Math.round(remainingWaterG * 0.55);
+    const oPulse2 = Math.max(0, remainingWaterG - oPulse1);
+    pours = [
+      { step: 1, phase_type: 'bloom', label: 'Bloom Cónico Origami', water_g: bloomWaterG, total_water_g: bloomWaterG, time: '0:00 - 0:35', description: 'Saturación uniforme en cono de 20 nervaduras.' },
+      { step: 2, phase_type: 'pour', label: '1º Vertido Laminar', water_g: oPulse1, total_water_g: bloomWaterG + oPulse1, time: '0:35 - 1:20', description: 'Vertido suave al centro aprovechando el drenado ágil.' },
+      { step: 3, phase_type: 'pour', label: '2º Vertido Final', water_g: oPulse2, total_water_g: totalWaterG, time: '1:20 - 2:35', description: 'Completar el agua total sin agitación excesiva.' }
+    ];
+    steps = [
+      'Asentar filtro cónico en las 20 canales del Origami y precalentar.',
+      `Moler ${dose}g a ${jmaxObj.display} (J-Max) o ${finalFemobook} (Femobook A2).`,
+      `Verter ${totalWaterG}g totales a ${baseTemp}°C en dos fases tras un bloom rápido.`
     ];
   } else if (isLightRoast && isWashed) {
     // 4-pour high extraction for light washed specialty
@@ -2097,6 +2222,25 @@ function getMethodBlueprint(targetMethod, cupStyle, dose, anchorWater, bypassWat
 - Paso 3 (pour, 01:45-02:45): 2º vertido central completando ${anchorWater}g totales.
 - Paso 4 (drawdown, water_g: 0, 02:45-03:55): drenado completo sin agitar hasta cama plana.`;
   }
+  if (m.includes('switch')) {
+    return `PROTOCOLO HARIO SWITCH HÍBRIDO (4 fases con válvula):
+- Paso 1 (bloom, valve: "open", 00:00-00:45): saturar ~3x dosis con válvula abierta.
+- Paso 2 (pour, valve: "open", 00:45-01:30): verter ~50% restante con válvula abierta.
+- Paso 3 (steep, valve: "closed", 01:30-02:30): cerrar válvula, completar hasta ${anchorWater}g y dejar infusionar.
+- Paso 4 (drawdown, valve: "open", water_g: 0, 02:30-03:05): abrir válvula para drenado completo.`;
+  }
+  if (m.includes('kalita')) {
+    return `PROTOCOLO KALITA WAVE FONDO PLANO (4-5 fases):
+- Paso 1 (bloom, 00:00-00:40): ~3x dosis para saturar parejo el fondo plano.
+- Pasos 2-4 (pour): 3 pulsos centrados de caudal suave hasta ${anchorWater}g sin mojar las ondas.
+- Paso 5 (drawdown, water_g: 0): drenado nivelado.`;
+  }
+  if (m.includes('origami')) {
+    return `PROTOCOLO ORIGAMI 20 CANALES (4 fases rápidas):
+- Paso 1 (bloom, 00:00-00:35): ~3x dosis.
+- Pasos 2-3 (pour): 2 vertidos laminares centrados completando ${anchorWater}g totales.
+- Paso 4 (drawdown, water_g: 0, ~35s): drenado limpio.`;
+  }
   // V60 / Filtrado cónico
   if (cupStyle === 'clarity') {
     return `PROTOCOLO V60 CLARIDAD / FLORAL (4 fases, baja agitación estilo Lance Hedrick):
@@ -2164,8 +2308,9 @@ function generateAiRecipePrompt(batch) {
   const degasWindow = getDegassingWindow(roast_level);
 
   const recentBrews = Array.isArray(batch.recent_brews) ? batch.recent_brews : [];
+  const hasBatchHistory = recentBrews.some(r => !r?.isUserPalateFallback);
   const historyBlock = recentBrews.length > 0
-    ? `\nHISTORIAL RECIENTE EN ESTE LOTE (ajusta y corrige según estas tazas previas):\n${recentBrews.map((r, i) =>
+    ? `\n${hasBatchHistory ? 'HISTORIAL RECIENTE EN ESTE LOTE (ajusta y corrige según estas tazas previas)' : 'REFERENCIA DE PALADAR DEL USUARIO EN ESTE MÉTODO (lote nuevo: tenlo en cuenta sin sobre-corregir)'}:\n${recentBrews.map((r, i) =>
         `${i + 1}. ${r.method || targetMethod} | Molienda: ${r.grind || '—'} | Temp: ${r.temperature || '—'} | Tiempo: ${r.brew_time || '—'} | Evaluación: ${r.sensory_extraction || '—'}${r.notes ? ` | Notas: ${r.notes}` : ''}`
       ).join('\n')}\n`
     : '';

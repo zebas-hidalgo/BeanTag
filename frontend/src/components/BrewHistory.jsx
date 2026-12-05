@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmDialog, alertDialog } from '../utils/confirmDialog';
 import { formatLocalDateStr } from '../utils/date';
-import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw, Filter, Zap, Droplet, Coffee, Edit3, SlidersHorizontal, Play, Sparkles } from 'lucide-react';
+import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw, Filter, Zap, Droplet, Coffee, Edit3, SlidersHorizontal, Play, Sparkles, ArrowLeftRight } from 'lucide-react';
 import { stripEmojis, RenderScaChips } from '../utils/scaIcons';
 import { apiUrl } from '../utils/api';
 import { generateRecipeCardImage, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
@@ -99,6 +99,9 @@ export default function BrewHistory({
   const [searchTerm, setSearchTerm] = useState('');
   const [methodFilter, setMethodFilter] = useState('Todos');
   const [showWrapped, setShowWrapped] = useState(false);
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareIds, setCompareIds] = useState([]);
+  const [showCompareModal, setShowCompareModal] = useState(false);
 
   const handleSaveRepeatedBrew = async (tunedData) => {
     if (!repeatBrew?.batch?.id || !tunedData) return null;
@@ -328,6 +331,12 @@ export default function BrewHistory({
       const mf = methodFilter.toLowerCase();
       if (mf === 'pulsar mini') {
         if (!method.includes('pulsar')) return false;
+      } else if (mf === 'hario switch') {
+        if (!method.includes('switch')) return false;
+      } else if (mf === 'kalita wave') {
+        if (!method.includes('kalita')) return false;
+      } else if (mf === 'origami') {
+        if (!method.includes('origami')) return false;
       } else if (mf === 'aeropress go') {
         if (!method.includes('aeropress go')) return false;
       } else if (mf === 'aeropress') {
@@ -365,16 +374,92 @@ export default function BrewHistory({
 
   return (
     <div style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'hidden' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-        <h2 className="bt-page-title" style={{ margin: 0 }}>
-          Bitácoras
-        </h2>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <h2 className="bt-page-title" style={{ margin: 0 }}>
+            Bitácoras
+          </h2>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: 'auto' }}>
+          {safeHistory.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => {
+                setCompareMode(prev => !prev);
+                setCompareIds([]);
+                setShowCompareModal(false);
+              }}
+              style={{
+                minHeight: '44px',
+                padding: '0 12px',
+                borderRadius: 'var(--r-pill)',
+                border: compareMode ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                background: compareMode ? 'var(--accent-bg)' : 'var(--fill)',
+                color: compareMode ? 'var(--accent-text)' : 'var(--ink-2)',
+                fontSize: '12px',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                cursor: 'pointer'
+              }}
+            >
+              <ArrowLeftRight size={14} />
+              <span>{compareMode ? 'Cancelar' : 'Comparar'}</span>
+            </button>
+          )}
         {safeHistory.length > 0 && (
           <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--color-text-muted)' }}>
             {filteredHistory.length} {filteredHistory.length === 1 ? 'receta' : 'recetas'}
           </span>
         )}
+        </div>
       </div>
+
+      {compareMode && (
+        <div
+          className="candy-card static soft-fade-in"
+          style={{
+            marginBottom: '12px',
+            padding: '10px 12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            flexWrap: 'wrap',
+            border: '1.5px solid var(--accent)',
+            background: 'var(--accent-bg)'
+          }}
+        >
+          <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--accent-text)' }}>
+            Comparar 2 recetas ({compareIds.length}/2)
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <button
+              type="button"
+              disabled={compareIds.length !== 2}
+              onClick={() => setShowCompareModal(true)}
+              className="barista-btn-primary"
+              style={{
+                minHeight: '44px',
+                padding: '0 14px',
+                fontSize: '12px',
+                opacity: compareIds.length === 2 ? 1 : 0.45
+              }}
+            >
+              Ver comparativa
+            </button>
+            <button
+              type="button"
+              onClick={() => { setCompareMode(false); setCompareIds([]); setShowCompareModal(false); }}
+              className="barista-btn-secondary"
+              style={{ minHeight: '44px', padding: '0 12px', fontSize: '12px', margin: 0 }}
+            >
+              Salir
+            </button>
+          </div>
+        </div>
+      )}
 
       {safeHistory.length > 0 && (
         <button
@@ -491,7 +576,7 @@ export default function BrewHistory({
             boxSizing: 'border-box',
             paddingBottom: '4px' 
           }} className="hide-scrollbar">
-            {['Todos', 'V60', 'Espresso', 'AeroPress', 'AeroPress Go', 'Pulsar Mini', 'Prensa'].map((m) => {
+            {['Todos', 'V60', 'Hario Switch', 'Kalita Wave', 'Origami', 'Espresso', 'AeroPress', 'AeroPress Go', 'Pulsar Mini', 'Prensa'].map((m) => {
               const isSelected = methodFilter === m;
               return (
                 <button
@@ -500,7 +585,7 @@ export default function BrewHistory({
                   aria-pressed={isSelected}
                   onClick={() => setMethodFilter(m)}
                   style={{
-                    minHeight: '34px',
+                    minHeight: '44px',
                     padding: '0 13px',
                     borderRadius: 'var(--r-pill)',
                     border: isSelected ? '1.5px solid var(--accent)' : '1px solid var(--line)',
@@ -561,12 +646,39 @@ export default function BrewHistory({
       ) : (
         filteredHistory.map(item => {
           const microns = parseGrindToMicrons(item.grind);
+          const compareIdx = compareMode ? compareIds.indexOf(item.id) : -1;
+          const isCompared = compareIdx !== -1;
           return (
             <div 
               key={item.id} 
               className="candy-card soft-fade-in" 
-              onClick={() => setSelectedRecipe(item)}
+              onClick={() => {
+                if (compareMode) {
+                  setCompareIds(prev => {
+                    if (prev.includes(item.id)) return prev.filter(id => id !== item.id);
+                    if (prev.length >= 2) return [prev[1], item.id];
+                    return [...prev, item.id];
+                  });
+                } else {
+                  setSelectedRecipe(item);
+                }
+              }}
+              style={isCompared ? { border: '2px solid var(--accent)', background: 'var(--accent-bg)' } : undefined}
             >
+              {compareMode && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '4px' }}>
+                  <span style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: 'var(--r-pill)',
+                    background: isCompared ? 'var(--accent)' : 'var(--fill)',
+                    color: isCompared ? '#FFFFFF' : 'var(--ink-muted)'
+                  }}>
+                    {isCompared ? `Seleccionada #${compareIdx + 1}` : 'Tocar para comparar'}
+                  </span>
+                </div>
+              )}
               <div className="card-header-flex">
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
@@ -687,6 +799,7 @@ export default function BrewHistory({
         >
           <div className="candy-card static" style={{
             maxWidth: '380px', width: '100%',
+            maxHeight: '88dvh', overflowY: 'auto',
             margin: 'auto',
             padding: '20px', boxSizing: 'border-box',
             boxShadow: 'var(--shadow-2)',
@@ -1133,6 +1246,108 @@ export default function BrewHistory({
         onClose={() => { setShareImage(null); setShareStatus(''); }}
         onShareNative={handleNativeShare}
       />
+
+      {/* Modal Comparador 2-a-2 */}
+      {showCompareModal && compareIds.length === 2 && typeof document !== 'undefined' && (() => {
+        const pair = compareIds.map(id => safeHistory.find(r => r.id === id)).filter(Boolean);
+        if (pair.length !== 2) return null;
+        const [a, b] = pair;
+        const mA = parseGrindToMicrons(a.grind);
+        const mB = parseGrindToMicrons(b.grind);
+        const dMicrons = mA && mB ? mB - mA : null;
+        const tA = parseFloat(String(a.temperature || '').replace(/[^0-9.]/g, ''));
+        const tB = parseFloat(String(b.temperature || '').replace(/[^0-9.]/g, ''));
+        const dTemp = Number.isFinite(tA) && Number.isFinite(tB) ? Math.round((tB - tA) * 10) / 10 : null;
+        const rows = [
+          ['Café', a.batch_name || '—', b.batch_name || '—'],
+          ['Método', a.method || '—', b.method || '—'],
+          ['Dosis', a.dose_in_g ? `${a.dose_in_g}g` : '—', b.dose_in_g ? `${b.dose_in_g}g` : '—'],
+          ['Salida', a.dose_out_g ? `${a.dose_out_g}g` : '—', b.dose_out_g ? `${b.dose_out_g}g` : '—'],
+          ['Ratio', a.ratio || '—', b.ratio || '—'],
+          ['Molienda', `${a.grind || '—'}${mA ? ` (~${mA} µm)` : ''}`, `${b.grind || '—'}${mB ? ` (~${mB} µm)` : ''}`],
+          ['Temp.', a.temperature ? `${a.temperature}°C` : '—', b.temperature ? `${b.temperature}°C` : '—'],
+          ['Tiempo', a.brew_time || '—', b.brew_time || '—'],
+          ['Balance', a.sensory_extraction || '—', b.sensory_extraction || '—']
+        ];
+        return createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Comparador de recetas"
+            tabIndex={-1}
+            onKeyDown={(e) => { if (e.key === 'Escape') setShowCompareModal(false); }}
+            onClick={() => setShowCompareModal(false)}
+            style={{
+              position: 'fixed', inset: 0,
+              backgroundColor: 'rgba(26, 5, 5, 0.45)',
+              zIndex: 'var(--z-modal)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              padding: 'calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px',
+              boxSizing: 'border-box'
+            }}
+          >
+            <div
+              className="candy-card static"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                maxWidth: '520px', width: '100%',
+                maxHeight: '88dvh', overflowY: 'auto',
+                margin: 'auto', padding: '18px', boxSizing: 'border-box',
+                boxShadow: 'var(--shadow-2)', border: '1px solid var(--line)'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <ArrowLeftRight size={17} color="var(--accent-text)" />
+                  <h3 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '15px' }}>Comparativa 2 a 2</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCompareModal(false)}
+                  aria-label="Cerrar comparativa"
+                  style={{
+                    minHeight: '44px', minWidth: '44px',
+                    borderRadius: 'var(--r-pill)', border: '1px solid var(--line)',
+                    background: 'var(--fill)', color: 'var(--ink)',
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {(dMicrons !== null || dTemp !== null) && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+                  {dMicrons !== null && (
+                    <span style={{ fontSize: '12px', fontWeight: 700, padding: '4px 10px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)', color: 'var(--accent-text)', fontFamily: 'var(--font-mono)' }}>
+                      Δ Molienda: {dMicrons > 0 ? `+${dMicrons}` : dMicrons} µm
+                    </span>
+                  )}
+                  {dTemp !== null && (
+                    <span style={{ fontSize: '12px', fontWeight: 700, padding: '4px 10px', borderRadius: 'var(--r-pill)', background: 'var(--fill)', color: 'var(--ink)', fontFamily: 'var(--font-mono)' }}>
+                      Δ Temp: {dTemp > 0 ? `+${dTemp}` : dTemp}°C
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '88px 1fr 1fr', gap: '6px', fontSize: '12px', alignItems: 'start' }}>
+                <div style={{ fontWeight: 700, color: 'var(--ink-muted)' }}>Parámetro</div>
+                <div style={{ fontWeight: 800, color: 'var(--accent-text)' }}>Receta #1</div>
+                <div style={{ fontWeight: 800, color: 'var(--accent-text)' }}>Receta #2</div>
+                {rows.map(([label, valA, valB]) => (
+                  <React.Fragment key={label}>
+                    <div style={{ padding: '6px 0', borderTop: '1px solid var(--line)', color: 'var(--ink-muted)', fontWeight: 600 }}>{label}</div>
+                    <div style={{ padding: '6px 4px', borderTop: '1px solid var(--line)', color: 'var(--ink)', wordBreak: 'break-word' }}>{valA}</div>
+                    <div style={{ padding: '6px 4px', borderTop: '1px solid var(--line)', color: 'var(--ink)', wordBreak: 'break-word' }}>{valB}</div>
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
     </div>
   );
 }

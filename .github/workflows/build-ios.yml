@@ -5,7 +5,10 @@ on:
     branches:
       - main
     paths:
-      - 'frontend/**'
+      - 'frontend/ios/**'
+      - 'frontend/capacitor.config.*'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
       - '.github/workflows/build-ios.yml'
   workflow_dispatch:
 

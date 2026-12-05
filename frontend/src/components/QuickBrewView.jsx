@@ -1,10 +1,22 @@
-import React, { useState, useRef, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useRef, useMemo, useEffect, lazy, Suspense } from 'react';
 import {
   Camera, Upload, Sparkles, Play, Share2, Loader2,
   Minus, Plus, Coffee, CheckCircle2, AlertTriangle, Lock, Zap, Unlock, Droplet,
   BookmarkPlus, Sliders, Check, Snowflake
 } from 'lucide-react';
+import { Scale, RotateCcw } from 'lucide-react';
 import { apiUrl } from '../utils/api';
+import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
+
+const QUICK_BREW_DRAFT_KEY = 'beantag-quickbrew-draft';
+function readQuickBrewDraft() {
+  try {
+    const raw = sessionStorage.getItem(QUICK_BREW_DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { GRINDERS, getGrinderConfig } from '../utils/grinders';
 import { getStoredWaterProfile } from '../utils/waterProfiles';
@@ -27,6 +39,27 @@ const METHODS = [
     baseRatio: 16.5,
     chamberMax: 800,
     prep: 'Enjuagar filtro cónico con agua caliente, precalentar servidor y tarar en 0.0g.'
+  },
+  {
+    id: 'Hario Switch',
+    label: 'Switch',
+    baseRatio: 16,
+    chamberMax: 350,
+    prep: 'Enjuagar filtro con válvula abierta, cerrarla antes del vertido de inmersión y tarar.'
+  },
+  {
+    id: 'Kalita Wave',
+    label: 'Kalita',
+    baseRatio: 16.5,
+    chamberMax: 500,
+    prep: 'Enjuagar filtro ondulado suavemente manteniendo las crestas y nivelar la cama seca.'
+  },
+  {
+    id: 'Origami',
+    label: 'Origami',
+    baseRatio: 16.5,
+    chamberMax: 500,
+    prep: 'Asentar filtro cónico o wave en las 20 estrías y precalentar por completo.'
   },
   {
     id: 'NextLevel Pulsar Mini',
@@ -97,10 +130,13 @@ export default function QuickBrewView({
   const cameraInputRef = useRef(null);
   const uploadInputRef = useRef(null);
   const renderSeqRef = useRef(0);
+  const resultRef = useRef(null);
+  const scale = useSharedTimemoreScale();
+  const initialDraft = useMemo(() => readQuickBrewDraft(), []);
 
   const [scanning, setScanning] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
-  const [bean, setBean] = useState({
+  const [bean, setBean] = useState(() => initialDraft?.bean || {
     name: '',
     roaster: '',
     origin: '',
@@ -113,14 +149,14 @@ export default function QuickBrewView({
     sca_score: ''
   });
 
-  const [method, setMethod] = useState('V60 (Filtrado)');
-  const [grinder, setGrinder] = useState(() => localStorage.getItem('default-grinder') || 'jmax');
+  const [method, setMethod] = useState(() => initialDraft?.method || 'V60 (Filtrado)');
+  const [grinder, setGrinder] = useState(() => initialDraft?.grinder || localStorage.getItem('default-grinder') || 'jmax');
 
   // Output mode: 'cups' (200ml each) vs 'manual' (free water + optional dose)
-  const [outputMode, setOutputMode] = useState('cups');
-  const [cups, setCups] = useState(1);
-  const [manualWaterMl, setManualWaterMl] = useState(250);
-  const [doseOverride, setDoseOverride] = useState(null);
+  const [outputMode, setOutputMode] = useState(() => initialDraft?.outputMode || 'cups');
+  const [cups, setCups] = useState(() => initialDraft?.cups ?? 1);
+  const [manualWaterMl, setManualWaterMl] = useState(() => initialDraft?.manualWaterMl ?? 250);
+  const [doseOverride, setDoseOverride] = useState(() => initialDraft?.doseOverride ?? null);
 
   const activeMethodObj = useMemo(() => METHODS.find(m => m.id === method) || METHODS[0], [method]);
   const isEspresso = method === 'Espresso';
@@ -142,10 +178,10 @@ export default function QuickBrewView({
   const doseInG = doseOverride !== null ? doseOverride : computedDoseG;
 
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiRecipe, setAiRecipe] = useState(null);
-  const [recipeSpecKey, setRecipeSpecKey] = useState('');
-  const [cupStyle, setCupStyle] = useState('balanced'); // 'clarity' | 'balanced' | 'body'
-  const [brewMode, setBrewMode] = useState('hot'); // 'hot' | 'iced'
+  const [aiRecipe, setAiRecipe] = useState(() => initialDraft?.aiRecipe || null);
+  const [recipeSpecKey, setRecipeSpecKey] = useState(() => initialDraft?.recipeSpecKey || '');
+  const [cupStyle, setCupStyle] = useState(() => initialDraft?.cupStyle || 'balanced'); // 'clarity' | 'balanced' | 'body'
+  const [brewMode, setBrewMode] = useState(() => initialDraft?.brewMode || 'hot'); // 'hot' | 'iced'
   const [brewOpen, setBrewOpen] = useState(false);
 
   const currentSpecKey = `${method}|${grinder}|${targetWaterMl}|${doseOverride === null ? 'auto' : doseInG}|${cupStyle}|${isEspresso ? 'hot' : brewMode}`;
@@ -159,6 +195,58 @@ export default function QuickBrewView({
   const [savedRecipeId, setSavedRecipeId] = useState(null);
   const [quickTasteId, setQuickTasteId] = useState(null);
   const [tunerPreview, setTunerPreview] = useState(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(QUICK_BREW_DRAFT_KEY, JSON.stringify({
+        bean,
+        method,
+        grinder,
+        outputMode,
+        cups,
+        manualWaterMl,
+        doseOverride,
+        cupStyle,
+        brewMode,
+        aiRecipe,
+        recipeSpecKey
+      }));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [bean, method, grinder, outputMode, cups, manualWaterMl, doseOverride, cupStyle, brewMode, aiRecipe, recipeSpecKey]);
+
+  const handleClearDraft = () => {
+    try { sessionStorage.removeItem(QUICK_BREW_DRAFT_KEY); } catch {}
+    setPreviewUrl('');
+    setBean({
+      name: '',
+      roaster: '',
+      origin: '',
+      producer: '',
+      variety: '',
+      process: '',
+      altitude: '',
+      roast_level: 'Medio',
+      roaster_notes: '',
+      sca_score: ''
+    });
+    setMethod('V60 (Filtrado)');
+    setOutputMode('cups');
+    setCups(1);
+    setManualWaterMl(250);
+    setDoseOverride(null);
+    setCupStyle('balanced');
+    setBrewMode('hot');
+    setAiRecipe(null);
+    setRecipeSpecKey('');
+    setSavedBatchId(null);
+    setSavedToCava(false);
+    setSavedRecipeId(null);
+    setQuickTasteId(null);
+    setTunerPreview(null);
+    showToast?.('Borrador reiniciado', { type: 'info' });
+  };
 
   const postQuickRecipe = async ({ saveToCava = false, recipeOverride = null } = {}) => {
     if (!currentUser) {
@@ -404,6 +492,9 @@ export default function QuickBrewView({
       setSavedRecipeId(null);
       setTunerPreview(null);
       setQuickTasteId(null);
+      setTimeout(() => {
+        resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
     } catch (err) {
       if (showToast) showToast(err.message || 'Error al generar la receta.', { type: 'error', duration: 4000 });
     } finally {
@@ -493,9 +584,34 @@ export default function QuickBrewView({
 
       {/* 1. Foto de Tarjeta / Datos del Café */}
       <section className="bt-section" style={{ marginBottom: '14px' }}>
-        <div className="bt-section-head">
-          <h3 className="bt-section-title">1. Tarjeta del Café</h3>
-          <p className="bt-section-desc">Escanea la bolsa o tarjeta con cámara, o escribe el nombre manualmente.</p>
+        <div className="bt-section-head" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
+          <div>
+            <h3 className="bt-section-title">1. Tarjeta del Café</h3>
+            <p className="bt-section-desc">Escanea la bolsa o tarjeta con cámara, o escribe el nombre manualmente.</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleClearDraft}
+            title="Limpiar borrador"
+            style={{
+              minHeight: '44px',
+              padding: '0 12px',
+              borderRadius: 'var(--r-pill)',
+              border: '1px solid var(--line)',
+              background: 'var(--fill)',
+              color: 'var(--ink-2)',
+              fontSize: '12px',
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              cursor: 'pointer',
+              flexShrink: 0
+            }}
+          >
+            <RotateCcw size={13} />
+            <span>Limpiar</span>
+          </button>
         </div>
 
         <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleSelectPhoto} style={{ display: 'none' }} />
@@ -601,8 +717,80 @@ export default function QuickBrewView({
 
       {/* 2. Molino, Método y Volumen (Por tazas o Manual) */}
       <section className="bt-section" style={{ marginBottom: '14px' }}>
-        <div className="bt-section-head">
-          <h3 className="bt-section-title">2. Equipo y Volumen</h3>
+        <div className="bt-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+          <h3 className="bt-section-title" style={{ margin: 0 }}>2. Equipo y Volumen</h3>
+          {scale.connected ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (scale.weightG > 0) {
+                    setOutputMode('manual');
+                    setDoseOverride(Math.round(scale.weightG * 10) / 10);
+                    showToast?.(`Dosis capturada: ${(Math.round(scale.weightG * 10) / 10).toFixed(1)} g`, { type: 'success' });
+                  }
+                }}
+                style={{
+                  minHeight: '44px',
+                  padding: '4px 10px',
+                  borderRadius: 'var(--r-pill)',
+                  border: '1.5px solid var(--ok)',
+                  background: 'var(--ok-bg, var(--fill))',
+                  color: 'var(--ok)',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  fontFamily: 'var(--font-mono)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  cursor: 'pointer'
+                }}
+              >
+                <Scale size={13} />
+                <span>{Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'}g · Usar dosis</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => scale.tare()}
+                style={{
+                  minHeight: '44px',
+                  padding: '4px 10px',
+                  borderRadius: 'var(--r-pill)',
+                  border: '1px solid var(--line)',
+                  background: 'var(--fill)',
+                  color: 'var(--ink-2)',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Tarar
+              </button>
+            </div>
+          ) : scale.supported !== false ? (
+            <button
+              type="button"
+              disabled={scale.connecting}
+              onClick={() => scale.connect().catch((err) => { showToast?.(err?.message || 'No se pudo conectar la báscula Timemore Dot.', { type: 'error' }); })}
+              style={{
+                minHeight: '44px',
+                padding: '4px 10px',
+                borderRadius: 'var(--r-pill)',
+                border: '1px solid var(--line)',
+                background: 'var(--fill)',
+                color: 'var(--ink-2)',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                cursor: 'pointer'
+              }}
+            >
+              <Scale size={13} />
+              <span>{scale.connecting ? 'Conectando…' : 'Timemore Dot'}</span>
+            </button>
+          ) : null}
         </div>
 
         {/* Método */}
@@ -897,7 +1085,7 @@ export default function QuickBrewView({
 
       {/* 3. Resultado IA (Hoja editorial continua, elevación tonal sin ruido de bordes) */}
       {aiRecipe && syntheticRecipe && (
-        <section className="bt-editorial-sheet soft-fade-in">
+        <section ref={resultRef} className="bt-editorial-sheet soft-fade-in">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
             <h3 className="bt-section-title" style={{ margin: 0 }}>Receta Recomendada</h3>
             <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', padding: '3px 9px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)', color: 'var(--accent-text)', fontWeight: 700 }}>

@@ -1784,7 +1784,7 @@ app.post('/api/racks/:id/slots/:position/consume', async (req, res) => {
 app.get('/api/backup/export', requireAuth, async (req, res) => {
   try {
     const db = await getDb();
-    let batches, recipes;
+    let batches, recipes, tube_racks, tube_rack_slots;
     if (isOwnerUser(req.user)) {
       batches = await db.all(
         `SELECT b.* FROM batches b 
@@ -1801,14 +1801,35 @@ app.get('/api/backup/export', requireAuth, async (req, res) => {
          ORDER BY r.created_at DESC`,
         [req.user.id]
       );
+      tube_racks = await db.all(
+        `SELECT tr.* FROM tube_racks tr
+         LEFT JOIN users u ON tr.user_id = u.id
+         WHERE tr.user_id = ? OR tr.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+         ORDER BY tr.order_index ASC`,
+        [req.user.id]
+      );
+      tube_rack_slots = await db.all(
+        `SELECT trs.* FROM tube_rack_slots trs
+         JOIN tube_racks tr ON trs.rack_id = tr.id
+         LEFT JOIN users u ON tr.user_id = u.id
+         WHERE tr.user_id = ? OR tr.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+         ORDER BY trs.position ASC`,
+        [req.user.id]
+      );
     } else {
       batches = await db.all('SELECT * FROM batches WHERE user_id = ?', [req.user.id]);
       recipes = await db.all(
         'SELECT r.* FROM recipes r JOIN batches b ON r.batch_id = b.id WHERE b.user_id = ?',
         [req.user.id]
       );
+      tube_racks = await db.all('SELECT * FROM tube_racks WHERE user_id = ? ORDER BY order_index ASC', [req.user.id]);
+      tube_rack_slots = await db.all(
+        'SELECT trs.* FROM tube_rack_slots trs JOIN tube_racks tr ON trs.rack_id = tr.id WHERE tr.user_id = ? ORDER BY trs.position ASC',
+        [req.user.id]
+      );
     }
-    res.json({ success: true, batches, recipes });
+    const user_preferences = await db.all('SELECT * FROM user_preferences WHERE user_id = ?', [req.user.id]);
+    res.json({ success: true, batches, recipes, tube_racks, tube_rack_slots, user_preferences });
   } catch (err) {
     return sendServerError(res, 'backup/export', err, 'Error al exportar respaldo.');
   }
@@ -1883,7 +1904,7 @@ app.get('/api/backup/export/csv', requireAuth, async (req, res) => {
 
 // JSON Backup: Import (replace or merge) database tables
 app.post('/api/backup/import', requireAuth, async (req, res) => {
-  const { batches, recipes, mode = 'replace' } = req.body;
+  const { batches, recipes, tube_racks, tube_rack_slots, user_preferences, mode = 'replace' } = req.body;
   if (!Array.isArray(batches) || !Array.isArray(recipes) || !['replace', 'merge'].includes(mode)) {
     return res.status(400).json({ error: 'Formato de backup inválido' });
   }
@@ -1894,6 +1915,8 @@ app.post('/api/backup/import', requireAuth, async (req, res) => {
 
     if (mode === 'replace') {
       // Only wipe the caller's own data, never other users'
+      await db.run('DELETE FROM tube_rack_slots WHERE rack_id IN (SELECT id FROM tube_racks WHERE user_id = ?)', [userId]);
+      await db.run('DELETE FROM tube_racks WHERE user_id = ?', [userId]);
       await db.run('DELETE FROM recipes WHERE batch_id IN (SELECT id FROM batches WHERE user_id = ?)', [userId]);
       await db.run('DELETE FROM batches WHERE user_id = ?', [userId]);
     }
@@ -1919,8 +1942,8 @@ app.post('/api/backup/import', requireAuth, async (req, res) => {
     const ownedRows = await db.all('SELECT id FROM batches WHERE user_id = ?', [userId]);
     const owned = new Set(ownedRows.map(r => String(r.id)));
 
-    const insertRecipeSql = `${verb} INTO recipes (id, batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, created_at, user_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    const insertRecipeSql = `${verb} INTO recipes (id, batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, is_favorite, created_at, user_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
     let skipped = 0;
     for (const r of recipes) {
@@ -1929,9 +1952,64 @@ app.post('/api/backup/import', requireAuth, async (req, res) => {
         r.id, r.batch_id, r.method, r.ratio, r.grind, r.temperature, r.brew_time, r.rating, r.notes,
         r.sensory_balance, r.sensory_body, r.sensory_extraction,
         r.dose_in_g, r.dose_out_g, r.espresso_pressure, r.espresso_preinfusion,
+        r.is_favorite ? 1 : 0,
         r.created_at,
         userId
       ]);
+    }
+
+    if (Array.isArray(tube_racks)) {
+      const insertRackSql = `${verb} INTO tube_racks (id, user_id, name, order_index, created_at) VALUES (?, ?, ?, ?, ?)`;
+      for (const rack of tube_racks) {
+        await db.run(insertRackSql, [
+          rack.id,
+          userId,
+          rack.name || 'Rack',
+          rack.order_index !== undefined ? rack.order_index : 0,
+          rack.created_at || new Date().toISOString()
+        ]);
+      }
+    }
+
+    if (Array.isArray(tube_rack_slots)) {
+      const rackRows = await db.all('SELECT id FROM tube_racks WHERE user_id = ?', [userId]);
+      const ownedRacks = new Set(rackRows.map(r => String(r.id)));
+      const insertSlotSql = `${verb} INTO tube_rack_slots (id, rack_id, position, batch_id, updated_at) VALUES (?, ?, ?, ?, ?)`;
+      for (const slot of tube_rack_slots) {
+        if (!ownedRacks.has(String(slot.rack_id))) continue;
+        const validBatchId = slot.batch_id && owned.has(String(slot.batch_id)) ? slot.batch_id : null;
+        await db.run(insertSlotSql, [
+          slot.id,
+          slot.rack_id,
+          slot.position,
+          validBatchId,
+          slot.updated_at || new Date().toISOString()
+        ]);
+      }
+    }
+
+    const prefsList = Array.isArray(user_preferences)
+      ? user_preferences
+      : (user_preferences && typeof user_preferences === 'object' ? [user_preferences] : []);
+    if (prefsList.length > 0) {
+      const pref = prefsList[0];
+      await db.run(
+        `INSERT INTO user_preferences (user_id, theme, default_grinder, water_profile, preferred_card_style, updated_at)
+         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(user_id) DO UPDATE SET
+           theme = COALESCE(excluded.theme, user_preferences.theme),
+           default_grinder = COALESCE(excluded.default_grinder, user_preferences.default_grinder),
+           water_profile = COALESCE(excluded.water_profile, user_preferences.water_profile),
+           preferred_card_style = COALESCE(excluded.preferred_card_style, user_preferences.preferred_card_style),
+           updated_at = CURRENT_TIMESTAMP`,
+        [
+          userId,
+          pref.theme ?? null,
+          pref.default_grinder ?? null,
+          pref.water_profile ?? null,
+          pref.preferred_card_style ?? null
+        ]
+      );
     }
 
     await db.exec('COMMIT');
@@ -2246,16 +2324,48 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
   }
   waterProfileId = VALID_WATER_PROFILES.has(waterProfileId) ? waterProfileId : 'soft_purified';
 
+  const getMethodFamilyFilter = (methodName) => {
+    const m = String(methodName || '').toLowerCase();
+    if (m.includes('pulsar')) return { clause: "LOWER(r.method) LIKE '%pulsar%'", params: [] };
+    if (m.includes('switch')) return { clause: "LOWER(r.method) LIKE '%switch%'", params: [] };
+    if (m.includes('kalita')) return { clause: "LOWER(r.method) LIKE '%kalita%'", params: [] };
+    if (m.includes('origami')) return { clause: "LOWER(r.method) LIKE '%origami%'", params: [] };
+    if (m.includes('aeropress go') || m.includes('aeropress_go')) return { clause: "LOWER(r.method) LIKE '%aeropress go%'", params: [] };
+    if (m.includes('aeropress')) return { clause: "(LOWER(r.method) LIKE '%aeropress%' AND LOWER(r.method) NOT LIKE '%aeropress go%')", params: [] };
+    if (m.includes('chemex')) return { clause: "LOWER(r.method) LIKE '%chemex%'", params: [] };
+    if (m.includes('prensa') || m.includes('french')) return { clause: "(LOWER(r.method) LIKE '%prensa%' OR LOWER(r.method) LIKE '%french%')", params: [] };
+    if (m.includes('espresso')) return { clause: "LOWER(r.method) LIKE '%espresso%'", params: [] };
+    if (m.includes('v60')) return { clause: "LOWER(r.method) LIKE '%v60%'", params: [] };
+    return { clause: 'LOWER(r.method) = ?', params: [m] };
+  };
+
   let recentBrews = [];
-  if (batchIdForHistory && isAuthenticated) {
+  if (isAuthenticated) {
     try {
       const db = await getDb();
-      const batchRow = await db.get('SELECT user_id FROM batches WHERE id = ?', [batchIdForHistory]);
-      if (batchRow && await canAccessResource(db, req.user, batchRow.user_id)) {
-        recentBrews = await db.all(
-          'SELECT method, grind, temperature, brew_time, sensory_extraction, notes FROM recipes WHERE batch_id = ? ORDER BY created_at DESC LIMIT 3',
-          [batchIdForHistory]
+      const methodFilter = getMethodFamilyFilter(targetMethod);
+      if (batchIdForHistory) {
+        const batchRow = await db.get('SELECT user_id FROM batches WHERE id = ?', [batchIdForHistory]);
+        if (batchRow && await canAccessResource(db, req.user, batchRow.user_id)) {
+          recentBrews = await db.all(
+            `SELECT r.method, r.grind, r.temperature, r.brew_time, r.sensory_extraction, r.notes
+             FROM recipes r
+             WHERE r.batch_id = ? AND ${methodFilter.clause}
+             ORDER BY r.created_at DESC LIMIT 3`,
+            [batchIdForHistory, ...methodFilter.params]
+          );
+        }
+      }
+      if (recentBrews.length === 0) {
+        const palateRows = await db.all(
+          `SELECT r.method, r.grind, r.temperature, r.brew_time, r.sensory_extraction, r.notes
+           FROM recipes r
+           JOIN batches b ON r.batch_id = b.id
+           WHERE (r.user_id = ? OR b.user_id = ?) AND ${methodFilter.clause}
+           ORDER BY r.created_at DESC LIMIT 3`,
+          [req.user.id, req.user.id, ...methodFilter.params]
         );
+        recentBrews = palateRows.map(row => ({ ...row, isUserPalateFallback: true }));
       }
     } catch (_) {}
   }

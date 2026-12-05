@@ -22,6 +22,8 @@ const getInitialRoute = () => {
   const searchParams = new URLSearchParams(window.location.search);
   const hash = window.location.hash;
   const queryBatchId = searchParams.get('batch') || searchParams.get('b');
+  const queryRecipeId = searchParams.get('recipe') || searchParams.get('r');
+  const recipeId = queryRecipeId ? decodeURIComponent(queryRecipeId) : null;
   
   let targetBatchId = null;
   if (path.includes('/batch/')) {
@@ -42,9 +44,9 @@ const getInitialRoute = () => {
   }
 
   if (targetBatchId) {
-    return { view: 'detail', batchId: targetBatchId };
+    return { view: 'detail', batchId: targetBatchId, recipeId };
   }
-  return { view: 'inventory', batchId: null };
+  return { view: 'inventory', batchId: null, recipeId: null };
 };
 
 export default function App() {
@@ -53,6 +55,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState(initialRoute.view);
   const [batches, setBatches] = useState(null);
   const [selectedBatchId, setSelectedBatchId] = useState(initialRoute.batchId);
+  const [selectedRecipeId, setSelectedRecipeId] = useState(initialRoute.recipeId || null);
   const [returnView, setReturnView] = useState('inventory');
   const [prefillRecipe, setPrefillRecipe] = useState(null);
   const [autoStartBrew, setAutoStartBrew] = useState(false);
@@ -324,6 +327,7 @@ export default function App() {
     const route = getInitialRoute();
     if (route.view === 'detail' && route.batchId) {
       setSelectedBatchId(route.batchId);
+      setSelectedRecipeId(route.recipeId || null);
       setCurrentView('detail');
     }
   }, []);
@@ -333,10 +337,12 @@ export default function App() {
       const route = getInitialRoute();
       if (route.view === 'detail' && route.batchId) {
         setSelectedBatchId(route.batchId);
+        setSelectedRecipeId(route.recipeId || null);
         setCurrentView('detail');
       } else {
         setCurrentView('inventory');
         setSelectedBatchId(null);
+        setSelectedRecipeId(null);
       }
     };
     window.addEventListener('popstate', handlePopState);
@@ -349,6 +355,7 @@ export default function App() {
       setReturnView(currentView);
     }
     setSelectedBatchId(id);
+    setSelectedRecipeId(options && options.recipeId ? options.recipeId : null);
     setPrefillRecipe(options && options.prefillRecipe ? options.prefillRecipe : null);
     setAutoStartBrew(Boolean(options && (options.autoStart || options.openBrew)));
     setConsumedFromRack(options && options.doseAlreadyConsumed ? (options.consumedSlotInfo || true) : null);
@@ -363,6 +370,7 @@ export default function App() {
       }
       setBatchToEdit(null);
       setSelectedBatchId(null);
+      setSelectedRecipeId(null);
       setPrefillRecipe(null);
       setConsumedFromRack(null);
       setCurrentView('creator');
@@ -370,6 +378,7 @@ export default function App() {
     }
     setBatchToEdit(null);
     setSelectedBatchId(null);
+    setSelectedRecipeId(null);
     setPrefillRecipe(null);
     setConsumedFromRack(null);
     if (nextView === 'inventory' && window.location.pathname !== '/beantag/') {
@@ -388,6 +397,7 @@ export default function App() {
       window.history.pushState({}, '', '/beantag/');
       setCurrentView(targetTab);
       setSelectedBatchId(null);
+      setSelectedRecipeId(null);
       setPrefillRecipe(null);
       setConsumedFromRack(null);
     }
@@ -764,12 +774,13 @@ export default function App() {
 
           {currentView === 'detail' && selectedBatchId && (
             <BatchDetail 
-              key={selectedBatchId}
+              key={`${selectedBatchId}:${selectedRecipeId || ''}`}
               batchId={selectedBatchId} 
               batches={batches}
               currentUser={currentUser}
               onRequireAuth={() => setShowAuthModal(true)}
               prefillRecipe={prefillRecipe}
+              initialRecipeId={selectedRecipeId}
               autoStartBrew={autoStartBrew}
               onAutoStartHandled={() => setAutoStartBrew(false)}
               consumedFromRack={consumedFromRack}

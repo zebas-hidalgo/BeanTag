@@ -103,6 +103,18 @@ export function OrigamiIcon({ size = 16, className = '', style }) {
   );
 }
 
+/** Kalita Wave flat-bottom ribbed dripper */
+export function KalitaIcon({ size = 16, className = '', style }) {
+  return (
+    <svg {...baseProps(size, className, style)}>
+      <path d="M4 5h16l-3 10H7L4 5z" />
+      <path d="M9 5v10" />
+      <path d="M15 5v10" />
+      <path d="M5.5 18h13" />
+    </svg>
+  );
+}
+
 /** Hario Switch (immersion cone + valve lever) */
 export function SwitchIcon({ size = 16, className = '', style }) {
   return (
@@ -179,6 +191,7 @@ export function MethodIcon({ method, size = 16, className = '', style }) {
   const m = String(method || '').toLowerCase();
   if (m.includes('pulsar')) return <PulsarIcon size={size} className={className} style={style} />;
   if (m.includes('switch')) return <SwitchIcon size={size} className={className} style={style} />;
+  if (m.includes('kalita')) return <KalitaIcon size={size} className={className} style={style} />;
   if (m.includes('origami')) return <OrigamiIcon size={size} className={className} style={style} />;
   if (m.includes('aeropress')) return <AeroPressIcon size={size} className={className} style={style} />;
   if (m.includes('chemex')) return <ChemexIcon size={size} className={className} style={style} />;

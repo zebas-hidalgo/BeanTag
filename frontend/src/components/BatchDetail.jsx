@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { formatLocalDateStr } from '../utils/date';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
-import { Calculator, Scale, Droplet, Thermometer, Gauge, Timer, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, Zap, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, SlidersHorizontal, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake, Star } from 'lucide-react';
+import { Calculator, Scale, Droplet, Thermometer, Gauge, Timer, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, Zap, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, SlidersHorizontal, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake, Star, Link2 } from 'lucide-react';
 import { copyToClipboard, copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { apiUrl } from '../utils/api';
 import { generateRecipeCardImage, generateCoffeeMenuCardImage, generateCoffeeMenuText, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
@@ -40,7 +40,22 @@ const calculateMicrons = (rot, num, click) => {
 };
 
 
-export default function BatchDetail({ batchId, batches = [], currentUser, onRequireAuth, prefillRecipe, autoStartBrew = false, onAutoStartHandled, consumedFromRack = null, onConsumeHandled, onUndoRecipe, onBack, onSubtractDose, onSaveRecipe, onDeleteBatch, onEditBatch, onRefreshBatches, showToast }) {
+function methodFamilyKey(name) {
+  const m = String(name || '').toLowerCase();
+  if (m.includes('pulsar')) return 'pulsar';
+  if (m.includes('switch')) return 'switch';
+  if (m.includes('kalita')) return 'kalita';
+  if (m.includes('origami')) return 'origami';
+  if (m.includes('aeropress go') || (m.includes('aero') && m.includes('go'))) return 'aeropress_go';
+  if (m.includes('aero')) return 'aeropress';
+  if (m.includes('chemex')) return 'chemex';
+  if (m.includes('prensa') || m.includes('french')) return 'french_press';
+  if (m.includes('espresso') || m.includes('expresso')) return 'espresso';
+  if (m.includes('v60')) return 'v60';
+  return m.trim();
+}
+
+export default function BatchDetail({ batchId, batches = [], currentUser, onRequireAuth, prefillRecipe, initialRecipeId = null, autoStartBrew = false, onAutoStartHandled, consumedFromRack = null, onConsumeHandled, onUndoRecipe, onBack, onSubtractDose, onSaveRecipe, onDeleteBatch, onEditBatch, onRefreshBatches, showToast }) {
   const [batch, setBatch] = useState(null);
   const [doseAlreadyConsumed, setDoseAlreadyConsumed] = useState(() => Boolean(consumedFromRack));
   const [showRackAssignModal, setShowRackAssignModal] = useState(false);
@@ -524,7 +539,15 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     if (!aiRecommendation) return;
     
     const recMethod = aiRecommendation.method.toLowerCase();
-    if (recMethod.includes('v60') || recMethod.includes('filtrado')) {
+    if (recMethod.includes('switch')) {
+      setMethod('Hario Switch');
+    } else if (recMethod.includes('kalita')) {
+      setMethod('Kalita Wave');
+    } else if (recMethod.includes('origami')) {
+      setMethod('Origami');
+    } else if (recMethod.includes('chemex')) {
+      setMethod('Chemex');
+    } else if (recMethod.includes('v60') || recMethod.includes('filtrado')) {
       setMethod('V60 (Filtrado)');
     } else if (recMethod.includes('espresso') || recMethod.includes('expresso')) {
       setMethod('Espresso');
@@ -775,8 +798,14 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         if (!active) return;
         if (data && !data.error) {
           setBatch(data);
-          // If prefillRecipe or last recipe is available, pre-populate parameters
-          const targetRecipe = prefillRecipe || (data.recipes && data.recipes.length > 0 ? data.recipes[0] : null);
+          // If initialRecipeId, prefillRecipe, or last recipe is available, pre-populate parameters
+          const deepLinkRecipe = initialRecipeId && Array.isArray(data.recipes)
+            ? data.recipes.find(r => String(r.id) === String(initialRecipeId))
+            : null;
+          const targetRecipe = deepLinkRecipe || prefillRecipe || (data.recipes && data.recipes.length > 0 ? data.recipes[0] : null);
+          if (deepLinkRecipe && showToast) {
+            showToast('Receta cargada desde enlace directo', { type: 'info', duration: 2500 });
+          }
           if (targetRecipe) {
             const loadedMethod = targetRecipe.method || 'V60 (Filtrado)';
             setMethod(loadedMethod);
@@ -920,6 +949,17 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
         rack_slots: Array.isArray(data?.rack_slots) ? data.rack_slots : prev.rack_slots
       }));
     }, { preferredRackId: selectedPullRackId });
+  };
+
+  const handleCopyRecipeLink = async (rec) => {
+    if (!batch?.id || !rec?.id) return;
+    const url = `${window.location.origin}/beantag/?batch=${encodeURIComponent(batch.id)}&recipe=${encodeURIComponent(rec.id)}`;
+    const ok = await copyToClipboard(url);
+    if (ok && showToast) {
+      showToast('Enlace de receta copiado', { type: 'success', duration: 2400 });
+    } else if (showToast) {
+      showToast(url, { type: 'info', duration: 4000 });
+    }
   };
 
   const handleLoadRecipeToForm = (rec) => {
@@ -1704,14 +1744,26 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
               <span>Preparar</span>
             </button>
             {isOwner ? (
-              <button
-                type="button"
-                className="barista-btn-secondary"
-                style={{ minHeight: '44px', padding: '0 14px', fontSize: '12.5px', margin: 0 }}
-                onClick={() => handleLoadRecipeToForm(officialRecipe)}
-              >
-                <span>Cargar en editor</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="barista-btn-secondary"
+                  style={{ minHeight: '44px', padding: '0 14px', fontSize: '12.5px', margin: 0 }}
+                  onClick={() => handleLoadRecipeToForm(officialRecipe)}
+                >
+                  <span>Cargar en editor</span>
+                </button>
+                <button
+                  type="button"
+                  className="barista-btn-secondary"
+                  style={{ minHeight: '44px', padding: '0 12px', fontSize: '12.5px', margin: 0 }}
+                  onClick={() => handleCopyRecipeLink(officialRecipe)}
+                  aria-label="Copiar enlace directo a receta oficial"
+                >
+                  <Link2 size={14} aria-hidden="true" />
+                  <span>Enlace</span>
+                </button>
+              </>
             ) : (
               <>
                 <button
@@ -1726,6 +1778,16 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                   }}
                 >
                   <span>Adaptar a mi molino</span>
+                </button>
+                <button
+                  type="button"
+                  className="barista-btn-secondary"
+                  style={{ minHeight: '44px', padding: '0 12px', fontSize: '12.5px', margin: 0 }}
+                  onClick={() => handleCopyRecipeLink(officialRecipe)}
+                  aria-label="Copiar enlace directo a receta"
+                >
+                  <Link2 size={14} aria-hidden="true" />
+                  <span>Enlace</span>
                 </button>
                 <button
                   type="button"
@@ -1800,6 +1862,26 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
                         <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {rec.grind || 'Sin molienda'}{rec.brew_time ? ` · ${rec.brew_time}` : ''}
                         </div>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Copiar enlace directo a receta"
+                        onClick={() => handleCopyRecipeLink(rec)}
+                        style={{
+                          minWidth: '44px',
+                          minHeight: '44px',
+                          borderRadius: 'var(--r-pill)',
+                          border: '1px solid var(--line)',
+                          background: 'var(--surface)',
+                          color: 'var(--ink-muted)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          flexShrink: 0
+                        }}
+                      >
+                        <Link2 size={15} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -2609,16 +2691,21 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
 
       {/* Sticky Thumb-Zone CTA rendered via Portal onto document.body (immune to ancestor transforms) */}
       {typeof document !== 'undefined' && !isBrewGuideOpen && !shareImage && createPortal(
-        <div className="bt-sticky-cta">
-          <button
-            type="button"
-            className="bt-sticky-cta-main"
-            onClick={startBrewFromForm}
-          >
-            <Play size={17} fill="currentColor" aria-hidden="true" />
-            <span>Empezar · {brewBarMethod || 'Preparar'}</span>
-          </button>
-        </div>,
+        (() => {
+          const stickyUsesAi = Boolean(aiRecommendation && methodFamilyKey(aiRecommendation.method) === methodFamilyKey(method));
+          return (
+            <div className="bt-sticky-cta">
+              <button
+                type="button"
+                className="bt-sticky-cta-main"
+                onClick={stickyUsesAi ? () => handleStartBrewGuide(aiRecommendation) : startBrewFromForm}
+              >
+                <Play size={17} fill="currentColor" aria-hidden="true" />
+                <span>{stickyUsesAi ? `Empezar · IA (${brewBarMethod || 'Preparar'})` : `Empezar · ${brewBarMethod || 'Preparar'}`}</span>
+              </button>
+            </div>
+          );
+        })(),
         document.body
       )}
 

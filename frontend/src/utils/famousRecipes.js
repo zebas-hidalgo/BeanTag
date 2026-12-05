@@ -292,10 +292,15 @@ export const FAMOUS_RECIPES = [
       comandante: { clicks: 28, text: '28 clics' }
     },
     calculatePours: (dose) => {
+      const safeDose = parseFloat(dose) || 30;
+      const scale = safeDose / 30;
+      const concWater = Math.max(30, Math.round(100 * scale));
+      const bypassWater = Math.max(30, Math.round(120 * scale));
+      const total = concWater + bypassWater;
       return [
-        { step: 1, label: 'Infusión Invertida (Concentrado)', water_g: 100, total_water_g: 100, time: '0:00 - 0:30', description: 'Verter 100g de agua a 85°C sobre 30g de café y remover 20 veces.' },
-        { step: 2, label: 'Prensado Suave', water_g: 0, total_water_g: 100, time: '0:30 - 1:00', description: 'Colocar tapa con filtro enjuagado, voltear y prensar suavemente durante 30s.' },
-        { step: 3, label: 'Bypass en Taza (+120g Agua)', water_g: 120, total_water_g: 220, time: '1:00 - 1:30', description: 'Añadir 120g de agua caliente directamente a la taza para diluir el concentrado.' }
+        { step: 1, phase_type: 'pour', label: 'Infusión Invertida (Concentrado)', water_g: concWater, total_water_g: concWater, time: '0:00 - 0:30', description: `Verter ${concWater}g de agua a 85°C sobre ${safeDose}g de café y remover 20 veces.` },
+        { step: 2, phase_type: 'press', label: 'Prensado Suave', water_g: 0, total_water_g: concWater, time: '0:30 - 1:00', description: 'Colocar tapa con filtro enjuagado, voltear y prensar suavemente durante 30s.' },
+        { step: 3, phase_type: 'pour', label: `Bypass en Taza (+${bypassWater}g Agua)`, water_g: bypassWater, total_water_g: total, time: '1:00 - 1:30', description: `Añadir ${bypassWater}g de agua caliente directamente a la taza para diluir el concentrado.` }
       ];
     },
     steps: [
@@ -405,5 +410,239 @@ export const FAMOUS_RECIPES = [
       'A los 2:00 verter los últimos 120g hasta 300g y esperar a que el lecho drene completamente con lecho plano.'
     ],
     notes: 'Protocolo estándar Rao sin bypass: taza limpia, balance acidez-dulzor sobresaliente y reproducibilidad perfecta.'
+  },
+  {
+    id: 'hoffmann-v60-1cup',
+    name: 'Hoffmann Better 1-Cup V60',
+    author: 'James Hoffmann (WBrC / Autor)',
+    method: 'V60 (Filtrado)',
+    description: 'Cinco pulsos iguales de 50g para mantener alta temperatura térmica y dulzor uniforme en dosis individuales.',
+    ratio: '1:16.7',
+    ratioVal: 16.67,
+    defaultDose: 15,
+    temperature: 94,
+    brewTime: '3:00 min',
+    grind: 'Media-Fina (Hoffmann 1-Cup)',
+    grindMicrons: 690,
+    grinderSettings: get8GrinderSettingsForMicrons(690),
+    calculatePours: (dose) => {
+      const safeDose = parseFloat(dose) || 15;
+      const totalWater = Math.round(safeDose * (250 / 15));
+      const pulse = Math.round(totalWater / 5);
+      const last = totalWater - pulse * 4;
+      return [
+        { step: 1, phase_type: 'bloom', label: '1º Pulso Bloom + Swirl', water_g: pulse, total_water_g: pulse, time: '0:00 - 0:45', description: `Verter ${pulse}g, hacer swirl firme y esperar hasta 0:45.` },
+        { step: 2, phase_type: 'pour', label: '2º Pulso (40%)', water_g: pulse, total_water_g: pulse * 2, time: '0:45 - 1:10', description: `Verter otros ${pulse}g en espiral en ~15s.` },
+        { step: 3, phase_type: 'pour', label: '3º Pulso (60%)', water_g: pulse, total_water_g: pulse * 3, time: '1:10 - 1:35', description: 'Mantener el nivel del agua constante con vertido suave.' },
+        { step: 4, phase_type: 'pour', label: '4º Pulso (80%)', water_g: pulse, total_water_g: pulse * 4, time: '1:35 - 2:00', description: 'Evitar tocar paredes de papel.' },
+        { step: 5, phase_type: 'pour', label: '5º Pulso & Drenado', water_g: last, total_water_g: totalWater, time: '2:00 - 3:00', description: `Completar hasta ${totalWater}g, swirl sutil y dejar drenar plano.` }
+      ];
+    },
+    steps: [
+      'Enjuagar filtro V60 con agua caliente.',
+      'Pesar 15g de café medio-fino (690 µm).',
+      'Ejecutar 5 pulsos de 20% cada ~25s hasta completar 250g.',
+      'Swirl final suave y drenado completo alrededor de 3:00 min.'
+    ],
+    notes: 'Máxima dulzura y repetibilidad en porciones de 1 taza con tuestes medios y claros.'
+  },
+  {
+    id: 'lance-hedrick-121-v60',
+    name: 'Lance Hedrick 1-2-1 V60',
+    author: 'Lance Hedrick',
+    method: 'V60 (Filtrado)',
+    description: 'Bloom largo (hasta 2 minutos opcional o 60s) seguido de un único vertido laminar de alta claridad.',
+    ratio: '1:16.5',
+    ratioVal: 16.5,
+    defaultDose: 15,
+    temperature: 93,
+    brewTime: '2:35 min',
+    grind: 'Media-Fina Laminar (Hedrick)',
+    grindMicrons: 730,
+    grinderSettings: get8GrinderSettingsForMicrons(730),
+    calculatePours: (dose) => {
+      const safeDose = parseFloat(dose) || 15;
+      const totalWater = Math.round(safeDose * 16.5);
+      const bloom = Math.round(safeDose * 3);
+      return [
+        { step: 1, phase_type: 'bloom', label: 'Bloom Extendido + Excavación', water_g: bloom, total_water_g: bloom, time: '0:00 - 1:00', description: `Verter ${bloom}g (3x dosis), excavar suavemente con cuchara y reposar.` },
+        { step: 2, phase_type: 'pour', label: 'Vertido Único Laminar', water_g: totalWater - bloom, total_water_g: totalWater, time: '1:00 - 1:50', description: `Verter suavemente hasta ${totalWater}g desde baja altura (5-6 ml/s) sin agitar.` },
+        { step: 3, phase_type: 'drawdown', label: 'Caída Final', water_g: 0, total_water_g: totalWater, time: '1:50 - 2:35', description: 'Un swirl mínimo para nivelar la cama durante el drenado.' }
+      ];
+    },
+    steps: [
+      'Moler a ~730 µm para flujo rápido y claridad limpia.',
+      'Bloom de 3x la dosis durante 1 minuto con agitación gentil.',
+      'Un solo vertido continuo centrado sin turbulencias excesivas.'
+    ],
+    notes: 'Ideal para Geishas, Sidras y cafés florales donde se prioriza separación de notas sin amargor.'
+  },
+  {
+    id: 'tetsu-devil-switch',
+    name: 'Tetsu Kasuya Devil Switch',
+    author: 'Tetsu Kasuya (2023)',
+    method: 'Hario Switch',
+    description: 'Percolación caliente inicial seguida de inmersión cerrada a baja temperatura (70°C) para dulzor extremo.',
+    ratio: '1:14',
+    ratioVal: 14,
+    defaultDose: 20,
+    temperature: 93,
+    brewTime: '2:50 min',
+    grind: 'Media-Fina Híbrida (Switch)',
+    grindMicrons: 680,
+    grinderSettings: get8GrinderSettingsForMicrons(680),
+    calculatePours: (dose) => {
+      const safeDose = parseFloat(dose) || 20;
+      const totalWater = Math.round(safeDose * 14);
+      const p1 = Math.round(totalWater * 0.21);
+      const p2 = Math.round(totalWater * 0.21);
+      const p3 = totalWater - p1 - p2;
+      return [
+        { step: 1, phase_type: 'bloom', label: 'Bloom Abierto 93°C', valve: 'open', temp_c: 93, water_g: p1, total_water_g: p1, time: '0:00 - 0:30', description: 'Switch abierto: verter primer tercio caliente.' },
+        { step: 2, phase_type: 'pour', label: '2º Vertido Abierto 93°C', valve: 'open', temp_c: 93, water_g: p2, total_water_g: p1 + p2, time: '0:30 - 1:15', description: 'Switch abierto: completar extracción de acidez y aroma.' },
+        { step: 3, phase_type: 'steep', label: 'Inmersión Cerrada a 70°C', valve: 'closed', temp_c: 70, water_g: p3, total_water_g: totalWater, time: '1:15 - 1:55', description: 'Cerrar switch, verter agua templada a 70°C e infusionar 40s.' },
+        { step: 4, phase_type: 'drawdown', label: 'Apertura Final Switch', valve: 'open', temp_c: 70, water_g: 0, total_water_g: totalWater, time: '1:55 - 2:50', description: 'Abrir switch y dejar drenar por completo.' }
+      ];
+    },
+    steps: [
+      'Preparar dos teteras o enfriar agua restante a 70°C tras los vertidos iniciales.',
+      'Con válvula abierta, verter dos pulsos a 93°C hasta 1:15.',
+      'Cerrar válvula y verter agua a 70°C para inmersión de 40s.',
+      'Abrir a 1:55 y servir taza súper dulce libre de astringencia.'
+    ],
+    notes: 'Extrae ácidos y compuestos dulces en caliente sin arrastrar taninos amargos al final.'
+  },
+  {
+    id: 'coffee-chronicler-switch',
+    name: 'Coffee Chronicler Hybrid Switch',
+    author: 'Asser Christensen',
+    method: 'Hario Switch',
+    description: '50% del agua por percolación abierta y 50% por inmersión cerrada en una receta simple y consistente.',
+    ratio: '1:16',
+    ratioVal: 16,
+    defaultDose: 15,
+    temperature: 93,
+    brewTime: '2:45 min',
+    grind: 'Media (Hybrid Switch)',
+    grindMicrons: 720,
+    grinderSettings: get8GrinderSettingsForMicrons(720),
+    calculatePours: (dose) => {
+      const safeDose = parseFloat(dose) || 15;
+      const totalWater = Math.round(safeDose * 16);
+      const half = Math.round(totalWater * 0.5);
+      return [
+        { step: 1, phase_type: 'pour', label: '1ª Mitad Percolación (Abierta)', valve: 'open', water_g: half, total_water_g: half, time: '0:00 - 0:45', description: `Switch abierto: verter ${half}g lentamente en espiral.` },
+        { step: 2, phase_type: 'steep', label: '2ª Mitad Inmersión (Cerrada)', valve: 'closed', water_g: totalWater - half, total_water_g: totalWater, time: '0:45 - 2:00', description: `Cerrar switch, completar hasta ${totalWater}g y dejar reposar.` },
+        { step: 3, phase_type: 'drawdown', label: 'Drenado Final (Abierta)', valve: 'open', water_g: 0, total_water_g: totalWater, time: '2:00 - 2:45', description: 'Abrir válvula al 100% hasta completar la caída.' }
+      ];
+    },
+    steps: [
+      'Abrir válvula del Hario Switch y verter 50% del agua (0:00-0:45).',
+      'Cerrar válvula, verter el 50% restante y dejar en inmersión hasta 2:00.',
+      'Abrir válvula a los 2:00 min y servir alrededor de 2:45.'
+    ],
+    notes: 'Combina claridad limpia de filtro con el cuerpo sedoso de una prensa.'
+  },
+  {
+    id: 'george-howell-kalita',
+    name: 'Kalita Wave 185 Clásica (Pulsos)',
+    author: 'George Howell',
+    method: 'Kalita Wave',
+    description: 'Tres pulsos simétricos tras el bloom manteniendo la cama plana sobre el fondo ondulado del Wave.',
+    ratio: '1:16',
+    ratioVal: 16,
+    defaultDose: 15,
+    temperature: 93,
+    brewTime: '3:00 min',
+    grind: 'Media (Kalita Wave)',
+    grindMicrons: 760,
+    grinderSettings: get8GrinderSettingsForMicrons(760),
+    calculatePours: (dose) => {
+      const safeDose = parseFloat(dose) || 15;
+      const totalWater = Math.round(safeDose * 16);
+      const bloom = Math.min(60, Math.round(safeDose * 3));
+      const rem = totalWater - bloom;
+      const p1 = Math.round(rem / 3);
+      const p2 = Math.round(rem / 3);
+      const p3 = rem - p1 - p2;
+      return [
+        { step: 1, phase_type: 'bloom', label: 'Bloom Central', water_g: bloom, total_water_g: bloom, time: '0:00 - 0:40', description: 'Humedecer todo el lecho plano sin agitar bruscamente.' },
+        { step: 2, phase_type: 'pour', label: '1º Pulso Wave', water_g: p1, total_water_g: bloom + p1, time: '0:40 - 1:15', description: 'Verter en círculos cerrados al centro.' },
+        { step: 3, phase_type: 'pour', label: '2º Pulso Wave', water_g: p2, total_water_g: bloom + p1 + p2, time: '1:15 - 1:50', description: 'Mantener columna estable en el Wave.' },
+        { step: 4, phase_type: 'pour', label: '3º Pulso & Drenado', water_g: p3, total_water_g: totalWater, time: '1:50 - 3:00', description: 'Completar el agua total y esperar caída uniforme.' }
+      ];
+    },
+    steps: [
+      'Enjuagar filtro Wave sin aplastar las ondas laterales.',
+      'Bloom de 40s seguido de 3 pulsos regulares centrados.',
+      'Mantener caudal suave para evitar obstruir los 3 orificios del fondo.'
+    ],
+    notes: 'Dulzor redondo, baja astringencia y consistencia muy tolerante al vertido.'
+  },
+  {
+    id: 'origami-cone-clarity',
+    name: 'Origami Claridad Floral',
+    author: 'BeanTag Especialidad',
+    method: 'Origami',
+    description: 'Protocolo cónico aprovechando las 20 nervaduras para extracción rápida, limpia y súper aromática.',
+    ratio: '1:16.2',
+    ratioVal: 16.2,
+    defaultDose: 15,
+    temperature: 93,
+    brewTime: '2:35 min',
+    grind: 'Media-Fina (Origami 20 canales)',
+    grindMicrons: 680,
+    grinderSettings: get8GrinderSettingsForMicrons(680),
+    calculatePours: (dose) => {
+      const safeDose = parseFloat(dose) || 15;
+      const totalWater = Math.round(safeDose * 16.2);
+      const bloom = Math.round(safeDose * 3);
+      const p1 = Math.round((totalWater - bloom) * 0.55);
+      const p2 = totalWater - bloom - p1;
+      return [
+        { step: 1, phase_type: 'bloom', label: 'Bloom Cónico', water_g: bloom, total_water_g: bloom, time: '0:00 - 0:35', description: 'Saturación suave y ligera inclinación.' },
+        { step: 2, phase_type: 'pour', label: '1º Vertido Rápido', water_g: p1, total_water_g: bloom + p1, time: '0:35 - 1:20', description: 'Vertido laminar centrado aprovechando flujo veloz.' },
+        { step: 3, phase_type: 'pour', label: '2º Vertido Final', water_g: p2, total_water_g: totalWater, time: '1:20 - 2:00', description: 'Completar al centro y dejar drenar limpio.' },
+        { step: 4, phase_type: 'drawdown', label: 'Drenado Origami', water_g: 0, total_water_g: totalWater, time: '2:00 - 2:35', description: 'Dejar caer hasta cama uniforme.' }
+      ];
+    },
+    steps: [
+      'Usar filtro cónico V60 bien adherido a las paredes del Origami.',
+      'Moler ligeramente más fino que en V60 (680 µm) por el mayor drenaje.',
+      'Completar dos vertidos laminares cerrando alrededor de 2:35 min.'
+    ],
+    notes: 'Acidez vibrante, flores limpias y final cristalino.'
+  },
+  {
+    id: 'hoffmann-french-press',
+    name: 'Hoffmann Ultimate French Press',
+    author: 'James Hoffmann',
+    method: 'Prensa Francesa',
+    description: 'Inmersión prolongada sin prensar al fondo para lograr una prensa francesa sin barro y de cuerpo sedoso.',
+    ratio: '1:16.5',
+    ratioVal: 16.5,
+    defaultDose: 20,
+    temperature: 95,
+    brewTime: '9:00 min',
+    grind: 'Media-Gruesa (Hoffmann Prensa)',
+    grindMicrons: 920,
+    grinderSettings: get8GrinderSettingsForMicrons(920),
+    calculatePours: (dose) => {
+      const safeDose = parseFloat(dose) || 20;
+      const totalWater = Math.round(safeDose * 16.5);
+      return [
+        { step: 1, phase_type: 'pour', label: 'Vertido Total 95°C', water_g: totalWater, total_water_g: totalWater, time: '0:00 - 0:30', description: `Verter ${totalWater}g mojando toda la cama.` },
+        { step: 2, phase_type: 'steep', label: 'Inmersión 4 min', water_g: 0, total_water_g: totalWater, time: '0:30 - 4:00', description: 'Reposar sin tapa o sin bajar el émbolo.' },
+        { step: 3, phase_type: 'agitation', label: 'Romper Costra y Desespumar', water_g: 0, total_water_g: totalWater, time: '4:00 - 5:00', description: 'Remover la superficie suavemente y retirar toda la espuma flotante.' },
+        { step: 4, phase_type: 'press', label: 'Decantación y Servido Limpio', water_g: 0, total_water_g: totalWater, time: '5:00 - 9:00', description: 'Esperar 4 min a que decanten finos, apoyar el émbolo en la superficie y servir despacio.' }
+      ];
+    },
+    steps: [
+      'Verter todo el agua caliente a 95°C sobre café molido medio-grueso.',
+      'A los 4:00 min, romper costra y retirar espuma/partículas flotantes con cuchara.',
+      'Esperar 4-5 minutos más a que sedimenten los finos en el fondo.',
+      'Apoyar el filtro justo en la superficie sin comprimir y servir con calma.'
+    ],
+    notes: 'Todo el cuerpo de la inmersión clásica pero con limpieza sorprendente en taza.'
   }
 ];
