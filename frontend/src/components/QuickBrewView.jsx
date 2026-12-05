@@ -2,25 +2,15 @@ import React, { useState, useRef, useMemo, useEffect, lazy, Suspense } from 'rea
 import {
   Camera, Upload, Sparkles, Play, Share2, Loader2,
   Minus, Plus, Coffee, CheckCircle2, AlertTriangle, Lock, Zap, Unlock, Droplet,
-  BookmarkPlus, Sliders, Check, Snowflake
+  BookmarkPlus, Sliders, Check, Snowflake, Scale, RotateCcw, Trophy
 } from 'lucide-react';
-import { Scale, RotateCcw } from 'lucide-react';
 import { apiUrl } from '../utils/api';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
-
-const QUICK_BREW_DRAFT_KEY = 'beantag-quickbrew-draft';
-function readQuickBrewDraft() {
-  try {
-    const raw = sessionStorage.getItem(QUICK_BREW_DRAFT_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { GRINDERS, getGrinderConfig } from '../utils/grinders';
 import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { computeSensoryCorrection } from '../utils/sensoryTuner';
+import { FAMOUS_RECIPES } from '../utils/famousRecipes';
 import { MethodIcon } from './icons/CoffeeIcons';
 import StickerShareModal from './StickerShareModal';
 import {
@@ -31,6 +21,28 @@ import {
 import { copyToClipboard, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 
 const BrewGuideModal = lazy(() => import('./BrewGuideModal'));
+
+const QUICK_BREW_DRAFT_KEY = 'beantag-quickbrew-draft';
+function readQuickBrewDraft() {
+  try {
+    const raw = sessionStorage.getItem(QUICK_BREW_DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function mapGrinderIdToFamousKey(grinderId) {
+  const id = String(grinderId || 'jmax').toLowerCase();
+  if (id.includes('femobook')) return 'femobook';
+  if (id.includes('kingrinder') || id.includes('k6')) return 'kingrinder';
+  if (id.includes('k_ultra') || id.includes('k-ultra')) return 'k_ultra';
+  if (id.includes('ode')) return 'ode_gen2';
+  if (id.includes('comandante')) return 'comandante';
+  if (id.includes('timemore')) return 'timemore';
+  if (id.includes('baratza')) return 'baratza';
+  return 'jmax';
+}
 
 const METHODS = [
   {
@@ -501,6 +513,70 @@ export default function QuickBrewView({
       setAiLoading(false);
     }
   };
+
+  const handleApplyFamousRecipe = (famous) => {
+    if (!famous) return;
+    const targetDose = doseOverride !== null ? doseOverride : (famous.defaultDose || 15);
+    const pours = typeof famous.calculatePours === 'function' ? famous.calculatePours(targetDose) : [];
+    const waterTotal = pours.reduce((s, p) => s + (Number(p.water_g) || 0), 0) || Math.round(targetDose * (famous.ratioVal || 16));
+    const gKey = mapGrinderIdToFamousKey(grinder);
+    const dialText = famous.grinderSettings?.[gKey]?.text || famous.grinderSettings?.jmax?.text || famous.grind || '';
+    const gMeta = getGrinderConfig(grinder) || GRINDERS[0];
+    const builtRecipe = {
+      method: famous.method,
+      dose_in_g: targetDose,
+      water_total_g: waterTotal,
+      ratio: famous.ratio,
+      temperature: `${famous.temperature}°C`,
+      brew_time: famous.brewTime,
+      grind: dialText,
+      grind_microns: `${famous.grindMicrons} µm`,
+      active_grinder_dial: {
+        grinder_id: grinder,
+        grinder_name: gMeta.name,
+        dial: dialText,
+        microns: `${famous.grindMicrons} µm`
+      },
+      pours,
+      steps: famous.steps || [],
+      notes: `${famous.author}: ${famous.description}`,
+      _model: `Campeón · ${famous.name}`
+    };
+
+    setMethod(famous.method);
+    setOutputMode('manual');
+    setManualWaterMl(waterTotal);
+    setDoseOverride(targetDose);
+    setBrewMode('hot');
+    setAiRecipe(builtRecipe);
+    setRecipeSpecKey(`${famous.method}|${grinder}|${waterTotal}|${targetDose}|${cupStyle}|hot`);
+    setSavedRecipeId(null);
+    setTunerPreview(null);
+    setQuickTasteId(null);
+    showToast?.(`Receta "${famous.name}" aplicada`, { type: 'success', duration: 2400 });
+    setTimeout(() => {
+      resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  };
+
+  const sortedFamousRecipes = useMemo(() => {
+    const mLower = method.toLowerCase();
+    const matchesCurrent = (f) => {
+      const fm = String(f.method || '').toLowerCase();
+      if (fm === mLower) return true;
+      if (mLower.includes('v60') && fm.includes('v60')) return true;
+      if (mLower.includes('switch') && fm.includes('switch')) return true;
+      if (mLower.includes('kalita') && fm.includes('kalita')) return true;
+      if (mLower.includes('origami') && fm.includes('origami')) return true;
+      if (mLower.includes('pulsar') && fm.includes('pulsar')) return true;
+      if (mLower.includes('aeropress go') && fm.includes('aeropress go')) return true;
+      if (mLower === 'aeropress' && fm === 'aeropress') return true;
+      if (mLower.includes('prensa') && fm.includes('prensa')) return true;
+      if (mLower.includes('espresso') && fm.includes('espresso')) return true;
+      return false;
+    };
+    return [...FAMOUS_RECIPES].sort((a, b) => Number(matchesCurrent(b)) - Number(matchesCurrent(a)));
+  }, [method]);
 
   const syntheticBatch = useMemo(() => ({
     id: 'quick-brew',
@@ -1069,6 +1145,53 @@ export default function QuickBrewView({
             </div>
           </div>
         )}
+      </section>
+
+      {/* Recetas de Campeones (12) */}
+      <section className="bt-section" style={{ marginBottom: '12px' }}>
+        <div className="bt-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
+          <h3 className="bt-section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <Trophy size={15} style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
+            <span>Recetas de Campeones</span>
+          </h3>
+          <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--ink-muted)', fontWeight: 700 }}>
+            {FAMOUS_RECIPES.length} plantillas
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px', scrollbarWidth: 'none' }} className="hide-scrollbar">
+          {sortedFamousRecipes.map((f) => {
+            const isActive = aiRecipe?._model === `Campeón · ${f.name}`;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => handleApplyFamousRecipe(f)}
+                style={{
+                  flex: '0 0 auto',
+                  minHeight: '44px',
+                  padding: '7px 12px',
+                  borderRadius: 'var(--r-control)',
+                  border: isActive ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                  background: isActive ? 'var(--accent-bg)' : 'var(--raised)',
+                  color: isActive ? 'var(--accent-text)' : 'var(--ink)',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px',
+                  maxWidth: '205px'
+                }}
+              >
+                <span style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%' }}>
+                  {f.name}
+                </span>
+                <span style={{ fontSize: '11px', color: isActive ? 'var(--accent-text)' : 'var(--ink-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%' }}>
+                  {String(f.method || '').replace(/\s*\(.*\)\s*$/, '')} · {f.defaultDose}g · {f.ratio}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* Generate CTA */}

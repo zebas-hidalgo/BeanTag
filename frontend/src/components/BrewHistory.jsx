@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmDialog, alertDialog } from '../utils/confirmDialog';
 import { formatLocalDateStr } from '../utils/date';
-import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw, Filter, Zap, Droplet, Coffee, Edit3, SlidersHorizontal, Play, Sparkles, ArrowLeftRight } from 'lucide-react';
+import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw, Filter, Zap, Droplet, Coffee, Edit3, SlidersHorizontal, Play, Sparkles, ArrowLeftRight, Star } from 'lucide-react';
 import { stripEmojis, RenderScaChips } from '../utils/scaIcons';
 import { apiUrl } from '../utils/api';
 import { generateRecipeCardImage, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
@@ -98,6 +98,7 @@ export default function BrewHistory({
 
   const [searchTerm, setSearchTerm] = useState('');
   const [methodFilter, setMethodFilter] = useState('Todos');
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [showWrapped, setShowWrapped] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [compareIds, setCompareIds] = useState([]);
@@ -324,8 +325,10 @@ export default function BrewHistory({
   };
 
   const safeHistory = Array.isArray(history) ? history : [];
+  const favoriteCount = safeHistory.filter(r => Boolean(r.is_favorite)).length;
 
   const filteredHistory = safeHistory.filter(recipe => {
+    if (onlyFavorites && !recipe.is_favorite) return false;
     const method = (recipe.method || '').toLowerCase();
     if (methodFilter && methodFilter !== 'Todos') {
       const mf = methodFilter.toLowerCase();
@@ -576,6 +579,29 @@ export default function BrewHistory({
             boxSizing: 'border-box',
             paddingBottom: '4px' 
           }} className="hide-scrollbar">
+            <button
+              type="button"
+              aria-pressed={onlyFavorites}
+              onClick={() => setOnlyFavorites(prev => !prev)}
+              style={{
+                minHeight: '44px',
+                padding: '0 13px',
+                borderRadius: 'var(--r-pill)',
+                border: onlyFavorites ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                background: onlyFavorites ? 'var(--accent-bg)' : 'var(--surface)',
+                color: onlyFavorites ? 'var(--accent-text)' : 'var(--ink-2)',
+                fontSize: '12px',
+                fontWeight: onlyFavorites ? '700' : '600',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px'
+              }}
+            >
+              <Star size={13} fill={onlyFavorites ? 'currentColor' : 'none'} aria-hidden="true" />
+              <span>Oficiales{favoriteCount > 0 ? ` (${favoriteCount})` : ''}</span>
+            </button>
             {['Todos', 'V60', 'Hario Switch', 'Kalita Wave', 'Origami', 'Espresso', 'AeroPress', 'AeroPress Go', 'Pulsar Mini', 'Prensa'].map((m) => {
               const isSelected = methodFilter === m;
               return (
@@ -638,7 +664,7 @@ export default function BrewHistory({
             type="button"
             className="barista-btn-secondary"
             style={{ margin: '0 auto', minHeight: '44px', fontSize: '12.5px' }}
-            onClick={() => { setSearchTerm(''); setMethodFilter('Todos'); }}
+            onClick={() => { setSearchTerm(''); setMethodFilter('Todos'); setOnlyFavorites(false); }}
           >
             Limpiar filtros
           </button>
@@ -686,6 +712,22 @@ export default function BrewHistory({
                       {getMethodLucideIcon(item.method, 16)}
                     </div>
                     <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '14px', margin: 0 }}>{item.method}</h3>
+                    {Boolean(item.is_favorite) && (
+                      <span style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '2px 8px',
+                        borderRadius: 'var(--r-pill)',
+                        background: 'var(--accent-bg)',
+                        color: 'var(--accent-text)',
+                        fontSize: '11px',
+                        fontWeight: 700
+                      }}>
+                        <Star size={11} fill="currentColor" aria-hidden="true" />
+                        <span>Oficial</span>
+                      </span>
+                    )}
                   </div>
                   <span 
                     onClick={(e) => {

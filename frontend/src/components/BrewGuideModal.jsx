@@ -171,9 +171,16 @@ export default function BrewGuideModal({
     if (!stage) return '';
     const m = (recipe?.method || '').toLowerCase();
     const isPulsar = m.includes('pulsar');
+    const isSwitch = m.includes('switch');
     const isAero = m.includes('aero');
     const isEspresso = m.includes('espresso');
     const isBypass = /bypass/i.test(`${stage.label || ''} ${stage.title || ''}`);
+
+    const baseTemp = parseInt(String(recipe?.temperature || ''), 10);
+    const stageTemp = Number(stage.temp_c);
+    const tempCue = Number.isFinite(stageTemp) && (!Number.isFinite(baseTemp) || Math.round(stageTemp) !== baseTemp)
+      ? ` Con agua a ${Math.round(stageTemp)} grados.`
+      : '';
 
     if (isBypass) {
       return `Ahora añade ${stage.water_g} gramos de bypass directo a la taza, hasta completar ${stage.total_water_g} gramos.`;
@@ -181,15 +188,21 @@ export default function BrewGuideModal({
 
     if (stageIndex === 0) {
       if (isPulsar) {
-        return `Arrancamos. Válvula cerrada y vierte ${stage.water_g} gramos por el dispersor para el bloom.`;
+        return `Arrancamos. Válvula cerrada y vierte ${stage.water_g} gramos por el dispersor para el bloom.${tempCue}`;
+      }
+      if (isSwitch) {
+        if (stage.valve === 'closed') {
+          return `Arrancamos. Válvula cerrada en el Switch y vierte ${stage.water_g} gramos.${tempCue}`;
+        }
+        return `Arrancamos con Switch abierto. Vierte ${stage.water_g} gramos en espiral suave para el bloom.${tempCue}`;
       }
       if (isAero) {
-        return `Empezamos. Vierte ${stage.water_g} gramos y satura todo el café de manera pareja.`;
+        return `Empezamos. Vierte ${stage.water_g} gramos y satura todo el café de manera pareja.${tempCue}`;
       }
       if (isEspresso) {
         return `Arrancamos con pre-infusión suave a baja presión.`;
       }
-      return `Empezamos el bloom. Vierte ${stage.water_g} gramos en espiral suave para saturar parejo.`;
+      return `Empezamos el bloom. Vierte ${stage.water_g} gramos en espiral suave para saturar parejo.${tempCue}`;
     }
 
     if (isPulsar) {
@@ -201,14 +214,29 @@ export default function BrewGuideModal({
       }
     }
 
+    if (isSwitch) {
+      if (stage.valve === 'closed' && stage.water_g > 0) {
+        return `Cierra la válvula del Switch.${tempCue} Vierte ${stage.water_g} gramos hasta llegar a ${stage.total_water_g} y deja infusionar.`;
+      }
+      if (stage.valve === 'closed' && stage.water_g <= 0) {
+        return `Mantén la válvula cerrada e infusiona en inmersión.${tempCue}`;
+      }
+      if (stage.valve === 'open' && stage.water_g <= 0) {
+        return `Abre la válvula del Switch y deja drenar por completo hasta ver la cama plana.`;
+      }
+      if (stage.valve === 'open' && stage.water_g > 0) {
+        return `Con la válvula abierta.${tempCue} Vierte ${stage.water_g} gramos hasta alcanzar ${stage.total_water_g}.`;
+      }
+    }
+
     if (stage.water_g <= 0) {
       const pt = String(stage.phase_type || '').toLowerCase();
       if (pt === 'press') return `Presiona suave y constante hasta el primer siseo.`;
-      if (pt === 'steep') return `Deja reposar en inmersión.`;
+      if (pt === 'steep') return `Deja reposar en inmersión.${tempCue}`;
       return `Deja drenar por gravedad hasta tener una cama plana.`;
     }
 
-    return `${stage.label || 'Siguiente vertido'}. Vierte ${stage.water_g} gramos hasta alcanzar ${stage.total_water_g}.`;
+    return `${stage.label || 'Siguiente vertido'}.${tempCue} Vierte ${stage.water_g} gramos hasta alcanzar ${stage.total_water_g}.`;
   }, [recipe]);
 
   // Grinder resolution for sensory tuner
