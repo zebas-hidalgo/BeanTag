@@ -9,7 +9,7 @@ import { generateRecipeCardImage, generateCoffeeStickerImage, getPreferredCardFo
 import { copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { parseGrindToMicrons } from '../utils/grinders';
 import StickerShareModal from './StickerShareModal';
-import Wrapped2026Modal from './Wrapped2026Modal';
+const Wrapped2026Modal = lazy(() => import('./Wrapped2026Modal'));
 import { MethodIcon } from './icons/CoffeeIcons';
 
 const BrewGuideModal = lazy(() => import('./BrewGuideModal'));
@@ -519,12 +519,14 @@ export default function BrewHistory({
       )}
 
       {showWrapped && (
-        <Wrapped2026Modal
-          isOpen={showWrapped}
-          onClose={() => setShowWrapped(false)}
-          recipes={safeHistory}
-          batches={batches}
-        />
+        <Suspense fallback={null}>
+          <Wrapped2026Modal
+            isOpen={showWrapped}
+            onClose={() => setShowWrapped(false)}
+            recipes={safeHistory}
+            batches={batches}
+          />
+        </Suspense>
       )}
 
       {safeHistory.length > 0 && (

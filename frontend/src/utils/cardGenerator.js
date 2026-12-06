@@ -458,21 +458,70 @@ export async function generateCoffeeStickerImage(batchOrRecipe, options = {}) {
   }
 }
 
-export async function generateWrappedStoryImage(stats = {}) {
+export const WRAPPED_STORY_THEMES = {
+  aqua27: {
+    id: 'aqua27',
+    label: 'Aqua 2027',
+    bg: '#0B1416',
+    surface: '#121E21',
+    ink: '#ECF6F6',
+    muted: '#8FAEB1',
+    accent: '#85CED1',
+    accentInk: '#091719',
+    secondary: '#C23B22',
+    border: 'rgba(133, 206, 209, 0.25)',
+    highlightBg: 'rgba(133, 206, 209, 0.12)',
+    highlightBorder: 'rgba(133, 206, 209, 0.45)',
+    glow: 'rgba(133, 206, 209, 0.24)'
+  },
+  noir: {
+    id: 'noir',
+    label: 'Espresso Noir',
+    bg: '#0E0B09',
+    surface: '#1A1410',
+    ink: '#F7F1E8',
+    muted: '#B7A692',
+    accent: '#E8B86D',
+    accentInk: '#1A1106',
+    secondary: '#C23B22',
+    border: 'rgba(232, 184, 109, 0.28)',
+    highlightBg: 'rgba(232, 184, 109, 0.12)',
+    highlightBorder: 'rgba(232, 184, 109, 0.48)',
+    glow: 'rgba(232, 184, 109, 0.22)'
+  },
+  cereza: {
+    id: 'cereza',
+    label: 'Cereza Editorial',
+    bg: '#1A0A08',
+    surface: '#28120F',
+    ink: '#FDF3EF',
+    muted: '#C8A59D',
+    accent: '#F06449',
+    accentInk: '#1A0704',
+    secondary: '#85CED1',
+    border: 'rgba(240, 100, 73, 0.30)',
+    highlightBg: 'rgba(240, 100, 73, 0.14)',
+    highlightBorder: 'rgba(240, 100, 73, 0.48)',
+    glow: 'rgba(240, 100, 73, 0.24)'
+  }
+};
+
+export async function generateWrappedStoryImage(stats = {}, themeId = 'aqua27') {
   const W = 1080;
   const H = 1920;
   const M = 88;
   const CW = W - M * 2;
+  const palette = WRAPPED_STORY_THEMES[themeId] || WRAPPED_STORY_THEMES.aqua27;
   await ensureFontsLoaded();
   const canvas = createCanvas(W, H);
   try {
     const ctx = canvas.getContext('2d');
-    const BG = '#0B1416';
-    const SURFACE = '#121E21';
-    const INK = '#ECF6F6';
-    const MUTED = '#8FAEB1';
-    const AQUA = '#85CED1';
-    const CEREZA = '#C23B22';
+    const BG = palette.bg;
+    const SURFACE = palette.surface;
+    const INK = palette.ink;
+    const MUTED = palette.muted;
+    const AQUA = palette.accent;
+    const CEREZA = palette.secondary;
     const SANS = '"Inter", -apple-system, "Helvetica Neue", Arial, sans-serif';
     const DISPLAY = '"Bricolage Grotesque", "Inter", Arial, sans-serif';
     const MONO = '"JetBrains Mono", "SF Mono", Menlo, monospace';
@@ -507,16 +556,16 @@ export async function generateWrappedStoryImage(stats = {}) {
     ctx.fillRect(0, 0, W, H);
 
     const glow = ctx.createRadialGradient(W * 0.82, 260, 20, W * 0.82, 260, 720);
-    glow.addColorStop(0, 'rgba(133, 206, 209, 0.24)');
-    glow.addColorStop(1, 'rgba(133, 206, 209, 0)');
+    glow.addColorStop(0, palette.glow);
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Top Pantone 2027 pill badge
+    // Top pill badge
     ctx.fillStyle = AQUA;
     rrPath(M, 210, 560, 48, 24);
     ctx.fill();
-    ctx.fillStyle = '#091719';
+    ctx.fillStyle = palette.accentInk;
     ctx.font = `700 22px ${MONO}`;
     ctx.textBaseline = 'middle';
     ctx.fillText(`BEANTAG · ${String(stats.periodLabel || 'WRAPPED 2026').toUpperCase()}`, M + 26, 235);
@@ -560,7 +609,7 @@ export async function generateWrappedStoryImage(stats = {}) {
       ctx.fillStyle = SURFACE;
       rrPath(tx, ty, tileW, tileH, 28);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(133, 206, 209, 0.25)';
+      ctx.strokeStyle = palette.border;
       ctx.lineWidth = 2;
       rrPath(tx, ty, tileW, tileH, 28);
       ctx.stroke();
@@ -578,10 +627,10 @@ export async function generateWrappedStoryImage(stats = {}) {
 
     // Best cup spotlight box
     const bestY = startY + 2 * (tileH + gap) + 20;
-    ctx.fillStyle = 'rgba(133, 206, 209, 0.12)';
+    ctx.fillStyle = palette.highlightBg;
     rrPath(M, bestY, CW, 250, 28);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(133, 206, 209, 0.45)';
+    ctx.strokeStyle = palette.highlightBorder;
     ctx.lineWidth = 2;
     rrPath(M, bestY, CW, 250, 28);
     ctx.stroke();
@@ -599,9 +648,34 @@ export async function generateWrappedStoryImage(stats = {}) {
     ].filter(Boolean).join(' · ');
     drawFitLine(bestMeta || 'Calibración perfecta', M + 32, bestY + 190, CW - 64, 30, 500, MONO, MUTED);
 
+    // Optional sensory DNA note pills above footer
+    const topNotes = Array.isArray(stats.topFlavorNotes) ? stats.topFlavorNotes.slice(0, 3) : [];
+    if (topNotes.length > 0) {
+      let pillX = M;
+      const pillY = 1438;
+      ctx.font = `700 22px ${SANS}`;
+      for (const note of topNotes) {
+        const label = String(note).slice(0, 18);
+        const tw = Math.min(300, Math.max(120, ctx.measureText(label).width + 44));
+        if (pillX + tw > W - M) break;
+        ctx.fillStyle = SURFACE;
+        rrPath(pillX, pillY, tw, 52, 26);
+        ctx.fill();
+        ctx.strokeStyle = palette.border;
+        ctx.lineWidth = 2;
+        rrPath(pillX, pillY, tw, 52, 26);
+        ctx.stroke();
+        ctx.fillStyle = AQUA;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, pillX + 22, pillY + 27);
+        ctx.textBaseline = 'alphabetic';
+        pillX += tw + 14;
+      }
+    }
+
     // Footer with BeanTag Cherry mark
     const footY = 1600;
-    ctx.fillStyle = 'rgba(133, 206, 209, 0.25)';
+    ctx.fillStyle = palette.border;
     ctx.fillRect(M, footY - 46, CW, 2);
     ctx.fillStyle = CEREZA;
     ctx.beginPath();
@@ -613,7 +687,7 @@ export async function generateWrappedStoryImage(stats = {}) {
     ctx.textAlign = 'right';
     ctx.fillStyle = MUTED;
     ctx.font = `600 24px ${MONO}`;
-    ctx.fillText('#85CED1', W - M, footY + 12);
+    ctx.fillText(AQUA, W - M, footY + 12);
     ctx.textAlign = 'left';
 
     return canvas.toDataURL('image/png', 1.0);

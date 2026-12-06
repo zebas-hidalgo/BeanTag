@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Moon, Sun, Download, Upload, Nfc, FileSpreadsheet, Activity, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Eye, EyeOff, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight, Droplet } from 'lucide-react';
 import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
 import { WATER_PROFILES, getStoredWaterProfile, setStoredWaterProfile } from '../utils/waterProfiles';
 import NfcToolsModal from './NfcToolsModal';
-import Wrapped2026Modal from './Wrapped2026Modal';
+const Wrapped2026Modal = lazy(() => import('./Wrapped2026Modal'));
 import { apiUrl } from '../utils/api';
 import { GRINDERS } from '../utils/grinders';
 import { CARD_STYLE_OPTIONS, generateCoffeeMenuCardImage, generateCoffeeMenuText, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
@@ -1307,12 +1307,14 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
       )}
 
       {showWrappedModal && (
-        <Wrapped2026Modal
-          isOpen={showWrappedModal}
-          onClose={() => setShowWrappedModal(false)}
-          recipes={wrappedRecipes}
-          batches={batches}
-        />
+        <Suspense fallback={null}>
+          <Wrapped2026Modal
+            isOpen={showWrappedModal}
+            onClose={() => setShowWrappedModal(false)}
+            recipes={wrappedRecipes}
+            batches={batches}
+          />
+        </Suspense>
       )}
 
       <div style={{ textAlign: 'center', marginTop: '40px', fontSize: '12px', color: 'var(--color-text-muted)' }}>
