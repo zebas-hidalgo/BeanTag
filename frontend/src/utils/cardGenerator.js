@@ -16,6 +16,11 @@ import { GRINDERS } from './grinders';
 import { TREND_STYLES, TREND_THEMES, drawTrendMenu, trendMenuSize } from './trendCards';
 import { STORY_STYLES, drawStoryCard } from './storyCards';
 import { STICKER_SIZES, drawSticker } from './stickerCards';
+import {
+  CONTINENT_POLYGONS,
+  computeAdaptiveViewBox,
+  projectOriginPoint
+} from './coffeeMapGeo.js';
 
 export { cleanNotesString } from './scaIcons';
 export { parseGrindToMicrons } from './grinders';
@@ -543,7 +548,7 @@ export async function generateWrappedStoryImage(stats = {}, themeId = 'aqua27') 
 
     const drawFitLine = (text, x, y, maxW, maxSize, weight, family, color) => {
       let s = maxSize;
-      while (s > 22) {
+      while (s > 18) {
         ctx.font = `${weight} ${s}px ${family}`;
         if (ctx.measureText(text).width <= maxW) break;
         s -= 2;
@@ -561,21 +566,31 @@ export async function generateWrappedStoryImage(stats = {}, themeId = 'aqua27') 
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Top pill badge
+    // Top auto-sized pill badge + right archetype tag
+    const pillText = `BEANTAG · ${String(stats.periodLabel || `WRAPPED ${stats.targetYear || 2026}`).toUpperCase()}`;
+    ctx.font = `700 21px ${MONO}`;
+    const pillW = Math.min(CW * 0.68, Math.max(240, ctx.measureText(pillText).width + 52));
     ctx.fillStyle = AQUA;
-    rrPath(M, 210, 560, 48, 24);
+    rrPath(M, 210, pillW, 46, 23);
     ctx.fill();
     ctx.fillStyle = palette.accentInk;
-    ctx.font = `700 22px ${MONO}`;
     ctx.textBaseline = 'middle';
-    ctx.fillText(`BEANTAG · ${String(stats.periodLabel || 'WRAPPED 2026').toUpperCase()}`, M + 26, 235);
+    ctx.fillText(pillText, M + 26, 234);
+
+    if (stats.archetype?.tag) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = MUTED;
+      ctx.font = `600 20px ${MONO}`;
+      ctx.fillText(String(stats.archetype.tag).toUpperCase(), W - M, 234);
+      ctx.textAlign = 'left';
+    }
     ctx.textBaseline = 'alphabetic';
 
-    // Archetype title
+    // Archetype title & 2-line editorial summary
     const archTitle = stats.archetype?.title || 'Barista de Autor';
-    drawFitLine(archTitle, M, 355, CW, 76, 800, DISPLAY, INK);
+    drawFitLine(archTitle, M, 338, CW, 72, 800, DISPLAY, INK);
     const archSub = stats.archetype?.subtitle || 'Extracciones calibradas con precisión.';
-    ctx.font = `400 32px ${SANS}`;
+    ctx.font = `400 30px ${SANS}`;
     ctx.fillStyle = MUTED;
     const words = archSub.split(/\s+/);
     let line1 = '';
@@ -585,21 +600,174 @@ export async function generateWrappedStoryImage(stats = {}, themeId = 'aqua27') 
       if (ctx.measureText(cand).width <= CW && !line2) line1 = cand;
       else line2 = line2 ? `${line2} ${w}` : w;
     }
-    ctx.fillText(line1, M, 412);
-    if (line2) ctx.fillText(line2, M, 456);
+    ctx.fillText(line1, M, 392);
+    if (line2) ctx.fillText(line2, M, 434);
 
-    // 2x2 Stats Tiles
+    // Mini Coffee-Belt Cartographic Panel (y = 482..762)
+    const mapPanelY = 482;
+    const mapPanelH = 280;
+    ctx.fillStyle = SURFACE;
+    rrPath(M, mapPanelY, CW, mapPanelH, 26);
+    ctx.fill();
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 2;
+    rrPath(M, mapPanelY, CW, mapPanelH, 26);
+    ctx.stroke();
+
+    const geoOrigins = (Array.isArray(stats.originsList) ? stats.originsList : []).filter(
+      (o) => o && o.isGeoMatched !== false && Number.isFinite(Number(o.lat)) && Number.isFinite(Number(o.lon))
+    );
+    const mapOrigins = geoOrigins.length > 0
+      ? geoOrigins.slice(0, 5)
+      : [{ name: stats.topOrigin?.name || 'Colombia', count: 1, lat: 2.5, lon: -75.5, isGeoMatched: true }];
+    const vb = computeAdaptiveViewBox(mapOrigins);
+
+    // Map panel header bar
+    ctx.fillStyle = AQUA;
+    ctx.font = `700 18px ${MONO}`;
+    ctx.fillText(vb.label, M + 26, mapPanelY + 34);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = MUTED;
+    ctx.fillText(
+      stats.coffeeRouteKm > 0 ? `${Number(stats.coffeeRouteKm).toLocaleString('es-CL')} KM TRAZADOS` : `${mapOrigins.length} ORÍGENES`,
+      W - M - 26,
+      mapPanelY + 34
+    );
+    ctx.textAlign = 'left';
+
+    // Clip inner map canvas region & project world coordinates proportionally
+    const innerX = M + 18;
+    const innerY = mapPanelY + 46;
+    const innerW = CW - 36;
+    const innerH = mapPanelH - 60;
+    const scale = Math.min(innerW / vb.w, innerH / vb.h);
+    const drawW = vb.w * scale;
+    const drawH = vb.h * scale;
+    const offX = innerX + (innerW - drawW) / 2;
+    const offY = innerY + (innerH - drawH) / 2;
+    const mapX = (wx) => offX + (wx - vb.x) * scale;
+    const mapY = (wy) => offY + (wy - vb.y) * scale;
+
+    ctx.save();
+    rrPath(innerX, innerY, innerW, innerH, 16);
+    ctx.clip();
+
+    // Subtle Coffee Belt 23.5°N / 0° / 23.5°S reference parallels
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    [147.8, 200, 252.2].forEach((wy) => {
+      const cy = mapY(wy);
+      ctx.beginPath();
+      ctx.moveTo(innerX, cy);
+      ctx.lineTo(innerX + innerW, cy);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // Continent silhouettes
+    ctx.fillStyle = palette.highlightBg;
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 1.5;
+    CONTINENT_POLYGONS.forEach((ring) => {
+      ctx.beginPath();
+      ring.forEach(([px, py], idx) => {
+        const sx = mapX(px);
+        const sy = mapY(py);
+        if (idx === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Projected pins & route arcs
+    const mapPts = mapOrigins.map((o) => {
+      const wpt = projectOriginPoint(o.lat, o.lon);
+      return { ...o, sx: mapX(wpt.x), sy: mapY(wpt.y) };
+    });
+
+    if (mapPts.length > 1) {
+      ctx.strokeStyle = AQUA;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      for (let i = 1; i < mapPts.length; i += 1) {
+        const a = mapPts[0];
+        const b = mapPts[i];
+        const mx = (a.sx + b.sx) / 2;
+        const my = Math.min(a.sy, b.sy) - Math.max(18, Math.abs(b.sx - a.sx) * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy);
+        ctx.quadraticCurveTo(mx, my, b.sx, b.sy);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+
+    mapPts.forEach((pt, idx) => {
+      const isPrimary = idx === 0;
+      ctx.fillStyle = isPrimary ? palette.glow : palette.highlightBg;
+      ctx.beginPath();
+      ctx.arc(pt.sx, pt.sy, isPrimary ? 18 : 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isPrimary ? CEREZA : AQUA;
+      ctx.beginPath();
+      ctx.arc(pt.sx, pt.sy, isPrimary ? 8 : 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    if (mapPts[0]) {
+      const p0 = mapPts[0];
+      const lbl = String(p0.name || 'Origen').slice(0, 20);
+      ctx.font = `700 20px ${MONO}`;
+      const lw = ctx.measureText(lbl).width + 20;
+      const lx = Math.max(innerX + 8, Math.min(innerX + innerW - lw - 8, p0.sx - lw / 2));
+      const ly = p0.sy - 36 < innerY + 6 ? p0.sy + 14 : p0.sy - 38;
+      ctx.fillStyle = BG;
+      rrPath(lx, ly, lw, 28, 8);
+      ctx.fill();
+      ctx.strokeStyle = palette.highlightBorder;
+      ctx.lineWidth = 1.5;
+      rrPath(lx, ly, lw, 28, 8);
+      ctx.stroke();
+      ctx.fillStyle = INK;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, lx + 10, ly + 15);
+      ctx.textBaseline = 'alphabetic';
+    }
+    ctx.restore();
+
+    // 2x2 Emotional Stat Tiles (y = 788..1182)
+    const hourStr = `${String(Number.isFinite(stats.peakHour) ? stats.peakHour : 9).padStart(2, '0')}:00 h`;
     const tiles = [
-      { label: 'EXTRACCIÓN TOTAL', val: `${stats.totalBrews || 0} tazas`, sub: `${stats.uniqueBatches || 0} cafés probados` },
-      { label: 'VOLUMEN ANUAL', val: `${stats.totalCoffeeGrams || 0} g`, sub: `${stats.totalWaterLiters || 0} L preparados` },
-      { label: 'MÉTODO REY', val: stats.topMethod?.name || 'V60', sub: stats.topMethodPct ? `${stats.topMethodPct}% de tus tazas` : 'Preferido' },
-      { label: 'ORIGEN & TOSTADOR', val: stats.topOrigin?.name || 'Especialidad', sub: stats.topRoaster?.name || 'Cava personal' }
+      {
+        label: 'TU AÑO EN GRAMOS',
+        val: stats.coffeeDisplay || `${stats.totalCoffeeGrams || 0} g`,
+        sub: `${stats.bags250g || 0} bolsas 250g · ${stats.totalBrews || 0} tazas`
+      },
+      {
+        label: 'MÉTODO REY',
+        val: stats.topMethod?.name || 'V60',
+        sub: `${stats.topMethodPct ? `${stats.topMethodPct}%` : 'Preferido'} · ${stats.totalWaterLiters || 0} L agua`
+      },
+      {
+        label: 'PULSO & RACHA',
+        val: hourStr,
+        sub: `${stats.peakWindowLabel || 'Ritual'} · ${stats.longestStreakDays || 1}d racha`
+      },
+      {
+        label: 'ORIGEN & TOSTADOR',
+        val: stats.topOrigin?.name || 'Especialidad',
+        sub: `${stats.topRoaster?.name || 'Cava personal'} · ${stats.brewTimeHuman || '0 min'}`
+      }
     ];
 
-    const gap = 24;
+    const gap = 22;
     const tileW = (CW - gap) / 2;
-    const tileH = 260;
-    const startY = 530;
+    const tileH = 186;
+    const startY = 788;
     tiles.forEach((tile, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
@@ -607,87 +775,103 @@ export async function generateWrappedStoryImage(stats = {}, themeId = 'aqua27') 
       const ty = startY + row * (tileH + gap);
 
       ctx.fillStyle = SURFACE;
-      rrPath(tx, ty, tileW, tileH, 28);
+      rrPath(tx, ty, tileW, tileH, 24);
       ctx.fill();
       ctx.strokeStyle = palette.border;
       ctx.lineWidth = 2;
-      rrPath(tx, ty, tileW, tileH, 28);
+      rrPath(tx, ty, tileW, tileH, 24);
       ctx.stroke();
 
       ctx.fillStyle = AQUA;
-      ctx.font = `700 22px ${MONO}`;
-      ctx.fillText(tile.label, tx + 28, ty + 52);
+      ctx.font = `700 19px ${MONO}`;
+      ctx.fillText(tile.label, tx + 26, ty + 42);
 
-      drawFitLine(String(tile.val), tx + 28, ty + 148, tileW - 56, 56, 800, MONO, INK);
-
-      ctx.fillStyle = MUTED;
-      ctx.font = `500 26px ${SANS}`;
-      ctx.fillText(String(tile.sub).slice(0, 26), tx + 28, ty + 206);
+      drawFitLine(String(tile.val), tx + 26, ty + 114, tileW - 52, 48, 800, MONO, INK);
+      drawFitLine(String(tile.sub), tx + 26, ty + 156, tileW - 52, 23, 500, SANS, MUTED);
     });
 
-    // Best cup spotlight box
-    const bestY = startY + 2 * (tileH + gap) + 20;
+    // Best cup spotlight box with 4 architectural corner crop marks (y = 1206..1422)
+    const bestY = 1206;
+    const bestH = 216;
     ctx.fillStyle = palette.highlightBg;
-    rrPath(M, bestY, CW, 250, 28);
+    rrPath(M, bestY, CW, bestH, 24);
     ctx.fill();
     ctx.strokeStyle = palette.highlightBorder;
     ctx.lineWidth = 2;
-    rrPath(M, bestY, CW, 250, 28);
+    rrPath(M, bestY, CW, bestH, 24);
     ctx.stroke();
 
+    // 4 Museum corner crop marks
+    const cm = 18;
+    ctx.strokeStyle = AQUA;
+    ctx.lineWidth = 3;
+    [
+      [M + 14, bestY + 14, 1, 1],
+      [W - M - 14, bestY + 14, -1, 1],
+      [M + 14, bestY + bestH - 14, 1, -1],
+      [W - M - 14, bestY + bestH - 14, -1, -1]
+    ].forEach(([cx, cy, dx, dy]) => {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * cm, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + dy * cm);
+      ctx.stroke();
+    });
+
     ctx.fillStyle = AQUA;
-    ctx.font = `700 22px ${MONO}`;
-    ctx.fillText('MEJOR TAZA DEL AÑO', M + 32, bestY + 52);
+    ctx.font = `700 20px ${MONO}`;
+    ctx.fillText('★ CUMBRE DEL AÑO · RECETA OFICIAL', M + 36, bestY + 48);
     const bestName = stats.bestCup?.name || 'Cosecha de Especialidad';
-    drawFitLine(bestName, M + 32, bestY + 124, CW - 64, 50, 700, DISPLAY, INK);
+    drawFitLine(bestName, M + 36, bestY + 114, CW - 72, 48, 700, DISPLAY, INK);
     const bestMeta = [
       stats.bestCup?.origin,
+      stats.bestCup?.roaster,
       stats.bestCup?.method,
       stats.bestCup?.rating ? `${stats.bestCup.rating}/5` : '',
       stats.bestCup?.sca ? `SCA ${stats.bestCup.sca}` : ''
     ].filter(Boolean).join(' · ');
-    drawFitLine(bestMeta || 'Calibración perfecta', M + 32, bestY + 190, CW - 64, 30, 500, MONO, MUTED);
+    drawFitLine(bestMeta || 'Calibración perfecta', M + 36, bestY + 170, CW - 72, 26, 500, MONO, MUTED);
 
-    // Optional sensory DNA note pills above footer
+    // Optional sensory DNA note pills above footer (y = 1456..1508)
     const topNotes = Array.isArray(stats.topFlavorNotes) ? stats.topFlavorNotes.slice(0, 3) : [];
     if (topNotes.length > 0) {
       let pillX = M;
-      const pillY = 1438;
-      ctx.font = `700 22px ${SANS}`;
+      const pillY = 1456;
+      ctx.font = `700 21px ${SANS}`;
       for (const note of topNotes) {
         const label = String(note).slice(0, 18);
         const tw = Math.min(300, Math.max(120, ctx.measureText(label).width + 44));
         if (pillX + tw > W - M) break;
         ctx.fillStyle = SURFACE;
-        rrPath(pillX, pillY, tw, 52, 26);
+        rrPath(pillX, pillY, tw, 50, 25);
         ctx.fill();
         ctx.strokeStyle = palette.border;
         ctx.lineWidth = 2;
-        rrPath(pillX, pillY, tw, 52, 26);
+        rrPath(pillX, pillY, tw, 50, 25);
         ctx.stroke();
         ctx.fillStyle = AQUA;
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, pillX + 22, pillY + 27);
+        ctx.fillText(label, pillX + 22, pillY + 26);
         ctx.textBaseline = 'alphabetic';
         pillX += tw + 14;
       }
     }
 
-    // Footer with BeanTag Cherry mark
-    const footY = 1600;
+    // Editorial Footer (zero raw hex string!)
+    const footY = 1605;
     ctx.fillStyle = palette.border;
     ctx.fillRect(M, footY - 46, CW, 2);
     ctx.fillStyle = CEREZA;
     ctx.beginPath();
-    ctx.arc(M + 22, footY + 2, 22, 0, Math.PI * 2);
+    ctx.arc(M + 22, footY + 2, 20, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = INK;
-    ctx.font = `700 28px ${DISPLAY}`;
-    ctx.fillText('BeanTag · Edición 2027', M + 62, footY + 12);
+    ctx.font = `700 27px ${DISPLAY}`;
+    ctx.fillText('BeanTag · Bitácora de Café', M + 58, footY + 11);
     ctx.textAlign = 'right';
     ctx.fillStyle = MUTED;
-    ctx.font = `600 24px ${MONO}`;
-    ctx.fillText(AQUA, W - M, footY + 12);
+    ctx.font = `600 22px ${MONO}`;
+    ctx.fillText(stats.passportCode || `WRAPPED ${stats.targetYear || 2026}`, W - M, footY + 11);
     ctx.textAlign = 'left';
 
     return canvas.toDataURL('image/png', 1.0);

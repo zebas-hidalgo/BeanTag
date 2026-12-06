@@ -59,6 +59,7 @@
 
   /* Type */
   --font-display: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
+  --font-editorial: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   --font-data: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace;
   --fs-12: 0.75rem;

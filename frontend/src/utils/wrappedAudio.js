@@ -1,6 +1,6 @@
 /**
  * Procedural Lo-Fi Cafe Soundtrack & SFX Engine (Web Audio API)
- * 100% offline, zero external audio assets, tailored per Wrapped slide mood.
+ * 100% offline, zero external audio assets, hardened for iOS Safari & Capacitor.
  */
 
 const SLIDE_MOODS = [
@@ -14,7 +14,7 @@ const SLIDE_MOODS = [
   { cutoff: 2600, drums: 0.9, arp: false, chords: [[220.0, 329.63, 392.0, 493.88], [174.61, 261.63, 329.63, 440.0]] },
   // 4: Mapa Orígenes — wide atmospheric Rhodes + sparkle (Em7 -> Am9)
   { cutoff: 3000, drums: 0.65, arp: true, chords: [[164.81, 246.94, 293.66, 392.0], [220.0, 261.63, 329.63, 493.88]] },
-  // 5: Sabores / ADN — bright fruity fifths (Fmaj9 -> Em7 -> Dm9 -> Cmaj9)
+  // 5: Sabores / ADN — bright fruity fifths (Fmaj9 -> Em7)
   { cutoff: 3400, drums: 0.85, arp: true, chords: [[174.61, 261.63, 329.63, 440.0], [164.81, 246.94, 293.66, 392.0]] },
   // 6: Mejor Taza — rich golden highlight (Dmaj9 -> Gmaj7)
   { cutoff: 3200, drums: 0.7, arp: true, chords: [[146.83, 277.18, 329.63, 440.0], [196.0, 293.66, 369.99, 493.88]] },
@@ -35,11 +35,18 @@ export function createWrappedAudioEngine() {
   let nextNoteTime = 0;
   let energyValue = 0;
   let lastEnergyTick = 0;
+  let visHandler = null;
 
   const STEP_SECONDS = 60 / 82 / 2; // 82 BPM eighth-note grid (~0.365s)
 
   const boostEnergy = (amt) => {
     energyValue = Math.min(1, Math.max(energyValue, amt));
+  };
+
+  const cleanupNodes = (...nodes) => {
+    nodes.forEach((n) => {
+      try { n.disconnect(); } catch (_) {}
+    });
   };
 
   const ensureContext = () => {
@@ -64,7 +71,6 @@ export function createWrappedAudioEngine() {
       compressor.connect(masterGain);
       masterGain.connect(ctx.destination);
 
-      // Reusable 0.25s white noise buffer for soft brushed lo-fi hats
       const len = Math.floor(ctx.sampleRate * 0.25);
       noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
@@ -75,6 +81,18 @@ export function createWrappedAudioEngine() {
     return ctx;
   };
 
+  // iOS Safari hardware unlock using an explicit 1-sample silent source
+  const unlockIosSample = (ac) => {
+    try {
+      const b = ac.createBuffer(1, 1, 22050);
+      const s = ac.createBufferSource();
+      s.buffer = b;
+      s.connect(ac.destination);
+      s.onended = () => cleanupNodes(s);
+      s.start(0);
+    } catch (_) {}
+  };
+
   const playChord = (time, freqs, duration) => {
     if (!ctx || !masterFilter || !Array.isArray(freqs)) return;
     freqs.forEach((freq, idx) => {
@@ -82,7 +100,7 @@ export function createWrappedAudioEngine() {
       const g = ctx.createGain();
       osc.type = idx === 0 ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(freq, time);
-      osc.detune.setValueAtTime((idx % 2 === 0 ? -4 : 4), time);
+      osc.detune.setValueAtTime(idx % 2 === 0 ? -4 : 4, time);
 
       const peak = idx === 0 ? 0.14 : 0.085;
       g.gain.setValueAtTime(0.0001, time);
@@ -91,6 +109,7 @@ export function createWrappedAudioEngine() {
 
       osc.connect(g);
       g.connect(masterFilter);
+      osc.onended = () => cleanupNodes(osc, g);
       osc.start(time);
       osc.stop(time + duration + 0.04);
     });
@@ -107,6 +126,7 @@ export function createWrappedAudioEngine() {
     g.gain.exponentialRampToValueAtTime(0.0001, time + duration);
     osc.connect(g);
     g.connect(masterFilter);
+    osc.onended = () => cleanupNodes(osc, g);
     osc.start(time);
     osc.stop(time + duration + 0.04);
   };
@@ -123,6 +143,7 @@ export function createWrappedAudioEngine() {
     g.gain.exponentialRampToValueAtTime(0.0001, time + 0.18);
     osc.connect(g);
     g.connect(masterFilter);
+    osc.onended = () => cleanupNodes(osc, g);
     osc.start(time);
     osc.stop(time + 0.2);
   };
@@ -141,6 +162,7 @@ export function createWrappedAudioEngine() {
     src.connect(hp);
     hp.connect(g);
     g.connect(masterFilter);
+    src.onended = () => cleanupNodes(src, hp, g);
     src.start(time);
     src.stop(time + 0.14);
   };
@@ -156,6 +178,7 @@ export function createWrappedAudioEngine() {
     g.gain.exponentialRampToValueAtTime(0.0001, time + 0.45);
     osc.connect(g);
     g.connect(masterFilter);
+    osc.onended = () => cleanupNodes(osc, g);
     osc.start(time);
     osc.stop(time + 0.48);
   };
@@ -192,18 +215,44 @@ export function createWrappedAudioEngine() {
 
   const tickScheduler = () => {
     if (!ctx || !started || ctx.state !== 'running') return;
-    while (nextNoteTime < ctx.currentTime + 0.18) {
+    // Anti-burst guard after Safari tab backgrounding / interruptions
+    if (nextNoteTime < ctx.currentTime - 0.15) {
+      nextNoteTime = ctx.currentTime + 0.04;
+    }
+    let catchup = 0;
+    while (nextNoteTime < ctx.currentTime + 0.18 && catchup < 4) {
       scheduleStep(stepIndex, nextNoteTime);
       nextNoteTime += STEP_SECONDS;
       stepIndex += 1;
+      catchup += 1;
     }
+  };
+
+  const attachVisibilityListener = () => {
+    if (typeof document === 'undefined' || visHandler) return;
+    visHandler = () => {
+      if (!ctx || !started) return;
+      if (document.hidden) {
+        if (ctx.state === 'running') ctx.suspend().catch(() => {});
+      } else {
+        if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+          ctx.resume()
+            .then(() => {
+              if (ctx) nextNoteTime = ctx.currentTime + 0.05;
+            })
+            .catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', visHandler);
   };
 
   const start = async () => {
     try {
       const ac = ensureContext();
       if (!ac) return false;
-      if (ac.state === 'suspended') {
+      unlockIosSample(ac);
+      if (ac.state === 'suspended' || ac.state === 'interrupted') {
         await ac.resume();
       }
       if (!started) {
@@ -211,6 +260,7 @@ export function createWrappedAudioEngine() {
         stepIndex = 0;
         nextNoteTime = ac.currentTime + 0.04;
         schedulerId = window.setInterval(tickScheduler, 75);
+        attachVisibilityListener();
       }
       if (masterGain) {
         masterGain.gain.cancelScheduledValues(ac.currentTime);
@@ -240,7 +290,7 @@ export function createWrappedAudioEngine() {
   const isMuted = () => muted;
 
   const playSlideChime = (idx = 0) => {
-    if (!ctx || !started || muted) return;
+    if (!ctx || !started || muted || ctx.state !== 'running') return;
     try {
       const mood = SLIDE_MOODS[idx] || SLIDE_MOODS[0];
       const baseFreq = mood.chords[0][2] || 392;
@@ -251,13 +301,57 @@ export function createWrappedAudioEngine() {
     } catch (_) {}
   };
 
-  const playRevealSparkle = () => {
-    if (!ctx || !started || muted) return;
+  const playSwipeWhoosh = (dir = 1) => {
+    if (!ctx || !started || muted || !noiseBuffer || ctx.state !== 'running') return;
     try {
-      const notes = [523.25, 659.25, 783.99, 987.77];
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.6;
+      bp.frequency.setValueAtTime(dir >= 0 ? 520 : 1280, now);
+      bp.frequency.exponentialRampToValueAtTime(dir >= 0 ? 1540 : 420, now + 0.16);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.055, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(masterFilter);
+      src.onended = () => cleanupNodes(src, bp, g);
+      src.start(now);
+      src.stop(now + 0.18);
+    } catch (_) {}
+  };
+
+  const playUiTick = () => {
+    if (!ctx || !started || muted || ctx.state !== 'running') return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(980, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.032);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.055, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+      osc.connect(g);
+      g.connect(masterFilter);
+      osc.onended = () => cleanupNodes(osc, g);
+      osc.start(now);
+      osc.stop(now + 0.045);
+    } catch (_) {}
+  };
+
+  const playRevealSparkle = () => {
+    if (!ctx || !started || muted || ctx.state !== 'running') return;
+    try {
+      const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
       const now = ctx.currentTime;
       notes.forEach((f, i) => {
-        playBellNote(now + i * 0.075, f * 0.5, 0.075);
+        playBellNote(now + i * 0.068, f * 0.5, 0.07);
       });
       boostEnergy(1.0);
     } catch (_) {}
@@ -267,7 +361,7 @@ export function createWrappedAudioEngine() {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const dt = lastEnergyTick ? Math.min(0.1, (now - lastEnergyTick) / 1000) : 0.016;
     lastEnergyTick = now;
-    if (!started || muted) {
+    if (!started || muted || !ctx || ctx.state !== 'running') {
       energyValue = Math.max(0, energyValue - dt * 2.5);
       return 0.12;
     }
@@ -280,6 +374,10 @@ export function createWrappedAudioEngine() {
     if (schedulerId) {
       clearInterval(schedulerId);
       schedulerId = null;
+    }
+    if (visHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', visHandler);
+      visHandler = null;
     }
     if (ctx) {
       try {
@@ -305,6 +403,8 @@ export function createWrappedAudioEngine() {
     setMuted,
     isMuted,
     playSlideChime,
+    playSwipeWhoosh,
+    playUiTick,
     playRevealSparkle,
     getEnergy,
     stop
