@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 
 // Equirectangular projection into a 800x400 canvas, cropped via viewBox to frame the Coffee Belt
 export function projectOriginPoint(lat, lon) {
@@ -10,27 +10,65 @@ export function projectOriginPoint(lat, lon) {
   };
 }
 
-// Clean editorial continent outlines projected in 800x400 world space
-export const CONTINENT_PATHS = [
+export function formatCoordLabel(lat, lon) {
+  const la = `${Math.abs(Number(lat) || 0).toFixed(1)}°${Number(lat) >= 0 ? 'N' : 'S'}`;
+  const lo = `${Math.abs(Number(lon) || 0).toFixed(1)}°${Number(lon) >= 0 ? 'E' : 'W'}`;
+  return `${la} · ${lo}`;
+}
+
+// Unified polygon rings for both halftone dot-matrix sampling and delicate coastline silhouette
+export const CONTINENT_POLYGONS = [
   // North & Central America
-  'M 122 89 L 144 78 L 211 78 L 256 93 L 236 109 L 220 144 L 184 142 L 207 153 L 198 164 L 222 181 L 214 185 L 194 170 L 167 156 L 156 149 L 140 129 Z',
+  [[122,89],[144,78],[211,78],[256,93],[244,104],[236,109],[222,126],[220,144],[202,140],[184,142],[207,153],[198,164],[216,175],[222,181],[214,185],[194,170],[167,156],[156,149],[140,129]],
   // South America
-  'M 227 187 L 231 178 L 262 178 L 322 213 L 304 251 L 280 278 L 249 320 L 238 293 L 229 227 L 220 204 Z',
+  [[227,187],[231,178],[262,178],[292,193],[322,213],[315,235],[304,251],[280,278],[264,300],[249,320],[238,293],[229,227],[220,204]],
   // Africa
-  'M 369 140 L 380 124 L 422 118 L 471 131 L 496 173 L 513 173 L 491 207 L 478 253 L 442 276 L 431 249 L 427 213 L 418 191 L 382 189 L 362 167 Z',
+  [[369,140],[380,124],[422,118],[471,131],[486,154],[496,173],[513,173],[498,196],[491,207],[478,253],[461,268],[442,276],[431,249],[427,213],[418,191],[382,189],[362,167]],
   // Madagascar
-  'M 509 227 L 511 244 L 500 256 L 498 238 Z',
+  [[509,227],[511,244],[500,256],[498,238]],
   // Europe, Arabian Peninsula & Mainland Asia
-  'M 380 118 L 391 93 L 422 71 L 462 53 L 556 62 L 700 84 L 687 122 L 669 133 L 642 173 L 631 197 L 622 184 L 613 164 L 600 151 L 572 182 L 551 147 L 524 144 L 531 151 L 500 171 L 480 138 L 462 118 L 433 116 L 389 120 Z',
-  // Sumatra & Java
-  'M 613 189 L 636 213 L 629 213 L 611 191 Z M 636 214 L 654 219 L 653 216 L 636 213 Z',
-  // Borneo & Sulawesi
-  'M 644 198 L 662 187 L 660 207 L 644 207 Z M 664 198 L 678 197 L 671 211 L 664 209 Z',
+  [[380,118],[391,93],[422,71],[462,53],[556,62],[700,84],[687,122],[669,133],[654,154],[642,173],[631,197],[622,184],[613,164],[600,151],[585,168],[572,182],[561,164],[551,147],[524,144],[531,151],[506,169],[500,171],[480,138],[462,118],[433,116],[408,120],[389,120]],
+  // Sumatra
+  [[611,188],[622,194],[638,213],[630,215],[611,194]],
+  // Java
+  [[634,213],[656,216],[656,222],[634,219]],
+  // Borneo
+  [[644,196],[662,187],[662,208],[644,208]],
+  // Sulawesi
+  [[664,196],[679,195],[674,213],[664,210]],
   // New Guinea
-  'M 693 204 L 733 222 L 720 220 L 691 207 Z',
+  [[690,203],[734,221],[722,226],[690,209]],
   // Australia
-  'M 689 227 L 718 224 L 740 260 L 727 284 L 691 271 L 656 276 L 653 249 L 673 236 Z'
+  [[689,227],[718,224],[740,260],[727,284],[691,271],[656,276],[653,249],[673,236]]
 ];
+
+export const CONTINENT_PATHS = CONTINENT_POLYGONS.map(
+  (ring) => `${ring.map(([x, y], idx) => `${idx === 0 ? 'M' : 'L'} ${x} ${y}`).join(' ')} Z`
+);
+
+export function pointInRing(px, py, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    const intersect = (yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export function generateHalftoneDots(step = 8) {
+  const dots = [];
+  for (let y = 78; y <= 332; y += step) {
+    const rowShift = Math.round(y / step) % 2 === 0 ? 0 : step * 0.5;
+    for (let x = 66 + rowShift; x <= 744; x += step) {
+      if (CONTINENT_POLYGONS.some((ring) => pointInRing(x, y, ring))) {
+        dots.push({ x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) });
+      }
+    }
+  }
+  return dots;
+}
 
 export default function WrappedCoffeeMap({ originsList = [], accent = '#85CED1', secondary = '#F06449' }) {
   const safeOrigins = originsList.length > 0
@@ -42,9 +80,9 @@ export default function WrappedCoffeeMap({ originsList = [], accent = '#85CED1',
     return { ...orig, ...pt, isPrimary: idx === 0 };
   });
 
+  const dots = useMemo(() => generateHalftoneDots(8), []);
   const primary = projected[0];
 
-  // Tropics & Equator coordinates in 800x400 space
   const yNorthTropic = 147.8; // 23.5°N
   const yEquator = 200;       // 0°
   const ySouthTropic = 252.2; // 23.5°S
@@ -54,11 +92,11 @@ export default function WrappedCoffeeMap({ originsList = [], accent = '#85CED1',
       style={{
         position: 'relative',
         width: '100%',
-        borderRadius: '20px',
+        borderRadius: '18px',
         overflow: 'hidden',
         border: '1px solid rgba(133, 206, 209, 0.24)',
-        background: 'rgba(5, 13, 15, 0.65)',
-        boxShadow: '0 20px 50px rgba(0,0,0,0.38)'
+        background: 'linear-gradient(180deg, rgba(5, 13, 16, 0.72) 0%, rgba(4, 10, 12, 0.88) 100%)',
+        boxShadow: '0 24px 56px rgba(0, 0, 0, 0.44)'
       }}
     >
       <div
@@ -66,102 +104,102 @@ export default function WrappedCoffeeMap({ originsList = [], accent = '#85CED1',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '8px 12px 0',
+          padding: '10px 14px 2px',
           fontSize: '10px',
           fontFamily: 'var(--font-mono)',
-          letterSpacing: '0.08em',
-          color: 'rgba(133, 206, 209, 0.78)'
+          letterSpacing: '0.09em',
+          color: 'rgba(133, 206, 209, 0.82)'
         }}
       >
         <span>COFFEE BELT · 23.5°N – 23.5°S</span>
-        <span>{projected.length} {projected.length === 1 ? 'ORIGEN' : 'ORÍGENES'}</span>
+        <span>{formatCoordLabel(primary.lat, primary.lon)}</span>
       </div>
 
       <svg
         viewBox="60 72 690 265"
         role="img"
-        aria-label={`Mapa mundial de orígenes: ${projected.map((o) => o.name).join(', ')}`}
+        aria-label={`Mapa halftone de orígenes: ${projected.map((o) => o.name).join(', ')}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
       >
-        {/* Subtle graticule grid */}
-        <g stroke="rgba(133, 206, 209, 0.08)" strokeWidth="0.8">
+        {/* Subtle graticule hairlines */}
+        <g stroke="rgba(133, 206, 209, 0.07)" strokeWidth="0.7">
           {[180, 290, 400, 510, 620].map((x) => (
             <line key={`v-${x}`} x1={x} y1="72" x2={x} y2="337" />
           ))}
           <line x1="60" y1={yEquator} x2="750" y2={yEquator} strokeDasharray="3 4" />
         </g>
 
-        {/* Highlighted Coffee Belt band */}
+        {/* Highlighted Coffee Belt Tropic Band */}
         <rect
           x="60"
           y={yNorthTropic}
           width="690"
           height={ySouthTropic - yNorthTropic}
-          fill="rgba(133, 206, 209, 0.065)"
+          fill="rgba(133, 206, 209, 0.06)"
         />
-        <line
-          x1="60"
-          y1={yNorthTropic}
-          x2="750"
-          y2={yNorthTropic}
-          stroke="rgba(133, 206, 209, 0.28)"
-          strokeWidth="0.9"
-          strokeDasharray="4 4"
-        />
-        <line
-          x1="60"
-          y1={ySouthTropic}
-          x2="750"
-          y2={ySouthTropic}
-          stroke="rgba(133, 206, 209, 0.28)"
-          strokeWidth="0.9"
-          strokeDasharray="4 4"
-        />
+        <line x1="60" y1={yNorthTropic} x2="750" y2={yNorthTropic} stroke="rgba(133, 206, 209, 0.3)" strokeWidth="0.85" strokeDasharray="3 4" />
+        <line x1="60" y1={ySouthTropic} x2="750" y2={ySouthTropic} stroke="rgba(133, 206, 209, 0.3)" strokeWidth="0.85" strokeDasharray="3 4" />
 
-        {/* Continents */}
-        <g
-          fill="rgba(236, 246, 246, 0.14)"
-          stroke="rgba(133, 206, 209, 0.42)"
-          strokeWidth="1.05"
-          strokeLinejoin="round"
-        >
+        {/* Delicate landmass fill under halftone dots for continuous island readability */}
+        <g fill="rgba(133, 206, 209, 0.07)" stroke="rgba(133, 206, 209, 0.16)" strokeWidth="0.7" strokeLinejoin="round">
           {CONTINENT_PATHS.map((d, i) => (
             <path key={i} d={d} />
           ))}
         </g>
 
-        {/* Curved trajectory arcs from primary origin to secondary origins */}
+        {/* Luxury Halftone Dot-Matrix World Continents */}
+        <g>
+          {dots.map((d, i) => {
+            const inBelt = d.y >= yNorthTropic && d.y <= ySouthTropic;
+            return (
+              <circle
+                key={i}
+                cx={d.x}
+                cy={d.y}
+                r={inBelt ? 1.65 : 1.25}
+                fill={inBelt ? accent : '#ECF6F6'}
+                fillOpacity={inBelt ? 0.56 : 0.24}
+              />
+            );
+          })}
+        </g>
+
+        {/* Self-drawing animated trajectory arcs from primary origin */}
         {projected.slice(1).map((pt) => {
           const midX = (primary.x + pt.x) / 2;
           const dist = Math.hypot(pt.x - primary.x, pt.y - primary.y);
-          const midY = Math.min(primary.y, pt.y) - Math.min(52, dist * 0.22);
+          const midY = Math.min(primary.y, pt.y) - Math.min(54, dist * 0.22);
           return (
             <path
               key={`arc-${pt.name}`}
               d={`M ${primary.x} ${primary.y} Q ${midX} ${midY} ${pt.x} ${pt.y}`}
               fill="none"
               stroke={accent}
-              strokeWidth="1.35"
-              strokeOpacity="0.6"
-              strokeDasharray="4 3"
+              strokeWidth="1.4"
+              strokeOpacity="0.75"
+              className="bt-wrapped-arc-draw"
             />
           );
         })}
 
-        {/* Origin Markers & Clean Labels */}
+        {/* Origin Markers & Dark Glass Pill Labels */}
         {projected.map((pt, idx) => {
           const color = pt.isPrimary ? secondary : accent;
           const shortLabel = String(pt.name || '').split(',')[0].slice(0, 14);
-          const placeRight = pt.x < 560;
-          const labelYOffset = idx % 2 === 0 ? -9 : 13;
+          const placeRight = pt.x < 540;
+          const yOff = idx % 2 === 0 ? -15 : 9;
+          const labelW = Math.max(44, shortLabel.length * 6.8 + 14);
+          const boxX = placeRight ? pt.x + 8 : pt.x - 8 - labelW;
+          const boxY = pt.y + yOff - 9;
+
           return (
             <g key={`pin-${pt.name}`}>
               <circle
                 cx={pt.x}
                 cy={pt.y}
-                r={pt.isPrimary ? 11 : 7}
+                r={pt.isPrimary ? 13 : 8.5}
                 fill={color}
-                fillOpacity="0.22"
+                fillOpacity="0.25"
                 className="bt-wrapped-map-pulse"
               />
               <circle
@@ -169,22 +207,34 @@ export default function WrappedCoffeeMap({ originsList = [], accent = '#85CED1',
                 cy={pt.y}
                 r={pt.isPrimary ? 5.2 : 3.8}
                 fill={color}
-                stroke="#071214"
-                strokeWidth="1.5"
+                stroke="#071215"
+                strokeWidth="1.6"
               />
               {idx < 4 && (
-                <text
-                  x={pt.x + (placeRight ? 9 : -9)}
-                  y={pt.y + labelYOffset}
-                  textAnchor={placeRight ? 'start' : 'end'}
-                  fill="#ECF6F6"
-                  fontSize="11"
-                  fontWeight="700"
-                  fontFamily="var(--font-mono)"
-                  style={{ paintOrder: 'stroke', stroke: '#071214', strokeWidth: '3px' }}
-                >
-                  {shortLabel}
-                </text>
+                <g>
+                  <rect
+                    x={boxX}
+                    y={boxY}
+                    width={labelW}
+                    height="17"
+                    rx="8.5"
+                    fill="rgba(7, 18, 21, 0.88)"
+                    stroke={color}
+                    strokeWidth="0.9"
+                    strokeOpacity="0.75"
+                  />
+                  <text
+                    x={boxX + labelW / 2}
+                    y={boxY + 11.5}
+                    textAnchor="middle"
+                    fill="#ECF6F6"
+                    fontSize="9.5"
+                    fontWeight="700"
+                    fontFamily="var(--font-mono)"
+                  >
+                    {shortLabel}
+                  </text>
+                </g>
               )}
             </g>
           );

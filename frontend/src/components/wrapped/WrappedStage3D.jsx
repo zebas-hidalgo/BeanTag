@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-// Cohesive 4-color BeanTag 2027 editorial palette per slide:
+// Luxury 4-color BeanTag 2027 editorial palette per slide:
 // Obsidian (#0B0F10), Aqua Splash (#85CED1), Alabaster Cream (#F4EFE6), Cereza Roast (#B93524)
 const SHADER_PALETTES = [
-  { bg: 0x0b0f10, a: 0x85ced1, b: 0xb93524 }, // 0: Portada Obsidian + Aqua + Cereza
-  { bg: 0x85ced1, a: 0xb8e6e8, b: 0x55a8ad }, // 1: Aqua Splash Full-Bleed
-  { bg: 0xf4efe6, a: 0xe6d8c3, b: 0xcfe4e6 }, // 2: Alabaster Cream Full-Bleed
-  { bg: 0xb93524, a: 0xd95641, b: 0x7b1d12 }, // 3: Cereza Roast Full-Bleed
-  { bg: 0x081316, a: 0x15474d, b: 0x85ced1 }, // 4: Deep Ocean World Map
-  { bg: 0xf4efe6, a: 0xebd3c6, b: 0xd5eced }, // 5: Alabaster Cream Sensory DNA
-  { bg: 0x0b0f10, a: 0x3b2d1b, b: 0x1d4b50 }, // 6: Gallery Obsidian Best Cup
-  { bg: 0x0b0f10, a: 0x204f54, b: 0x4b1a14 }  // 7: Final Archetype Signature
+  { bg: 0x090d0e, a: 0x164146, b: 0x85ced1, crest: 0x85ced1 }, // 0: Portada Obsidian Velvet + Aqua Silk
+  { bg: 0x7bc6ca, a: 0xa6e0e3, b: 0x5aaeb3, crest: 0xe6f8f9 }, // 1: Aqua Splash Pantone 2027 Luminous
+  { bg: 0xf4efe6, a: 0xe9dcc9, b: 0xd9e8e9, crest: 0xffffff }, // 2: Alabaster Sunlit Paper
+  { bg: 0xb33020, a: 0xd4523e, b: 0x6f1910, crest: 0xf4a261 }, // 3: Cereza Roast Editorial
+  { bg: 0x071215, a: 0x103c42, b: 0x20686f, crest: 0x85ced1 }, // 4: Deep Ocean Coffee Belt
+  { bg: 0xf4efe6, a: 0xeed5ca, b: 0xd3ebed, crest: 0xffffff }, // 5: Alabaster Botanical Cream
+  { bg: 0x090d0e, a: 0x382a18, b: 0x194247, crest: 0xe8b86d }, // 6: Gallery Obsidian Gold
+  { bg: 0x090d0e, a: 0x1b474c, b: 0x451712, crest: 0x85ced1 }  // 7: Final Collector Obsidian
 ];
 
 const VERTEX_SHADER = `
@@ -33,6 +33,7 @@ const FRAGMENT_SHADER = `
   uniform vec3 uColorBg;
   uniform vec3 uColorA;
   uniform vec3 uColorB;
+  uniform vec3 uColorCrest;
 
   float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -57,7 +58,7 @@ const FRAGMENT_SHADER = `
     mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
     for (int i = 0; i < 4; i++) {
       v += amp * noise(p);
-      p = rot * p * 1.9 + vec2(1.7, 9.2);
+      p = rot * p * 1.92 + vec2(1.7, 9.2);
       amp *= 0.5;
     }
     return v;
@@ -65,25 +66,30 @@ const FRAGMENT_SHADER = `
 
   void main() {
     vec2 aspect = vec2(uResolution.x / max(1.0, uResolution.y), 1.0);
-    vec2 uv = (vUv - 0.5) * aspect + uTilt * 0.05;
-    float t = uTime * 0.16;
+    vec2 uv = (vUv - 0.5) * aspect + uTilt * 0.055;
+    float t = uTime * 0.14;
 
     vec2 q = vec2(
-      fbm(uv * 1.35 + vec2(0.0, t)),
-      fbm(uv * 1.35 + vec2(5.2, -t * 0.8))
+      fbm(uv * 1.25 + vec2(0.0, t)),
+      fbm(uv * 1.25 + vec2(5.2, -t * 0.78))
     );
-    float f = fbm(uv * 1.55 + q * (1.25 + uEnergy * 0.32) + vec2(t * 0.35, -t * 0.25));
+    float f = fbm(uv * 1.5 + q * (1.3 + uEnergy * 0.35) + vec2(t * 0.32, -t * 0.22));
 
-    float silkA = smoothstep(0.18, 0.84, f);
-    float silkB = smoothstep(0.32, 0.92, dot(q, vec2(0.65, 0.55)));
+    float silkA = smoothstep(0.16, 0.85, f);
+    float silkB = smoothstep(0.30, 0.92, dot(q, vec2(0.65, 0.55)));
+    // Luminous caustic silk ribbon crest
+    float ribbon = pow(max(0.0, 1.0 - abs(f * 2.05 - 1.0)), 4.5);
 
-    vec3 col = mix(uColorBg, uColorA, silkA * (0.48 + uEnergy * 0.18));
-    col = mix(col, uColorB, silkB * (0.36 + uEnergy * 0.16));
+    vec3 col = mix(uColorBg, uColorA, silkA * (0.52 + uEnergy * 0.18));
+    col = mix(col, uColorB, silkB * (0.38 + uEnergy * 0.16));
+    col = mix(col, uColorCrest, ribbon * (0.14 + uEnergy * 0.12));
 
-    // Gentle edge vignette + micro film grain to eliminate gradient banding
-    float vig = 1.0 - smoothstep(0.45, 1.35, length(vUv - 0.5) * 1.45);
-    col *= mix(0.84, 1.03, vig);
-    float grain = (hash(gl_FragCoord.xy + fract(uTime * 17.0)) - 0.5) * 0.024;
+    // Upper-center gallery spotlight & subtle framing vignette
+    float spot = 1.0 - smoothstep(0.0, 0.85, length((vUv - vec2(0.5, 0.34)) * vec2(1.1, 1.3)));
+    col *= mix(0.86, 1.06, spot);
+
+    // Fine film-grain dithering prevents OLED color banding
+    float grain = (hash(gl_FragCoord.xy + fract(uTime * 19.0)) - 0.5) * 0.022;
     col = clamp(col + grain, 0.0, 1.0);
 
     gl_FragColor = vec4(col, 1.0);
@@ -136,9 +142,11 @@ export default function WrappedStage3D({ slide = 0, getEnergy, tiltRef }) {
     const curBg = new THREE.Color(initialPal.bg);
     const curA = new THREE.Color(initialPal.a);
     const curB = new THREE.Color(initialPal.b);
+    const curCrest = new THREE.Color(initialPal.crest);
     const targetBg = new THREE.Color(initialPal.bg);
     const targetA = new THREE.Color(initialPal.a);
     const targetB = new THREE.Color(initialPal.b);
+    const targetCrest = new THREE.Color(initialPal.crest);
 
     const uniforms = {
       uTime: { value: 0 },
@@ -147,7 +155,8 @@ export default function WrappedStage3D({ slide = 0, getEnergy, tiltRef }) {
       uResolution: { value: new THREE.Vector2(host.clientWidth || 390, host.clientHeight || 844) },
       uColorBg: { value: curBg },
       uColorA: { value: curA },
-      uColorB: { value: curB }
+      uColorB: { value: curB },
+      uColorCrest: { value: curCrest }
     };
 
     const geometry = new THREE.PlaneGeometry(2, 2);
@@ -182,9 +191,11 @@ export default function WrappedStage3D({ slide = 0, getEnergy, tiltRef }) {
       targetBg.setHex(pal.bg);
       targetA.setHex(pal.a);
       targetB.setHex(pal.b);
+      targetCrest.setHex(pal.crest);
       curBg.lerp(targetBg, 0.055);
       curA.lerp(targetA, 0.055);
       curB.lerp(targetB, 0.055);
+      curCrest.lerp(targetCrest, 0.055);
 
       uniforms.uTime.value = (now - t0) * 0.001;
       const rawE = typeof energyFnRef.current === 'function' ? energyFnRef.current() : 0.14;

@@ -9,29 +9,31 @@ import { createWrappedAudioEngine } from '../utils/wrappedAudio';
 import { generateWrappedStoryImage, WRAPPED_STORY_THEMES } from '../utils/cardGenerator';
 import { shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import WrappedStage3D from './wrapped/WrappedStage3D';
-import WrappedCoffeeMap from './wrapped/WrappedCoffeeMap';
+import WrappedCoffeeMap, { formatCoordLabel } from './wrapped/WrappedCoffeeMap';
 
 const TOTAL_SLIDES = 8;
 const AUTO_ADVANCE_MS = 6500;
 
 const SLIDE_THEMES = [
-  // 0: Portada Obsidian + Aqua
-  { isLight: false, bg: '#0B0F10', ink: '#F4EFE6', muted: 'rgba(244, 239, 230, 0.72)', accent: '#85CED1', accentInk: '#091315', hairline: 'rgba(244, 239, 230, 0.2)', trackBg: 'rgba(244, 239, 230, 0.22)', chromeBg: 'rgba(11, 15, 16, 0.45)' },
+  // 0: Portada Obsidian Velvet + Aqua
+  { isLight: false, bg: '#090D0E', ink: '#F4EFE6', muted: 'rgba(244, 239, 230, 0.72)', accent: '#85CED1', accentInk: '#091315', hairline: 'rgba(244, 239, 230, 0.2)', trackBg: 'rgba(244, 239, 230, 0.22)', chromeBg: 'rgba(9, 13, 14, 0.48)' },
   // 1: Ritual & Volumen — Aqua Splash Pantone 2027 Full-Bleed
-  { isLight: true, bg: '#85CED1', ink: '#091315', muted: 'rgba(9, 19, 21, 0.76)', accent: '#091315', accentInk: '#85CED1', hairline: 'rgba(9, 19, 21, 0.22)', trackBg: 'rgba(9, 19, 21, 0.18)', chromeBg: 'rgba(255, 255, 255, 0.24)' },
+  { isLight: true, bg: '#85CED1', ink: '#091315', muted: 'rgba(9, 19, 21, 0.76)', accent: '#091315', accentInk: '#85CED1', hairline: 'rgba(9, 19, 21, 0.22)', trackBg: 'rgba(9, 19, 21, 0.18)', chromeBg: 'rgba(255, 255, 255, 0.28)' },
   // 2: Reloj Barista — Alabaster Cream Full-Bleed
   { isLight: true, bg: '#F4EFE6', ink: '#0B0F10', muted: 'rgba(11, 15, 16, 0.68)', accent: '#B93524', accentInk: '#F4EFE6', hairline: 'rgba(11, 15, 16, 0.18)', trackBg: 'rgba(11, 15, 16, 0.16)', chromeBg: 'rgba(11, 15, 16, 0.06)' },
   // 3: Método Rey — Cereza Roast Full-Bleed
-  { isLight: false, bg: '#B93524', ink: '#F4EFE6', muted: 'rgba(244, 239, 230, 0.82)', accent: '#F4EFE6', accentInk: '#B93524', hairline: 'rgba(244, 239, 230, 0.26)', trackBg: 'rgba(244, 239, 230, 0.25)', chromeBg: 'rgba(60, 12, 7, 0.35)' },
+  { isLight: false, bg: '#B33020', ink: '#F4EFE6', muted: 'rgba(244, 239, 230, 0.84)', accent: '#F4EFE6', accentInk: '#B33020', hairline: 'rgba(244, 239, 230, 0.28)', trackBg: 'rgba(244, 239, 230, 0.25)', chromeBg: 'rgba(60, 12, 7, 0.35)' },
   // 4: Mapa Mundial — Deep Ocean Obsidian
-  { isLight: false, bg: '#081316', ink: '#ECF6F6', muted: 'rgba(236, 246, 246, 0.72)', accent: '#85CED1', accentInk: '#091315', hairline: 'rgba(133, 206, 209, 0.24)', trackBg: 'rgba(133, 206, 209, 0.22)', chromeBg: 'rgba(8, 19, 22, 0.55)' },
+  { isLight: false, bg: '#071215', ink: '#ECF6F6', muted: 'rgba(236, 246, 246, 0.72)', accent: '#85CED1', accentInk: '#091315', hairline: 'rgba(133, 206, 209, 0.24)', trackBg: 'rgba(133, 206, 209, 0.22)', chromeBg: 'rgba(7, 18, 21, 0.58)' },
   // 5: ADN Sensorial — Alabaster Cream Full-Bleed
   { isLight: true, bg: '#F4EFE6', ink: '#0B0F10', muted: 'rgba(11, 15, 16, 0.68)', accent: '#B93524', accentInk: '#F4EFE6', hairline: 'rgba(11, 15, 16, 0.18)', trackBg: 'rgba(11, 15, 16, 0.16)', chromeBg: 'rgba(11, 15, 16, 0.06)' },
   // 6: Tu Mejor Taza — Gallery Obsidian
-  { isLight: false, bg: '#0B0F10', ink: '#F4EFE6', muted: 'rgba(244, 239, 230, 0.74)', accent: '#E8B86D', accentInk: '#1A1106', hairline: 'rgba(232, 184, 109, 0.32)', trackBg: 'rgba(244, 239, 230, 0.22)', chromeBg: 'rgba(11, 15, 16, 0.55)' },
-  // 7: Arquetipo & Share — Signature Obsidian
-  { isLight: false, bg: '#0B0F10', ink: '#F4EFE6', muted: 'rgba(244, 239, 230, 0.74)', accent: '#85CED1', accentInk: '#091315', hairline: 'rgba(244, 239, 230, 0.22)', trackBg: 'rgba(244, 239, 230, 0.22)', chromeBg: 'rgba(11, 15, 16, 0.55)' }
+  { isLight: false, bg: '#090D0E', ink: '#F4EFE6', muted: 'rgba(244, 239, 230, 0.74)', accent: '#E8B86D', accentInk: '#1A1106', hairline: 'rgba(232, 184, 109, 0.32)', trackBg: 'rgba(244, 239, 230, 0.22)', chromeBg: 'rgba(9, 13, 14, 0.58)' },
+  // 7: Arquetipo & Share — Collector Obsidian
+  { isLight: false, bg: '#090D0E', ink: '#F4EFE6', muted: 'rgba(244, 239, 230, 0.74)', accent: '#85CED1', accentInk: '#091315', hairline: 'rgba(244, 239, 230, 0.22)', trackBg: 'rgba(244, 239, 230, 0.22)', chromeBg: 'rgba(9, 13, 14, 0.58)' }
 ];
+
+const SERIF_ITALIC = 'Georgia, "Times New Roman", serif';
 
 function useCountUp(target, activeKey, duration = 850) {
   const numeric = Number(target) || 0;
@@ -61,36 +63,52 @@ function useCountUp(target, activeKey, duration = 850) {
   return val;
 }
 
+function CoverOrbitalEmblem({ color = '#85CED1' }) {
+  return (
+    <svg width="86" height="86" viewBox="0 0 100 100" aria-hidden="true" className="bt-wrapped-slow-spin" style={{ opacity: 0.88 }}>
+      <circle cx="50" cy="50" r="46" fill="none" stroke={color} strokeWidth="0.9" strokeDasharray="3 4" strokeOpacity="0.65" />
+      <circle cx="50" cy="50" r="34" fill="none" stroke={color} strokeWidth="1" strokeOpacity="0.45" />
+      <ellipse cx="50" cy="50" rx="18" ry="28" transform="rotate(-24 50 50)" fill="none" stroke={color} strokeWidth="1.2" />
+      <path d="M 41 31 Q 53 49 59 69" fill="none" stroke={color} strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="50" cy="4" r="2.8" fill={color} />
+    </svg>
+  );
+}
+
 function RadialClockDial({ peakHour = 9, ink = '#0B0F10', accent = '#B93524', hairline = 'rgba(11,15,16,0.18)' }) {
-  const cx = 70;
-  const cy = 70;
-  const r = 50;
+  const cx = 75;
+  const cy = 75;
+  const r = 52;
   const startH = peakHour - 1.5;
   const endH = peakHour + 1.5;
-  const polar = (hr) => {
+  const polar = (hr, radius = r) => {
     const rad = ((hr / 24) * 360 - 90) * (Math.PI / 180);
-    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+    return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
   };
   const p1 = polar(startH);
   const p2 = polar(endH);
+  const pMid = polar(peakHour);
 
   return (
-    <svg width="132" height="132" viewBox="0 0 140 140" role="img" aria-label={`Reloj 24 horas pico ${peakHour}:00`}>
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke={hairline} strokeWidth="6" />
-      {Array.from({ length: 24 }).map((_, h) => {
-        const a = ((h / 24) * 360 - 90) * (Math.PI / 180);
-        const rIn = h % 6 === 0 ? 40 : 44;
-        const rOut = 48;
+    <svg width="146" height="146" viewBox="0 0 150 150" role="img" aria-label={`Reloj horológico 24 horas pico ${peakHour}:00`}>
+      <circle cx={cx} cy={cy} r={62} fill="none" stroke={hairline} strokeWidth="0.8" />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={hairline} strokeWidth="5.5" />
+      {Array.from({ length: 48 }).map((_, idx) => {
+        const a = ((idx / 48) * 360 - 90) * (Math.PI / 180);
+        const major = idx % 12 === 0;
+        const mid = idx % 4 === 0;
+        const rIn = major ? 40 : (mid ? 43 : 45.5);
+        const rOut = 48.5;
         return (
           <line
-            key={h}
+            key={idx}
             x1={cx + rIn * Math.cos(a)}
             y1={cy + rIn * Math.sin(a)}
             x2={cx + rOut * Math.cos(a)}
             y2={cy + rOut * Math.sin(a)}
             stroke={ink}
-            strokeOpacity={h % 6 === 0 ? 0.55 : 0.22}
-            strokeWidth={h % 6 === 0 ? 1.8 : 1}
+            strokeOpacity={major ? 0.72 : (mid ? 0.35 : 0.16)}
+            strokeWidth={major ? 1.6 : 0.85}
           />
         );
       })}
@@ -100,21 +118,58 @@ function RadialClockDial({ peakHour = 9, ink = '#0B0F10', accent = '#B93524', ha
         stroke={accent}
         strokeWidth="8"
         strokeLinecap="round"
+        className="bt-wrapped-arc-draw"
       />
-      <text x={cx} y={cy + 5} textAnchor="middle" fill={ink} fontSize="22" fontWeight="800" fontFamily="var(--font-mono)">
+      <circle cx={pMid.x} cy={pMid.y} r="4" fill="#F4EFE6" stroke={accent} strokeWidth="2.5" />
+      <text x={cx} y={cy + 6} textAnchor="middle" fill={ink} fontSize="22" fontWeight="800" fontFamily="var(--font-mono)">
         {String(peakHour).padStart(2, '0')}:00
       </text>
-      <text x={cx} y={14} textAnchor="middle" fill={ink} opacity="0.5" fontSize="8.5" fontFamily="var(--font-mono)">00</text>
-      <text x={129} y={cy + 3} textAnchor="middle" fill={ink} opacity="0.5" fontSize="8.5" fontFamily="var(--font-mono)">06</text>
-      <text x={cx} y={134} textAnchor="middle" fill={ink} opacity="0.5" fontSize="8.5" fontFamily="var(--font-mono)">12</text>
-      <text x={11} y={cy + 3} textAnchor="middle" fill={ink} opacity="0.5" fontSize="8.5" fontFamily="var(--font-mono)">18</text>
+      <text x={cx} y={24} textAnchor="middle" fill={ink} opacity="0.55" fontSize="8" fontWeight="700" fontFamily="var(--font-mono)">00</text>
+      <text x={127} y={cy + 3} textAnchor="middle" fill={ink} opacity="0.55" fontSize="8" fontWeight="700" fontFamily="var(--font-mono)">06</text>
+      <text x={cx} y={132} textAnchor="middle" fill={ink} opacity="0.55" fontSize="8" fontWeight="700" fontFamily="var(--font-mono)">12</text>
+      <text x={23} y={cy + 3} textAnchor="middle" fill={ink} opacity="0.55" fontSize="8" fontWeight="700" fontFamily="var(--font-mono)">18</text>
+    </svg>
+  );
+}
+
+function PourVesselSvg({ totalBrews = 1, ink = '#091315' }) {
+  const fillRatio = Math.max(0.28, Math.min(0.92, (Number(totalBrews) || 1) / 30));
+  const liquidTop = 74 - fillRatio * 44;
+  return (
+    <svg width="78" height="86" viewBox="0 0 80 88" aria-hidden="true" className="bt-wrapped-float" style={{ flexShrink: 0 }}>
+      <path d="M 18 20 L 62 20 L 56 76 Q 55 82 40 82 Q 25 82 24 76 Z" fill="rgba(9, 19, 21, 0.08)" stroke={ink} strokeWidth="1.6" />
+      <path d={`M 23 ${liquidTop} L 57 ${liquidTop} L 54 75 Q 53 79 40 79 Q 27 79 26 75 Z`} fill={ink} fillOpacity="0.82" />
+      <path d="M 60 30 C 74 30 74 58 58 58" fill="none" stroke={ink} strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M 32 12 Q 28 7 33 2 M 46 12 Q 42 7 47 2" fill="none" stroke={ink} strokeWidth="1.3" strokeLinecap="round" strokeOpacity="0.65" />
+    </svg>
+  );
+}
+
+function BotanicalTastingWheel({ color = '#B93524', secondary = '#0B0F10' }) {
+  return (
+    <svg width="112" height="112" viewBox="0 0 120 120" aria-hidden="true" className="bt-wrapped-slow-spin" style={{ opacity: 0.24 }}>
+      <circle cx="60" cy="60" r="54" fill="none" stroke={secondary} strokeWidth="0.9" strokeDasharray="2 4" />
+      <circle cx="60" cy="60" r="32" fill="none" stroke={color} strokeWidth="0.9" />
+      {Array.from({ length: 12 }).map((_, i) => (
+        <ellipse
+          key={i}
+          cx="60"
+          cy="28"
+          rx="8"
+          ry="24"
+          transform={`rotate(${i * 30} 60 60)`}
+          fill="none"
+          stroke={i % 2 === 0 ? color : secondary}
+          strokeWidth="0.9"
+        />
+      ))}
     </svg>
   );
 }
 
 export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batches = [] }) {
   const [slide, setSlide] = useState(0);
-  const [periodMode, setPeriodMode] = useState('auto'); // 'auto' | 'year' | 'all'
+  const [periodMode, setPeriodMode] = useState('auto');
   const [storyTheme, setStoryTheme] = useState('aqua27');
   const [storyPng, setStoryPng] = useState(null);
   const [generating, setGenerating] = useState(false);
@@ -393,6 +448,7 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
 
   const theme = SLIDE_THEMES[slide] || SLIDE_THEMES[0];
   const activeCardTheme = WRAPPED_STORY_THEMES[storyTheme] || WRAPPED_STORY_THEMES.aqua27;
+  const primaryOrigin = stats.originsList?.[0];
 
   return createPortal(
     <div
@@ -425,7 +481,7 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
         paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))'
       }}
     >
-      {/* Custom GLSL Liquid Silk WebGL Stage */}
+      {/* Custom GLSL Caustic Silk WebGL Stage */}
       <WrappedStage3D slide={slide} getEnergy={getEnergy} tiltRef={tiltRef} />
 
       {/* Adaptive Editorial HUD */}
@@ -482,13 +538,13 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }} data-wrapped-interactive="true">
           <span style={{
-            fontSize: '11px',
+            fontSize: '10.5px',
             fontFamily: 'var(--font-mono)',
             fontWeight: 700,
-            letterSpacing: '0.08em',
+            letterSpacing: '0.1em',
             textTransform: 'uppercase',
             color: theme.ink,
-            opacity: 0.85
+            opacity: 0.84
           }}>
             BEANTAG · {stats.periodLabel.toUpperCase()}
           </span>
@@ -575,7 +631,7 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
         </div>
       </header>
 
-      {/* Main Editorial Poster Stage */}
+      {/* Main Luxury Editorial Poster Stage */}
       <main
         style={{
           position: 'relative',
@@ -584,7 +640,7 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
           width: '100%',
           maxWidth: '500px',
           margin: '0 auto',
-          padding: '12px 24px',
+          padding: '10px 24px',
           boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
@@ -621,38 +677,51 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
             )}
           </div>
         ) : (
-          <div key={slide} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {/* SLIDE 0: PORTADA */}
+          <div key={slide} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* SLIDE 0: PORTADA GALERÍA */}
             {slide === 0 && (
-              <div className="bt-wrapped-enter" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.12em', color: theme.accent }}>
-                  08 CAPÍTULOS · PANTONE 2027 EDITION
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div className="bt-w-r1" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '10.5px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.12em', color: theme.accent }}>
+                    EDITION 2027 · 08 CAPÍTULOS
+                  </span>
+                  <CoverOrbitalEmblem color={theme.accent} />
                 </div>
-                <div style={{
-                  fontFamily: 'var(--font-heading)',
-                  fontWeight: 800,
-                  fontSize: 'clamp(4.4rem, 19vw, 6.4rem)',
-                  lineHeight: 0.88,
-                  letterSpacing: '-0.04em',
-                  color: theme.accent
-                }}>
+
+                <div
+                  className="bt-w-r2"
+                  style={{
+                    fontFamily: 'var(--font-heading)',
+                    fontWeight: 800,
+                    fontSize: 'clamp(4.8rem, 21vw, 7.2rem)',
+                    lineHeight: 0.85,
+                    letterSpacing: '-0.045em',
+                    background: 'linear-gradient(170deg, #F4EFE6 18%, #85CED1 92%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent'
+                  }}
+                >
                   {stats.activeMode === 'year' ? '2026' : 'HIST'}
                 </div>
-                <h2 id="wrapped-stage-title" style={{
+
+                <h2 id="wrapped-stage-title" className="bt-w-r3" style={{
                   margin: 0,
                   fontFamily: 'var(--font-heading)',
-                  fontSize: 'clamp(1.75rem, 6.5vw, 2.35rem)',
-                  lineHeight: 1.08,
+                  fontSize: 'clamp(1.75rem, 6.6vw, 2.4rem)',
+                  lineHeight: 1.06,
                   fontWeight: 700
                 }}>
-                  Tu año servido gota a gota.
+                  Tu año servido{' '}
+                  <em style={{ fontFamily: SERIF_ITALIC, fontStyle: 'italic', fontWeight: 400, color: theme.accent }}>
+                    gota a gota.
+                  </em>
                 </h2>
-                <p style={{ margin: 0, fontSize: '14.5px', lineHeight: 1.5, color: theme.muted, maxWidth: '34ch' }}>
-                  Orígenes reales en mapa, ritual horario y tu arquetipo barista con música lo-fi original.
+
+                <p className="bt-w-r3" style={{ margin: 0, fontSize: '14px', lineHeight: 1.5, color: theme.muted, maxWidth: '34ch' }}>
+                  Un recorrido editorial por tus orígenes en el cinturón del café, tu hora dorada y tu firma en barra.
                 </p>
 
-                {/* Period selector */}
-                <div data-wrapped-interactive="true" style={{ display: 'inline-flex', gap: '6px', paddingTop: '6px' }}>
+                <div data-wrapped-interactive="true" className="bt-w-r4" style={{ display: 'inline-flex', gap: '6px', paddingTop: '4px' }}>
                   {[
                     { id: 'year', label: `2026 · ${stats.yearCount}`, disabled: !stats.hasYearData },
                     { id: 'all', label: `Histórico · ${stats.allCount}`, disabled: false }
@@ -683,10 +752,11 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
                   })}
                 </div>
 
-                <div data-wrapped-interactive="true" style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '10px', borderTop: `1px solid ${theme.hairline}` }}>
+                <div data-wrapped-interactive="true" className="bt-w-r4" style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '10px', borderTop: `1px solid ${theme.hairline}` }}>
                   <button
                     type="button"
                     onClick={() => handleStartStory(true)}
+                    className="bt-wrapped-shimmer"
                     style={{
                       minHeight: '52px',
                       padding: '0 22px',
@@ -725,26 +795,33 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
               </div>
             )}
 
-            {/* SLIDE 1: RITUAL & VOLUMEN — AQUA SPLASH POSTER */}
+            {/* SLIDE 1: RITUAL & VOLUMEN — AQUA SPLASH SWISS POSTER */}
             {slide === 1 && (
-              <div className="bt-wrapped-enter" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em' }}>
+              <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div className="bt-w-r1" style={{ fontSize: '10.5px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.12em' }}>
                   01 · VOLUMEN ANUAL
                 </div>
-                <div style={{
-                  fontFamily: 'var(--font-heading)',
-                  fontVariantNumeric: 'tabular-nums',
-                  fontSize: 'clamp(4.8rem, 22vw, 7.2rem)',
-                  fontWeight: 800,
-                  lineHeight: 0.88,
-                  letterSpacing: '-0.04em'
-                }}>
-                  {brewsCount}
+
+                <div className="bt-w-r2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                  <div style={{
+                    fontFamily: 'var(--font-heading)',
+                    fontVariantNumeric: 'tabular-nums',
+                    fontSize: 'clamp(5rem, 24vw, 7.6rem)',
+                    fontWeight: 800,
+                    lineHeight: 0.86,
+                    letterSpacing: '-0.045em'
+                  }}>
+                    {brewsCount}
+                  </div>
+                  <PourVesselSvg totalBrews={stats.totalBrews} ink={theme.ink} />
                 </div>
-                <h2 id="wrapped-stage-title" style={{ margin: 0, fontSize: 'clamp(1.6rem, 6vw, 2.2rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.08 }}>
-                  tazas servidas con precisión.
+
+                <h2 id="wrapped-stage-title" className="bt-w-r3" style={{ margin: 0, fontSize: 'clamp(1.65rem, 6.2vw, 2.25rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.06 }}>
+                  tazas servidas con{' '}
+                  <em style={{ fontFamily: SERIF_ITALIC, fontStyle: 'italic', fontWeight: 400 }}>precisión.</em>
                 </h2>
-                <div className="bt-wrapped-enter-delay" style={{
+
+                <div className="bt-w-r4" style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
                   gap: '12px',
@@ -765,22 +842,27 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
               </div>
             )}
 
-            {/* SLIDE 2: RELOJ BARISTA — ALABASTER CREAM POSTER */}
+            {/* SLIDE 2: RELOJ HOROLÓGICO — ALABASTER CREAM POSTER */}
             {slide === 2 && (
-              <div className="bt-wrapped-enter" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div className="bt-w-r1" style={{ fontSize: '10.5px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.12em' }}>
                   02 · TU RELOJ BARISTA
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px 0' }}>
+
+                <div className="bt-w-r2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px 0' }}>
                   <RadialClockDial peakHour={stats.peakHour} ink={theme.ink} accent={theme.accent} hairline={theme.hairline} />
                 </div>
-                <h2 id="wrapped-stage-title" style={{ margin: 0, fontSize: 'clamp(2rem, 8vw, 2.8rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.02 }}>
+
+                <h2 id="wrapped-stage-title" className="bt-w-r3" style={{ margin: 0, fontSize: 'clamp(2.1rem, 8.2vw, 2.9rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.02 }}>
+                  <em style={{ fontFamily: SERIF_ITALIC, fontStyle: 'italic', fontWeight: 400 }}>Modo </em>
                   {stats.peakWindowLabel}
                 </h2>
-                <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.48, color: theme.muted }}>
-                  Tu hora favorita frente a la báscula son las <strong style={{ color: theme.ink }}>{String(stats.peakHour).padStart(2, '0')}:00</strong>, con predilección por los <strong style={{ color: theme.accent }}>{stats.favoriteWeekday}</strong>.
+
+                <p className="bt-w-r3" style={{ margin: 0, fontSize: '14.5px', lineHeight: 1.48, color: theme.muted }}>
+                  Tu hora dorada frente a la báscula son las <strong style={{ color: theme.ink }}>{String(stats.peakHour).padStart(2, '0')}:00 h</strong>, especialmente los <strong style={{ color: theme.accent }}>{stats.favoriteWeekday}</strong>.
                 </p>
-                <div className="bt-wrapped-enter-delay" style={{
+
+                <div className="bt-w-r4" style={{
                   display: 'grid',
                   gridTemplateColumns: '1fr 1fr',
                   gap: '14px',
@@ -799,26 +881,47 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
               </div>
             )}
 
-            {/* SLIDE 3: MÉTODO REY — CEREZA ROAST POSTER */}
+            {/* SLIDE 3: MÉTODO REY — CEREZA ROAST RACING POSTER */}
             {slide === 3 && (
-              <div className="bt-wrapped-enter" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em' }}>
+              <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    right: '-14px',
+                    top: '-22px',
+                    fontFamily: 'var(--font-heading)',
+                    fontWeight: 800,
+                    fontSize: 'clamp(4.5rem, 20vw, 7rem)',
+                    lineHeight: 0.9,
+                    color: 'rgba(244, 239, 230, 0.065)',
+                    pointerEvents: 'none',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {stats.topMethod?.name || 'V60'}
+                </div>
+
+                <div className="bt-w-r1" style={{ fontSize: '10.5px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.12em' }}>
                   03 · FIRMA EN BARRA
                 </div>
-                <h2 id="wrapped-stage-title" style={{
+
+                <h2 id="wrapped-stage-title" className="bt-w-r2" style={{
                   margin: 0,
-                  fontSize: 'clamp(2.4rem, 9vw, 3.4rem)',
+                  fontSize: 'clamp(2.4rem, 9.5vw, 3.5rem)',
                   fontFamily: 'var(--font-heading)',
-                  lineHeight: 0.98,
-                  letterSpacing: '-0.02em'
+                  lineHeight: 0.96,
+                  letterSpacing: '-0.025em'
                 }}>
                   {stats.topMethod?.name || 'V60'}
                 </h2>
-                <p style={{ margin: 0, fontSize: '15.5px', color: theme.muted, lineHeight: 1.45 }}>
-                  Dominó el <strong style={{ color: theme.ink, fontFamily: 'var(--font-mono)' }}>{methodPctCount}%</strong> de tus extracciones ({stats.topMethod?.count || 0} tazas).
+
+                <p className="bt-w-r3" style={{ margin: 0, fontSize: '15.5px', color: theme.muted, lineHeight: 1.45 }}>
+                  <em style={{ fontFamily: SERIF_ITALIC, fontStyle: 'italic' }}>Protagonizó </em>
+                  el <strong style={{ color: theme.ink, fontFamily: 'var(--font-mono)' }}>{methodPctCount}%</strong> de tus extracciones ({stats.topMethod?.count || 0} tazas).
                 </p>
 
-                <div className="bt-wrapped-enter-delay" style={{
+                <div className="bt-w-r4" style={{
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '12px',
@@ -834,8 +937,17 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
                         </span>
                         <span style={{ fontFamily: 'var(--font-mono)' }}>{item.pct}%</span>
                       </div>
-                      <div style={{ height: '3px', background: theme.hairline, borderRadius: '999px', overflow: 'hidden' }}>
-                        <div style={{ width: `${Math.max(8, item.pct)}%`, height: '100%', background: theme.ink, borderRadius: '999px' }} />
+                      <div style={{ height: '3.5px', background: theme.hairline, borderRadius: '999px', overflow: 'hidden' }}>
+                        <div
+                          className="bt-wrapped-bar-grow"
+                          style={{
+                            width: `${Math.max(8, item.pct)}%`,
+                            height: '100%',
+                            background: theme.ink,
+                            borderRadius: '999px',
+                            animationDelay: `${idx * 110}ms`
+                          }}
+                        />
                       </div>
                     </div>
                   ))}
@@ -843,31 +955,36 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
               </div>
             )}
 
-            {/* SLIDE 4: MAPA MUNDIAL DEL CINTURÓN CAFETERO */}
+            {/* SLIDE 4: MAPA HALFTONE DEL CINTURÓN CAFETERO */}
             {slide === 4 && (
-              <div className="bt-wrapped-enter" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em', color: theme.accent }}>
-                  04 · MAPA DE ORÍGENES
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div className="bt-w-r1" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '10.5px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em', color: theme.accent }}>
+                  <span>04 · MAPA DE ORÍGENES</span>
+                  {primaryOrigin && <span>{formatCoordLabel(primaryOrigin.lat, primaryOrigin.lon)}</span>}
                 </div>
 
-                <WrappedCoffeeMap originsList={stats.originsList} accent={theme.accent} secondary="#F06449" />
+                <div className="bt-w-r2">
+                  <WrappedCoffeeMap originsList={stats.originsList} accent={theme.accent} secondary="#F06449" />
+                </div>
 
-                <h2 id="wrapped-stage-title" style={{ margin: '2px 0 0 0', fontSize: 'clamp(1.85rem, 7vw, 2.5rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.04 }}>
+                <h2 id="wrapped-stage-title" className="bt-w-r3" style={{ margin: '2px 0 0 0', fontSize: 'clamp(1.85rem, 7vw, 2.45rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.04 }}>
+                  <em style={{ fontFamily: SERIF_ITALIC, fontStyle: 'italic', fontWeight: 400, color: theme.accent }}>Desde </em>
                   {stats.topOrigin?.name || 'Especialidad'}
                 </h2>
-                <p style={{ margin: 0, fontSize: '14px', color: theme.muted, lineHeight: 1.45 }}>
+
+                <p className="bt-w-r3" style={{ margin: 0, fontSize: '14px', color: theme.muted, lineHeight: 1.45 }}>
                   {stats.topRoaster
                     ? <>Tostador protagonista: <strong style={{ color: theme.ink }}>{stats.topRoaster.name}</strong> ({stats.topRoaster.count} tazas).</>
-                    : <>Tus granos viajaron desde {Math.max(1, stats.uniqueOrigins)} {stats.uniqueOrigins === 1 ? 'origen' : 'orígenes'} hasta tu molino.</>}
+                    : <>Tus cosechas viajaron desde {Math.max(1, stats.uniqueOrigins)} {stats.uniqueOrigins === 1 ? 'origen' : 'orígenes'} hasta tu barra.</>}
                 </p>
 
-                <div className="bt-wrapped-enter-delay" style={{
+                <div className="bt-w-r4" style={{
                   display: 'flex',
                   flexWrap: 'wrap',
                   gap: '8px 16px',
-                  paddingTop: '12px',
+                  paddingTop: '10px',
                   borderTop: `1px solid ${theme.hairline}`,
-                  fontSize: '12.5px',
+                  fontSize: '12px',
                   fontFamily: 'var(--font-mono)'
                 }}>
                   {(stats.originsList.length > 0 ? stats.originsList : [{ name: 'Especialidad', count: stats.totalBrews }]).map((orig, idx) => (
@@ -879,22 +996,28 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
               </div>
             )}
 
-            {/* SLIDE 5: ADN SENSORIAL — ALABASTER CREAM POSTER */}
+            {/* SLIDE 5: ADN SENSORIAL — ALABASTER BOTANICAL STICKERS */}
             {slide === 5 && (
-              <div className="bt-wrapped-enter" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em' }}>
+              <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ position: 'absolute', right: '-8px', top: '-12px', pointerEvents: 'none' }}>
+                  <BotanicalTastingWheel color={theme.accent} secondary={theme.ink} />
+                </div>
+
+                <div className="bt-w-r1" style={{ fontSize: '10.5px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.12em' }}>
                   05 · ADN SENSORIAL
                 </div>
-                <h2 id="wrapped-stage-title" style={{ margin: 0, fontSize: 'clamp(2rem, 7.5vw, 2.75rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.04 }}>
+
+                <h2 id="wrapped-stage-title" className="bt-w-r2" style={{ margin: 0, fontSize: 'clamp(2rem, 7.6vw, 2.75rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.04, maxWidth: '14ch' }}>
                   {stats.dominantProfile}
                 </h2>
-                <div className="bt-wrapped-enter-delay" style={{ display: 'flex', flexWrap: 'wrap', gap: '9px' }}>
+
+                <div className="bt-w-r3" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', padding: '4px 0' }}>
                   {(stats.topFlavorNotes.length > 0 ? stats.topFlavorNotes : ['Dulzor limpio', 'Caramelo', 'Cítricos', 'Cacao']).map((note, idx) => {
                     const styles = [
-                      { bg: '#0B0F10', fg: '#F4EFE6', border: 'none' },
-                      { bg: '#85CED1', fg: '#091315', border: 'none' },
-                      { bg: '#B93524', fg: '#F4EFE6', border: 'none' },
-                      { bg: 'transparent', fg: '#0B0F10', border: `1.5px solid ${theme.ink}` }
+                      { bg: '#0B0F10', fg: '#F4EFE6', border: 'none', rot: '-1.5deg' },
+                      { bg: '#85CED1', fg: '#091315', border: 'none', rot: '1.2deg' },
+                      { bg: '#B33020', fg: '#F4EFE6', border: 'none', rot: '-1deg' },
+                      { bg: 'transparent', fg: '#0B0F10', border: `1.5px solid ${theme.ink}`, rot: '1.4deg' }
                     ];
                     const st = styles[idx % styles.length];
                     return (
@@ -907,7 +1030,9 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
                           color: st.fg,
                           border: st.border,
                           fontSize: '14px',
-                          fontWeight: 800
+                          fontWeight: 800,
+                          transform: `rotate(${st.rot})`,
+                          boxShadow: st.bg !== 'transparent' ? '0 10px 24px rgba(11, 15, 16, 0.14)' : 'none'
                         }}
                       >
                         {note}
@@ -915,7 +1040,8 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
                     );
                   })}
                 </div>
-                <div style={{
+
+                <div className="bt-w-r4" style={{
                   display: 'grid',
                   gridTemplateColumns: '1fr 1fr',
                   gap: '14px',
@@ -934,96 +1060,136 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
               </div>
             )}
 
-            {/* SLIDE 6: TU MEJOR TAZA — GALLERY OBSIDIAN */}
+            {/* SLIDE 6: CUMBRE DEL AÑO — PRINT-PROOF CROP MARKS GALLERY */}
             {slide === 6 && (
-              <div className="bt-wrapped-enter" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em', color: theme.accent }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div className="bt-w-r1" style={{ fontSize: '10.5px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.12em', color: theme.accent }}>
                   06 · CUMBRE DEL AÑO
                 </div>
-                <div style={{
-                  padding: '22px 18px',
-                  borderRadius: '18px',
-                  border: `1px solid ${theme.hairline}`,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px'
-                }}>
+
+                <div
+                  className="bt-w-r2"
+                  style={{
+                    position: 'relative',
+                    padding: '26px 20px',
+                    border: `1px solid ${theme.hairline}`,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px'
+                  }}
+                >
+                  {/* 4 Architectural Print Crop Marks */}
+                  {[
+                    { top: '-1px', left: '-1px', borderTop: `2.5px solid ${theme.accent}`, borderLeft: `2.5px solid ${theme.accent}` },
+                    { top: '-1px', right: '-1px', borderTop: `2.5px solid ${theme.accent}`, borderRight: `2.5px solid ${theme.accent}` },
+                    { bottom: '-1px', left: '-1px', borderBottom: `2.5px solid ${theme.accent}`, borderLeft: `2.5px solid ${theme.accent}` },
+                    { bottom: '-1px', right: '-1px', borderBottom: `2.5px solid ${theme.accent}`, borderRight: `2.5px solid ${theme.accent}` }
+                  ].map((corner, i) => (
+                    <span
+                      key={i}
+                      aria-hidden="true"
+                      style={{ position: 'absolute', width: '14px', height: '14px', pointerEvents: 'none', ...corner }}
+                    />
+                  ))}
+
                   {stats.bestCup?.isFavorite && (
-                    <span style={{
-                      alignSelf: 'flex-start',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      padding: '4px 10px',
-                      borderRadius: '999px',
-                      background: theme.accent,
-                      color: theme.accentInk,
-                      fontSize: '10.5px',
-                      fontFamily: 'var(--font-mono)',
-                      fontWeight: 800
-                    }}>
+                    <span
+                      className="bt-wrapped-shimmer"
+                      style={{
+                        alignSelf: 'flex-start',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '4px 11px',
+                        borderRadius: '999px',
+                        background: theme.accent,
+                        color: theme.accentInk,
+                        fontSize: '10.5px',
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 800
+                      }}
+                    >
                       <Star size={11} fill="currentColor" aria-hidden="true" />
                       <span>RECETA OFICIAL</span>
                     </span>
                   )}
-                  <h2 id="wrapped-stage-title" style={{ margin: 0, fontSize: 'clamp(1.8rem, 7vw, 2.4rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.06 }}>
+
+                  <h2 id="wrapped-stage-title" style={{ margin: 0, fontSize: 'clamp(1.85rem, 7.2vw, 2.5rem)', fontFamily: 'var(--font-heading)', lineHeight: 1.05 }}>
                     {stats.bestCup?.name || 'Cosecha de Especialidad'}
                   </h2>
-                  <p style={{ margin: 0, fontSize: '14px', color: theme.muted }}>
+
+                  <p style={{ margin: 0, fontSize: '14px', color: theme.muted, fontFamily: 'var(--font-mono)' }}>
                     {[stats.bestCup?.origin, stats.bestCup?.method, stats.bestCup?.grind].filter(Boolean).join(' · ')}
                   </p>
-                  <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', paddingTop: '12px', borderTop: `1px solid ${theme.hairline}` }}>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '28px', fontWeight: 800, color: theme.accent }}>
-                      {stats.bestCup?.sca ? `SCA ${stats.bestCup.sca}` : `${stats.bestCup?.rating || 5}/5`}
+
+                  <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', paddingTop: '14px', borderTop: `1px solid ${theme.hairline}` }}>
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '34px', fontWeight: 800, color: theme.accent, lineHeight: 1 }}>
+                      {stats.bestCup?.sca ? `SCA ${stats.bestCup.sca}` : `${stats.bestCup?.rating || 5}/5 ★`}
                     </span>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: theme.muted }}>
+                    <em style={{ fontFamily: SERIF_ITALIC, fontStyle: 'italic', fontSize: '14px', color: theme.muted }}>
                       {stats.bestCup?.brew_time || 'Calibración estrella'}
-                    </span>
+                    </em>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* SLIDE 7: ARQUETIPO + TARJETA 3D COMPARTIBLE */}
+            {/* SLIDE 7: ARQUETIPO + HOLOGRAPHIC PASSPORT COLLECTOR CARD 3D */}
             {slide === 7 && (
-              <div className="bt-wrapped-enter" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} data-wrapped-interactive="true">
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em', color: theme.accent }}>
-                  07 · TU ARQUETIPO {stats.activeMode === 'year' ? '2026' : ''}
+              <div className="bt-w-r1" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} data-wrapped-interactive="true">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '10.5px', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em', color: theme.accent }}>
+                  <span>07 · PASAPORTE BARISTA</span>
+                  <span>BT-27 · Nº 001</span>
                 </div>
 
-                {/* Tiltable Holographic 3D Card */}
+                {/* Tiltable Iridescent Holographic 3D Collector Card */}
                 <div
                   onPointerMove={onCardPointerMove}
                   onPointerLeave={() => setCardTilt({ rx: 0, ry: 0, gx: 50, gy: 35 })}
-                  style={{ perspective: '900px' }}
+                  style={{ perspective: '950px' }}
                 >
                   <div
+                    className="bt-wrapped-shimmer"
                     style={{
                       position: 'relative',
                       overflow: 'hidden',
-                      padding: '20px',
+                      padding: '22px 20px',
                       borderRadius: '20px',
                       background: `linear-gradient(155deg, ${activeCardTheme.surface} 0%, ${activeCardTheme.bg} 100%)`,
                       border: `1.5px solid ${activeCardTheme.highlightBorder}`,
                       color: activeCardTheme.ink,
                       transform: `rotateX(${cardTilt.rx}deg) rotateY(${cardTilt.ry}deg)`,
                       transition: 'transform 140ms ease-out',
-                      boxShadow: '0 24px 60px rgba(0,0,0,0.45)'
+                      boxShadow: '0 26px 64px rgba(0, 0, 0, 0.52)'
                     }}
                   >
+                    {/* Fine passport dot texture */}
                     <div
                       aria-hidden="true"
                       style={{
                         position: 'absolute',
                         inset: 0,
-                        background: `radial-gradient(circle at ${cardTilt.gx}% ${cardTilt.gy}%, rgba(255,255,255,0.18), transparent 55%)`,
+                        backgroundImage: `radial-gradient(${activeCardTheme.border} 1px, transparent 1px)`,
+                        backgroundSize: '14px 14px',
+                        opacity: 0.45,
+                        pointerEvents: 'none'
+                      }}
+                    />
+                    {/* Prismatic foil reflection following cursor / touch */}
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: `radial-gradient(circle at ${cardTilt.gx}% ${cardTilt.gy}%, rgba(133, 206, 209, 0.24), rgba(240, 100, 73, 0.12) 28%, transparent 58%)`,
+                        mixBlendMode: 'screen',
                         pointerEvents: 'none'
                       }}
                     />
                     <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                         <span style={{
-                          padding: '3px 9px',
+                          padding: '3px 10px',
                           borderRadius: '999px',
                           background: activeCardTheme.accent,
                           color: activeCardTheme.accentInk,
@@ -1036,7 +1202,7 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
                         <Sparkles size={14} style={{ color: activeCardTheme.accent }} aria-hidden="true" />
                       </div>
 
-                      <h2 id="wrapped-stage-title" style={{ margin: 0, fontSize: '1.65rem', fontFamily: 'var(--font-heading)', lineHeight: 1.06 }}>
+                      <h2 id="wrapped-stage-title" style={{ margin: 0, fontSize: '1.7rem', fontFamily: 'var(--font-heading)', lineHeight: 1.05 }}>
                         {stats.archetype?.title || 'Barista de Autor'}
                       </h2>
                       <p style={{ margin: 0, fontSize: '13px', color: activeCardTheme.muted, lineHeight: 1.45 }}>
