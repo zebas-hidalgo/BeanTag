@@ -4,14 +4,16 @@ import {
   Minus, Plus, Coffee, CheckCircle2, AlertTriangle, Lock, Zap, Unlock, Droplet,
   BookmarkPlus, Sliders, Check, Snowflake, Scale, RotateCcw, Trophy
 } from 'lucide-react';
-import { apiUrl } from '../utils/api';
+import { apiUrl, apiFetchJson } from '../utils/api';
+import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe } from '../utils/aiRecipeCache';
+import AiBrewLoader from './AiBrewLoader';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { GRINDERS, getGrinderConfig } from '../utils/grinders';
 import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { computeSensoryCorrection } from '../utils/sensoryTuner';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
-import { MethodIcon } from './icons/CoffeeIcons';
+import { MethodIcon, MethodStudioBadge } from './icons/CoffeeIcons';
 import StickerShareModal from './StickerShareModal';
 import {
   DEFAULT_CARD_STYLE,
@@ -190,11 +192,17 @@ export default function QuickBrewView({
   const doseInG = doseOverride !== null ? doseOverride : computedDoseG;
 
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
   const [aiRecipe, setAiRecipe] = useState(() => initialDraft?.aiRecipe || null);
   const [recipeSpecKey, setRecipeSpecKey] = useState(() => initialDraft?.recipeSpecKey || '');
   const [cupStyle, setCupStyle] = useState(() => initialDraft?.cupStyle || 'balanced'); // 'clarity' | 'balanced' | 'body'
   const [brewMode, setBrewMode] = useState(() => initialDraft?.brewMode || 'hot'); // 'hot' | 'iced'
   const [brewOpen, setBrewOpen] = useState(false);
+  const aiAbortRef = useRef(null);
+
+  useEffect(() => () => {
+    if (aiAbortRef.current) aiAbortRef.current.abort();
+  }, []);
 
   const currentSpecKey = `${method}|${grinder}|${targetWaterMl}|${doseOverride === null ? 'auto' : doseInG}|${cupStyle}|${isEspresso ? 'hot' : brewMode}`;
   const isRecipeStale = Boolean(aiRecipe && recipeSpecKey && recipeSpecKey !== currentSpecKey);
@@ -421,8 +429,10 @@ export default function QuickBrewView({
 
       const groqKey = (localStorage.getItem('groq-key') || '').trim();
       const token = localStorage.getItem('beantag-token');
-      const res = await fetch(apiUrl('api/ai/scan-bag'), {
+      const data = await apiFetchJson('api/ai/scan-bag', {
         method: 'POST',
+        timeoutMs: 25000,
+        retries: 0,
         headers: {
           'Content-Type': 'application/json',
           'x-ai-provider': 'groq',
@@ -430,11 +440,8 @@ export default function QuickBrewView({
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(groqKey ? { 'x-groq-key': groqKey } : {})
         },
-        body: JSON.stringify({ imageBase64: base64Data, mimeType: mimeType || 'image/jpeg' })
+        body: { imageBase64: base64Data, mimeType: mimeType || 'image/jpeg' }
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudo leer la tarjeta.');
 
       setBean({
         name: data.name || '',
@@ -458,23 +465,70 @@ export default function QuickBrewView({
     }
   };
 
-  const handleGenerateRecipe = async () => {
+  const handleCancelGenerateRecipe = () => {
+    if (aiAbortRef.current) {
+      aiAbortRef.current.abort();
+      aiAbortRef.current = null;
+    }
+    setAiLoading(false);
+  };
+
+  const handleGenerateRecipe = async (forceRefresh = false) => {
+    const effectiveMode = isEspresso ? 'hot' : brewMode;
+    const waterProfileId = getStoredWaterProfile();
+    const cacheKey = buildRecipeCacheKey({
+      beanName: bean.name || 'Café de Especialidad',
+      origin: bean.origin || '',
+      roast: bean.roast_level || 'Medio',
+      process: bean.process || '',
+      method,
+      grinder,
+      dose: doseOverride === null ? 0 : doseInG,
+      water: targetWaterMl,
+      cupStyle,
+      brewMode: effectiveMode,
+      waterProfile: waterProfileId
+    });
+
+    if (!forceRefresh) {
+      const cached = getCachedRecipe(cacheKey);
+      if (cached) {
+        setAiError('');
+        setAiRecipe(cached);
+        setRecipeSpecKey(currentSpecKey);
+        setSavedRecipeId(null);
+        setTunerPreview(null);
+        setQuickTasteId(null);
+        setTimeout(() => {
+          resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 80);
+        return;
+      }
+    }
+
+    if (aiAbortRef.current) aiAbortRef.current.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+
     const groqKey = (localStorage.getItem('groq-key') || '').trim();
-    const rawGroqModel = localStorage.getItem('groq-model');
-    const groqModel = (!rawGroqModel || rawGroqModel.includes('llama')) ? 'openai/gpt-oss-120b' : rawGroqModel;
+    const rawGroqModel = (localStorage.getItem('groq-model') || '').trim();
     const token = localStorage.getItem('beantag-token');
     setAiLoading(true);
+    setAiError('');
+
     try {
-      const res = await fetch(apiUrl('api/recommend-recipe'), {
+      const data = await apiFetchJson('api/recommend-recipe', {
         method: 'POST',
+        signal: controller.signal,
+        timeoutMs: 16000,
+        retries: 1,
         headers: {
           'Content-Type': 'application/json',
-          'x-ai-provider': 'groq',
-          'x-ai-model': groqModel,
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(groqKey ? { 'x-groq-key': groqKey } : {})
+          ...(groqKey ? { 'x-groq-key': groqKey } : {}),
+          ...(rawGroqModel ? { 'x-groq-model': rawGroqModel } : {})
         },
-        body: JSON.stringify({
+        body: {
           batch_name: bean.name || 'Café de Especialidad',
           origin: bean.origin || 'Origen Especialidad',
           producer: bean.producer,
@@ -492,13 +546,14 @@ export default function QuickBrewView({
           optimize_min_dose: doseOverride === null,
           dose_in_g: doseInG,
           cup_style: cupStyle,
-          brew_mode: isEspresso ? 'hot' : brewMode,
-          water_profile_id: getStoredWaterProfile(),
-          grinder
-        })
+          brew_mode: effectiveMode,
+          water_profile_id: waterProfileId,
+          grinder,
+          force_refresh: Boolean(forceRefresh)
+        }
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Error al generar receta.');
+      if (controller.signal.aborted) return;
+      setCachedRecipe(cacheKey, data);
       setAiRecipe(data);
       setRecipeSpecKey(currentSpecKey);
       setSavedRecipeId(null);
@@ -508,9 +563,15 @@ export default function QuickBrewView({
         resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 80);
     } catch (err) {
-      if (showToast) showToast(err.message || 'Error al generar la receta.', { type: 'error', duration: 4000 });
+      if (err?.isAbort) return;
+      const msg = err?.message || 'Error al generar la receta.';
+      setAiError(msg);
+      if (showToast) showToast(msg, { type: 'error', duration: 3500 });
     } finally {
-      setAiLoading(false);
+      if (aiAbortRef.current === controller) {
+        aiAbortRef.current = null;
+        setAiLoading(false);
+      }
     }
   };
 
@@ -602,13 +663,18 @@ export default function QuickBrewView({
       ratio: aiRecipe.ratio || `1:${activeMethodObj.baseRatio}`,
       temperature: parseFloat(String(aiRecipe.temperature || 93).replace(/[^0-9.]/g, '')) || 93,
       brew_time: aiRecipe.brew_time || '3:00 min',
+      brew_mode: aiRecipe.brew_mode || (isEspresso ? 'hot' : brewMode),
+      ice_g: aiRecipe.ice_g ?? null,
+      hot_water_g: aiRecipe.hot_water_g ?? null,
+      _source: aiRecipe._source || null,
+      _model: aiRecipe._model || null,
       grinder_id: grinder,
       active_grinder_dial: aiRecipe.active_grinder_dial || null,
       grind: aiRecipe.active_grinder_dial?.dial || aiRecipe.grind || '',
       pours: aiRecipe.pours || [],
       notes: aiRecipe.notes || ''
     };
-  }, [aiRecipe, doseOverride, method, doseInG, targetWaterMl, activeMethodObj.baseRatio, grinder]);
+  }, [aiRecipe, doseOverride, method, doseInG, targetWaterMl, activeMethodObj.baseRatio, grinder, isEspresso, brewMode]);
 
   const renderExportCard = async (
     styleId = shareTemplate,
@@ -1198,22 +1264,71 @@ export default function QuickBrewView({
       <button
         type="button"
         disabled={aiLoading}
-        onClick={handleGenerateRecipe}
+        onClick={() => handleGenerateRecipe(false)}
         className="barista-btn-primary"
-        style={{ width: '100%', minHeight: '48px', fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '16px' }}
+        style={{ width: '100%', minHeight: '48px', fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: (aiLoading || aiError) ? '8px' : '16px' }}
       >
         {aiLoading ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
         <span>{aiLoading ? 'Calculando receta con IA…' : 'Generar Receta Recomendada (IA)'}</span>
       </button>
 
+      {(aiLoading || aiError) && (
+        <div style={{ marginBottom: '16px' }}>
+          <AiBrewLoader
+            loading={aiLoading}
+            method={method}
+            error={aiError}
+            onCancel={handleCancelGenerateRecipe}
+            onRetry={() => handleGenerateRecipe(true)}
+            onUseChampion={() => {
+              if (sortedFamousRecipes[0]) handleApplyFamousRecipe(sortedFamousRecipes[0]);
+              setAiError('');
+            }}
+          />
+        </div>
+      )}
+
       {/* 3. Resultado IA (Hoja editorial continua, elevación tonal sin ruido de bordes) */}
       {aiRecipe && syntheticRecipe && (
-        <section ref={resultRef} className="bt-editorial-sheet soft-fade-in">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-            <h3 className="bt-section-title" style={{ margin: 0 }}>Receta Recomendada</h3>
-            <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', padding: '3px 9px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)', color: 'var(--accent-text)', fontWeight: 700 }}>
-              {aiRecipe._model || 'Barista IA'}
-            </span>
+        <section ref={resultRef} className="bt-editorial-sheet soft-fade-in" style={{ opacity: aiLoading ? 0.55 : 1, transition: 'opacity 180ms ease' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <MethodStudioBadge method={method} size={42} />
+              <h3 className="bt-section-title" style={{ margin: 0 }}>Receta Recomendada</h3>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              {(aiRecipe._localCache || aiRecipe._cache === 'HIT') && (
+                <button
+                  type="button"
+                  disabled={aiLoading}
+                  onClick={() => handleGenerateRecipe(true)}
+                  style={{
+                    fontSize: '11px',
+                    fontFamily: 'var(--font-mono)',
+                    padding: '3px 9px',
+                    borderRadius: 'var(--r-pill)',
+                    background: 'var(--fill)',
+                    color: 'var(--ink-2)',
+                    border: '1px solid var(--line)',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  En caché · Recalcular
+                </button>
+              )}
+              <span style={{
+                fontSize: '11px',
+                fontFamily: 'var(--font-mono)',
+                padding: '3px 9px',
+                borderRadius: 'var(--r-pill)',
+                background: aiRecipe._source === 'barista_fallback' ? 'var(--warn-bg)' : 'var(--accent-bg)',
+                color: aiRecipe._source === 'barista_fallback' ? 'var(--warn-text)' : 'var(--accent-text)',
+                fontWeight: 700
+              }}>
+                {aiRecipe._source === 'barista_fallback' ? 'Motor Barista Local' : (aiRecipe._model || 'Barista IA')}
+              </span>
+            </div>
           </div>
 
           {isRecipeStale && (
@@ -1237,7 +1352,7 @@ export default function QuickBrewView({
               <button
                 type="button"
                 disabled={aiLoading}
-                onClick={handleGenerateRecipe}
+                onClick={() => handleGenerateRecipe(true)}
                 style={{
                   minHeight: '44px',
                   padding: '6px 14px',

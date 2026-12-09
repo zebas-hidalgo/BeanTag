@@ -5,6 +5,7 @@ import { getRoast, roastStyle } from '../utils/roast';
 import { getScaIcon, getScaColorForNote, stripEmojis, cleanNotesString } from '../utils/scaIcons';
 import { groupRackSlots, formatRackPositions } from '../utils/rackLocation';
 import { MethodIcon } from './icons/CoffeeIcons';
+import ThemedArt from './ThemedArt';
 
 const TubeRacksView = lazy(() => import('./TubeRacksView'));
 const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
@@ -308,10 +309,20 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
               </button>
             </div>
           ) : filteredBatches.length === 0 ? (
-            <div className="candy-card static" style={{ textAlign: 'center', padding: '40px 20px', borderStyle: 'dashed', backgroundColor: 'var(--bg-card)', borderRadius: 'var(--r-tile)' }}>
-              <div style={{ fontSize: '38px', marginBottom: '10px', color: 'var(--color-text-muted)' }}>
-                {showFinished ? <Flag size={32} /> : <Snowflake size={32} />}
-              </div>
+            <div className="candy-card static" style={{ textAlign: 'center', padding: '32px 20px', borderStyle: 'dashed', backgroundColor: 'var(--bg-card)', borderRadius: 'var(--r-tile)' }}>
+              {showFinished ? (
+                <div style={{ fontSize: '38px', marginBottom: '10px', color: 'var(--color-text-muted)' }}>
+                  <Flag size={32} />
+                </div>
+              ) : (
+                <ThemedArt
+                  src="art/empty-cava.webp"
+                  alt="Cava criogénica sin lotes todavía"
+                  aspectRatio="16 / 9"
+                  style={{ maxWidth: '280px', margin: '0 auto 14px', borderRadius: 'var(--r-tile)' }}
+                  fallback={<div style={{ fontSize: '38px', marginBottom: '10px', color: 'var(--color-text-muted)' }}><Snowflake size={32} /></div>}
+                />
+              )}
               <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '15px', textTransform: 'uppercase', margin: '0 0 6px 0', color: 'var(--color-text)' }}>
                 {!currentUser
                   ? 'Inicia sesión para ver tu cava'

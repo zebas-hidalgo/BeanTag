@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Mail, Lock, User, LogIn, UserPlus, Sparkles, AlertCircle, KeyRound } from 'lucide-react';
 import { apiUrl } from '../utils/api';
+import ThemedArt from './ThemedArt';
 
 export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
   const [mode, setMode] = useState('login'); // 'login' | 'register'
@@ -239,6 +240,14 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
             <X size={18} />
           </button>
         </div>
+
+        <ThemedArt
+          src="art/hero-auth-bar.webp"
+          alt="Barra de café de especialidad minimalista BeanTag"
+          aspectRatio="16 / 9"
+          scrim="bottom"
+          style={{ marginBottom: '14px', borderRadius: 'var(--r-tile)', maxHeight: '124px' }}
+        />
 
         {errorMsg && (
           <div style={{

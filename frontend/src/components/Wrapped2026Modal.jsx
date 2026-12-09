@@ -108,7 +108,7 @@ function getSlideBackdropConfig(slideIdx) {
       };
     case 6:
       return {
-        src: `${base}plate-01-obsidian-monolith.jpg`,
+        src: `${base}plate-06-summit-monolith.webp`,
         mirror: false,
         blur: false,
         scrim: 'linear-gradient(180deg, rgba(9,13,14,0.88) 0%, rgba(9,13,14,0.38) 54%, rgba(9,13,14,0.72) 100%)',
@@ -235,7 +235,8 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
       'plate-01-obsidian-monolith.jpg',
       'plate-02-aqua-pour.jpg',
       'plate-03-alabaster-ritual.jpg',
-      'plate-04-cereza-extraction.jpg'
+      'plate-04-cereza-extraction.jpg',
+      'plate-06-summit-monolith.webp'
     ].forEach((file) => {
       const img = new Image();
       img.src = `${base}${file}`;

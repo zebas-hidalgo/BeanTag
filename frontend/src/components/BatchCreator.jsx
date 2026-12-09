@@ -2,11 +2,21 @@ import React, { useState, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Save, X, ClipboardCopy, Camera, Sparkles, Loader2, Key, Scale } from 'lucide-react';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
-import { apiUrl } from '../utils/api';
+import { apiUrl, apiFetchJson } from '../utils/api';
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 
 const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
+
+function parseDecimal(val, fallback) {
+  const num = parseFloat(String(val ?? '').replace(',', '.'));
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function parseIntSafe(val, fallback) {
+  const num = parseInt(String(val ?? '').trim(), 10);
+  return Number.isFinite(num) ? num : fallback;
+}
 
 // Organized Official SCA / World Coffee Research (WCR) Flavor Wheel Structure (9 Main Categories)
 const SCA_FLAVOR_STRUCTURE = [
@@ -193,12 +203,14 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
   const [process, setProcess] = useState(batchToEdit ? batchToEdit.process || '' : '');
   const [roaster, setRoaster] = useState(batchToEdit ? batchToEdit.roaster || '' : '');
   const [notes, setNotes] = useState(getInitialNotes());
-  const [totalDoses, setTotalDoses] = useState(batchToEdit ? batchToEdit.total_doses : 12);
-  const [remainingDoses, setRemainingDoses] = useState(
-    batchToEdit && batchToEdit.remaining_doses !== undefined && batchToEdit.remaining_doses !== null
-      ? batchToEdit.remaining_doses
-      : (batchToEdit ? batchToEdit.total_doses : 12)
-  );
+  const initTotalTubes = batchToEdit ? Math.max(1, Math.min(999, parseIntSafe(batchToEdit.total_doses, 12))) : 12;
+  const initRemainingTubes = batchToEdit
+    ? Math.max(0, Math.min(initTotalTubes, parseIntSafe(batchToEdit.remaining_doses, initTotalTubes)))
+    : 12;
+  const [totalDoses, setTotalDoses] = useState(initTotalTubes);
+  const [totalDosesInput, setTotalDosesInput] = useState(String(initTotalTubes));
+  const [remainingDoses, setRemainingDoses] = useState(initRemainingTubes);
+  const [remainingDosesInput, setRemainingDosesInput] = useState(String(initRemainingTubes));
   const [doseWeight, setDoseWeight] = useState(batchToEdit ? batchToEdit.dose_weight || '20.0g' : '20.0g');
   const [storageType, setStorageType] = useState(batchToEdit ? (batchToEdit.storage_type || 'tubes') : 'tubes');
   const [bagWeight, setBagWeight] = useState(batchToEdit ? (batchToEdit.total_weight_g || 250) : 250);
@@ -225,6 +237,33 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
     }
   };
 
+  const applyTotalDoses = (nextRaw) => {
+    const nextTotal = Math.max(1, Math.min(999, parseIntSafe(nextRaw, 1)));
+    const prevTotal = Math.max(1, parseIntSafe(totalDoses, 1));
+    setTotalDoses(nextTotal);
+    setTotalDosesInput(String(nextTotal));
+    if (batchToEdit) {
+      const prevRem = Math.max(0, parseIntSafe(remainingDoses, 0));
+      const delta = nextTotal - prevTotal;
+      const nextRem = Math.max(0, Math.min(nextTotal, prevRem + delta));
+      setRemainingDoses(nextRem);
+      setRemainingDosesInput(String(nextRem));
+    } else {
+      setRemainingDoses(nextTotal);
+      setRemainingDosesInput(String(nextTotal));
+    }
+  };
+
+  const applyRemainingDoses = (nextRaw) => {
+    const nextRem = Math.max(0, Math.min(999, parseIntSafe(nextRaw, 0)));
+    setRemainingDoses(nextRem);
+    setRemainingDosesInput(String(nextRem));
+    if (nextRem > totalDoses) {
+      setTotalDoses(nextRem);
+      setTotalDosesInput(String(nextRem));
+    }
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -241,11 +280,26 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
       notes
     ].filter(Boolean).join(' | ');
 
-    const parsedDose = parseFloat(String(doseWeight).replace(',', '.'));
-    const parsedBag = parseFloat(String(bagWeight).replace(',', '.'));
+    const parsedDose = parseDecimal(doseWeight, NaN);
+    const parsedBag = parseDecimal(bagWeight, NaN);
     const doseWeightNum = (Number.isFinite(parsedDose) && parsedDose > 0) ? parsedDose : (storageType === 'bag' ? 18.0 : 20.0);
-    const totalWeightNum = storageType === 'bag' ? ((Number.isFinite(parsedBag) && parsedBag > 0) ? parsedBag : 250.0) : (parseInt(totalDoses, 10) * doseWeightNum);
-    const calculatedDoses = storageType === 'bag' ? Math.max(1, Math.round(totalWeightNum / doseWeightNum)) : parseInt(totalDoses, 10);
+
+    const rawTotalInput = totalDosesInput.trim() === '' ? totalDoses : parseIntSafe(totalDosesInput, totalDoses);
+    let safeTotalTubes = Math.max(1, Math.min(999, rawTotalInput));
+    const rawRemInput = remainingDosesInput.trim() === '' ? remainingDoses : parseIntSafe(remainingDosesInput, remainingDoses);
+    let safeRemainingTubes = Math.max(0, Math.min(999, rawRemInput));
+
+    if (batchToEdit && rawTotalInput !== totalDoses) {
+      safeRemainingTubes = Math.max(0, Math.min(safeTotalTubes, safeRemainingTubes + (safeTotalTubes - totalDoses)));
+    } else if (safeRemainingTubes > safeTotalTubes) {
+      if (rawRemInput !== remainingDoses) safeTotalTubes = safeRemainingTubes;
+      else safeRemainingTubes = safeTotalTubes;
+    }
+
+    const totalWeightNum = storageType === 'bag'
+      ? ((Number.isFinite(parsedBag) && parsedBag > 0) ? parsedBag : 250.0)
+      : Number((safeTotalTubes * doseWeightNum).toFixed(1));
+    const calculatedDoses = storageType === 'bag' ? Math.max(1, Math.round(totalWeightNum / doseWeightNum)) : safeTotalTubes;
 
     const payload = {
       name,
@@ -256,21 +310,18 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
       total_weight_g: totalWeightNum,
       storage_type: storageType,
       origin, roast_level: roastLevel, roast_date: roastDate, freeze_date: freezeDate,
-      sca_score: scaScore ? parseFloat(scaScore) : null
+      sca_score: scaScore ? parseDecimal(scaScore, null) : null
     };
 
     if (batchToEdit && storageType === 'bag') {
-      const remNum = parseFloat(remainingBagWeight);
-      if (!isNaN(remNum) && remNum >= 0) {
+      const remNum = parseDecimal(remainingBagWeight, NaN);
+      if (Number.isFinite(remNum) && remNum >= 0) {
         payload.remaining_weight_g = remNum;
         payload.remaining_doses = Math.max(0, Math.round(remNum / doseWeightNum));
       }
     } else if (batchToEdit && storageType === 'tubes') {
-      const remTubes = parseInt(remainingDoses, 10);
-      if (!isNaN(remTubes) && remTubes >= 0) {
-        payload.remaining_doses = remTubes;
-        payload.remaining_weight_g = remTubes * doseWeightNum;
-      }
+      payload.remaining_doses = safeRemainingTubes;
+      payload.remaining_weight_g = Number((safeRemainingTubes * doseWeightNum).toFixed(1));
     }
 
     const url = batchToEdit ? apiUrl(`api/batches/${batchToEdit.id}`) : apiUrl('api/batches');
@@ -315,7 +366,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
               id: createdId,
               name: name.trim(),
               roast_level: roastLevel,
-              remaining_doses: parseInt(totalDoses, 10) || 1
+              remaining_doses: calculatedDoses
             });
           } else {
             showToast('Lote creado con éxito.', { type: 'success', duration: 2500 });
@@ -362,24 +413,29 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(groqKey ? { 'x-groq-key': groqKey } : {})
       };
-      const res = await fetch(apiUrl('api/ai/scan-bag'), {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          imageBase64: compressed.base64Data,
-          mimeType: compressed.mimeType || 'image/jpeg'
-        })
-      });
-
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        if (res.status === 400 && /clave API/i.test(data.error || '')) {
+      let data;
+      try {
+        data = await apiFetchJson('api/ai/scan-bag', {
+          method: 'POST',
+          timeoutMs: 25000,
+          retries: 0,
+          headers,
+          body: {
+            imageBase64: compressed.base64Data,
+            mimeType: compressed.mimeType || 'image/jpeg'
+          }
+        });
+      } catch (scanErr) {
+        if (scanErr.status === 400 && /clave API/i.test(scanErr.message || '')) {
           setPendingScanFile(file);
           setShowApiKeyModal(true);
           return;
         }
-        const errorMsg = data.error || `Error ${res.status}: no fue posible analizar la imagen`;
-        if (showToast) showToast(`Error al escanear: ${errorMsg}`, { type: 'error', duration: 4000 });
+        if (showToast) showToast(`Error al escanear: ${scanErr.message || 'no fue posible analizar la imagen'}`, { type: 'error', duration: 4000 });
+        return;
+      }
+      if (data?.error) {
+        if (showToast) showToast(`Error al escanear: ${data.error}`, { type: 'error', duration: 4000 });
         return;
       }
 
@@ -511,7 +567,15 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '14px' }}>
                 <button
                   type="button"
-                  onClick={() => setStorageType('tubes')}
+                  onClick={() => {
+                    const safeTotal = Math.max(1, Math.min(999, parseIntSafe(totalDoses, 12)));
+                    const safeRem = Math.max(0, Math.min(safeTotal, parseIntSafe(remainingDoses, safeTotal)));
+                    setStorageType('tubes');
+                    setTotalDoses(safeTotal);
+                    setTotalDosesInput(String(safeTotal));
+                    setRemainingDoses(safeRem);
+                    setRemainingDosesInput(String(safeRem));
+                  }}
                   className={`btn-candy ${storageType === 'tubes' ? 'primary' : ''}`}
                   style={{ minHeight: '40px', padding: '8px', fontSize: '13px', fontWeight: 'bold' }}
                 >
@@ -529,35 +593,108 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
 
               {storageType === 'tubes' ? (
                 <>
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label className="barista-label">{batchToEdit ? 'Tubos Totales' : 'Cantidad de Tubos'}</label>
-                      <div className="mono-stepper compact" style={{ minHeight: '44px' }}>
-                        <button type="button" className="stepper-btn" aria-label="Reducir cantidad de tubos" style={{ minHeight: '44px', minWidth: '44px', fontSize: '18px' }} onClick={() => setTotalDoses(d => Math.max(1, d - 1))}>-</button>
-                        <div className="stepper-value" style={{ fontSize: '15px', fontWeight: 'bold' }}>{totalDoses}</div>
-                        <button type="button" className="stepper-btn" aria-label="Añadir tubo" style={{ minHeight: '44px', minWidth: '44px', fontSize: '18px' }} onClick={() => setTotalDoses(d => d + 1)}>+</button>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px', marginBottom: batchToEdit ? '12px' : 0 }}>
+                    <div className="form-group" style={{ minWidth: 0, marginBottom: 0 }}>
+                      <label htmlFor="bt-batchcreator-total-tubes" className="barista-label">{batchToEdit ? 'Tubos Totales' : 'Cantidad de Tubos'}</label>
+                      <div className="mono-stepper" style={{ minHeight: '44px' }}>
+                        <button
+                          type="button"
+                          className="stepper-btn"
+                          aria-label="Reducir cantidad de tubos"
+                          style={{ flex: '0 0 44px', minHeight: '44px', fontSize: '18px' }}
+                          onClick={() => applyTotalDoses(totalDoses - 1)}
+                        >
+                          -
+                        </button>
+                        <input
+                          id="bt-batchcreator-total-tubes"
+                          type="text"
+                          inputMode="numeric"
+                          aria-label={batchToEdit ? 'Tubos Totales' : 'Cantidad de Tubos'}
+                          className="stepper-value"
+                          value={totalDosesInput}
+                          onChange={(e) => setTotalDosesInput(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                          onBlur={() => applyTotalDoses(totalDosesInput === '' ? totalDoses : totalDosesInput)}
+                          style={{ flex: 1, minWidth: 0, width: '100%', padding: '0 4px', fontSize: '16px', fontWeight: 'bold' }}
+                        />
+                        <button
+                          type="button"
+                          className="stepper-btn"
+                          aria-label="Añadir tubo"
+                          style={{ flex: '0 0 44px', minHeight: '44px', fontSize: '18px' }}
+                          onClick={() => applyTotalDoses(totalDoses + 1)}
+                        >
+                          +
+                        </button>
                       </div>
                     </div>
-                    {batchToEdit && (
-                      <div className="form-group">
-                        <label className="barista-label">Tubos Restantes</label>
-                        <div className="mono-stepper compact" style={{ minHeight: '44px' }}>
-                          <button type="button" className="stepper-btn" aria-label="Reducir tubos restantes" style={{ minHeight: '44px', minWidth: '44px', fontSize: '18px' }} onClick={() => setRemainingDoses(d => Math.max(0, d - 1))}>-</button>
-                          <div className="stepper-value" style={{ fontSize: '15px', fontWeight: 'bold' }}>{remainingDoses}</div>
-                          <button type="button" className="stepper-btn" aria-label="Añadir tubo restante" style={{ minHeight: '44px', minWidth: '44px', fontSize: '18px' }} onClick={() => setRemainingDoses(d => d + 1)}>+</button>
+
+                    {batchToEdit ? (
+                      <div className="form-group" style={{ minWidth: 0, marginBottom: 0 }}>
+                        <label htmlFor="bt-batchcreator-rem-tubes" className="barista-label">Tubos Restantes</label>
+                        <div className="mono-stepper" style={{ minHeight: '44px' }}>
+                          <button
+                            type="button"
+                            className="stepper-btn"
+                            aria-label="Reducir tubos restantes"
+                            style={{ flex: '0 0 44px', minHeight: '44px', fontSize: '18px' }}
+                            onClick={() => applyRemainingDoses(remainingDoses - 1)}
+                          >
+                            -
+                          </button>
+                          <input
+                            id="bt-batchcreator-rem-tubes"
+                            type="text"
+                            inputMode="numeric"
+                            aria-label="Tubos Restantes"
+                            className="stepper-value"
+                            value={remainingDosesInput}
+                            onChange={(e) => setRemainingDosesInput(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                            onBlur={() => applyRemainingDoses(remainingDosesInput === '' ? remainingDoses : remainingDosesInput)}
+                            style={{ flex: 1, minWidth: 0, width: '100%', padding: '0 4px', fontSize: '16px', fontWeight: 'bold' }}
+                          />
+                          <button
+                            type="button"
+                            className="stepper-btn"
+                            aria-label="Añadir tubo restante"
+                            style={{ flex: '0 0 44px', minHeight: '44px', fontSize: '18px' }}
+                            onClick={() => applyRemainingDoses(remainingDoses + 1)}
+                          >
+                            +
+                          </button>
                         </div>
                       </div>
+                    ) : (
+                      <div className="form-group" style={{ minWidth: 0, marginBottom: 0 }}>
+                        <label htmlFor="bt-batchcreator-13" className="barista-label">Gramos por Tubo</label>
+                        <input id="bt-batchcreator-13" aria-label="Gramos por Tubo" className="candy-input" value={doseWeight} onChange={(e) => setDoseWeight(e.target.value)} type="text" inputMode="decimal" />
+                      </div>
                     )}
-                    <div className="form-group">
+                  </div>
+
+                  {batchToEdit && (
+                    <div className="form-group" style={{ marginBottom: 0 }}>
                       <label htmlFor="bt-batchcreator-13" className="barista-label">Gramos por Tubo</label>
                       <input id="bt-batchcreator-13" aria-label="Gramos por Tubo" className="candy-input" value={doseWeight} onChange={(e) => setDoseWeight(e.target.value)} type="text" inputMode="decimal" />
                     </div>
-                  </div>
-                  <div style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--color-crimson)', marginTop: '10px', textAlign: 'center' }}>
-                    {batchToEdit
-                      ? `Stock actual: ${remainingDoses} de ${totalDoses} tubos (${(remainingDoses * (parseFloat(doseWeight) || 20.0)).toFixed(0)}g restantes)`
-                      : `Inventario Inicial: ${(totalDoses * (parseFloat(doseWeight) || 20.0)).toFixed(0)}g en ${totalDoses} tubos`}
-                  </div>
+                  )}
+
+                  {(() => {
+                    const previewDoseG = Math.max(0.1, parseDecimal(doseWeight, 20.0));
+                    const previewTotal = totalDosesInput.trim() === ''
+                      ? totalDoses
+                      : Math.max(1, Math.min(999, parseIntSafe(totalDosesInput, totalDoses)));
+                    const previewRem = remainingDosesInput.trim() === ''
+                      ? remainingDoses
+                      : Math.max(0, Math.min(previewTotal, parseIntSafe(remainingDosesInput, remainingDoses)));
+                    return (
+                      <div style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--color-crimson)', marginTop: '10px', textAlign: 'center' }}>
+                        {batchToEdit
+                          ? `Stock actual: ${previewRem} de ${previewTotal} tubos (${(previewRem * previewDoseG).toFixed(0)}g restantes)`
+                          : `Inventario Inicial: ${(previewTotal * previewDoseG).toFixed(0)}g en ${previewTotal} tubos`}
+                      </div>
+                    );
+                  })()}
                 </>
               ) : (
                 <>

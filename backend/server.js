@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 // 1. Load environment variables immediately before initializing dependencies
 try { require('dotenv').config({ path: path.join(__dirname, '.env') }); } catch (e) {}
@@ -47,7 +48,8 @@ const {
   callGeminiWithRetry,
   callGroqWithRetry,
   callGeminiTts,
-  normalizeRecipe
+  normalizeRecipe,
+  RECIPE_RESPONSE_SCHEMA
 } = require('./aiEngine');
 const backendPkg = require('./package.json');
 
@@ -1062,6 +1064,16 @@ app.put('/api/batches/:id', async (req, res) => {
   if (!name) {
     return res.status(400).json({ error: 'El nombre del café es obligatorio' });
   }
+  const parseDecimal = (val) => {
+    if (val === undefined || val === null || val === '') return NaN;
+    const num = parseFloat(String(val).replace(',', '.'));
+    return Number.isFinite(num) ? num : NaN;
+  };
+  const parseIntStrict = (val) => {
+    if (val === undefined || val === null || val === '') return NaN;
+    const num = parseInt(String(val).trim(), 10);
+    return Number.isFinite(num) ? num : NaN;
+  };
   try {
     const db = await getDb();
     const current = await db.get('SELECT * FROM batches WHERE id = ?', req.params.id);
@@ -1074,37 +1086,65 @@ app.put('/api/batches/:id', async (req, res) => {
     }
     
     const safeProducer = (producer && String(producer).trim()) || current.producer || (roaster && String(roaster).trim()) || (origin && String(origin).trim()) || 'Especialidad';
-    const storageType = storage_type || current.storage_type || 'tubes';
-    const doseWeightNum = parseFloat(dose_weight) || (storageType === 'bag' ? 18.0 : 20.0);
+    const storageType = storage_type === 'bag' ? 'bag' : (storage_type === 'tubes' ? 'tubes' : (current.storage_type || 'tubes'));
+    const parsedDose = parseDecimal(dose_weight);
+    const currentDose = parseDecimal(current.dose_weight);
+    const doseWeightNum = Number.isFinite(parsedDose) && parsedDose > 0
+      ? parsedDose
+      : (Number.isFinite(currentDose) && currentDose > 0 ? currentDose : (storageType === 'bag' ? 18.0 : 20.0));
 
-    let newTotalWeight = total_weight_g !== undefined && total_weight_g !== null
-      ? parseFloat(total_weight_g)
-      : (current.total_weight_g || (doseWeightNum * (total_doses || current.total_doses || 12)));
+    const parsedTotalWeight = parseDecimal(total_weight_g);
+    const parsedRemWeight = parseDecimal(remaining_weight_g);
+    const parsedTotal = parseIntStrict(total_doses);
+    const parsedRemaining = parseIntStrict(remaining_doses);
 
-    let newRemainingWeight = remaining_weight_g !== undefined && remaining_weight_g !== null
-      ? parseFloat(remaining_weight_g)
-      : (current.remaining_weight_g !== null ? current.remaining_weight_g : newTotalWeight);
-
-    let newTotalDoses = total_doses !== undefined ? parseInt(total_doses, 10) : (current.total_doses || Math.max(1, Math.round(newTotalWeight / doseWeightNum)));
-    let newRemaining = remaining_doses !== undefined ? parseInt(remaining_doses, 10) : current.remaining_doses;
+    let newTotalWeight;
+    let newRemainingWeight;
+    let newTotalDoses;
+    let newRemaining;
 
     if (storageType === 'bag') {
-      newTotalDoses = Math.max(1, Math.round(newTotalWeight / doseWeightNum));
-      newRemaining = Math.max(0, Math.round(newRemainingWeight / doseWeightNum));
-    } else {
-      if (remaining_doses !== undefined && remaining_doses !== null && !isNaN(parseInt(remaining_doses, 10))) {
-        newRemaining = Math.max(0, parseInt(remaining_doses, 10));
-      } else if (current.storage_type === 'bag') {
-        newRemaining = Math.min(newTotalDoses, Math.max(0, Math.round(newRemainingWeight / doseWeightNum)));
-      } else if (total_doses !== undefined && current.total_doses !== undefined && total_doses !== current.total_doses) {
-        const diff = (parseInt(total_doses, 10) || 0) - (current.total_doses || 0);
-        newRemaining = Math.max(0, (current.remaining_doses || 0) + diff);
+      const currentTotalW = Number.isFinite(Number(current.total_weight_g)) && Number(current.total_weight_g) > 0
+        ? Number(current.total_weight_g)
+        : 250;
+      newTotalWeight = Number.isFinite(parsedTotalWeight) && parsedTotalWeight > 0 ? parsedTotalWeight : currentTotalW;
+      const currentRemW = current.remaining_weight_g !== null && current.remaining_weight_g !== undefined && Number.isFinite(Number(current.remaining_weight_g))
+        ? Math.max(0, Number(current.remaining_weight_g))
+        : newTotalWeight;
+      newRemainingWeight = Number.isFinite(parsedRemWeight) && parsedRemWeight >= 0 ? parsedRemWeight : currentRemW;
+      if (newRemainingWeight > newTotalWeight) {
+        newTotalWeight = newRemainingWeight;
       }
-      newTotalWeight = doseWeightNum * newTotalDoses;
-      newRemainingWeight = doseWeightNum * newRemaining;
+      newTotalDoses = Math.max(1, Math.round(newTotalWeight / doseWeightNum));
+      newRemaining = Math.max(0, Math.min(newTotalDoses, Math.round(newRemainingWeight / doseWeightNum)));
+    } else {
+      const currentTotal = Math.max(1, parseIntStrict(current.total_doses) || 12);
+      const currentRem = Math.max(0, Number.isFinite(parseIntStrict(current.remaining_doses)) ? parseIntStrict(current.remaining_doses) : currentTotal);
+      newTotalDoses = Number.isFinite(parsedTotal) && parsedTotal > 0 ? Math.min(999, parsedTotal) : currentTotal;
+
+      if (Number.isFinite(parsedRemaining)) {
+        newRemaining = Math.max(0, Math.min(999, parsedRemaining));
+      } else if (current.storage_type === 'bag') {
+        const refWeight = Number.isFinite(parsedRemWeight) && parsedRemWeight >= 0
+          ? parsedRemWeight
+          : Math.max(0, Number(current.remaining_weight_g) || 0);
+        newRemaining = Math.min(newTotalDoses, Math.max(0, Math.round(refWeight / doseWeightNum)));
+      } else if (newTotalDoses !== currentTotal) {
+        const diff = newTotalDoses - currentTotal;
+        newRemaining = Math.max(0, Math.min(newTotalDoses, currentRem + diff));
+      } else {
+        newRemaining = currentRem;
+      }
+
+      if (newRemaining > newTotalDoses) {
+        newTotalDoses = newRemaining;
+      }
+      newTotalWeight = Number((doseWeightNum * newTotalDoses).toFixed(1));
+      newRemainingWeight = Number((doseWeightNum * newRemaining).toFixed(1));
     }
 
-    const scaScoreNum = (sca_score !== undefined && sca_score !== null && sca_score !== '' && !isNaN(parseFloat(sca_score))) ? parseFloat(sca_score) : null;
+    const parsedSca = parseDecimal(sca_score);
+    const scaScoreNum = Number.isFinite(parsedSca) ? parsedSca : null;
 
     await db.run(
       `UPDATE batches 
@@ -1115,7 +1155,13 @@ app.put('/api/batches/:id', async (req, res) => {
       [name, safeProducer, altitude, variety, process, roaster, roaster_notes, `${doseWeightNum.toFixed(1)}g`, newTotalDoses, newRemaining, origin, roast_level, roast_date, freeze_date, newTotalWeight, newRemainingWeight, scaScoreNum, storageType, req.params.id]
     );
     await reconcileRackSlotsForBatch(db, req.params.id, newRemaining, storageType);
-    res.json({ success: true, remaining_doses: newRemaining, remaining_weight_g: newRemainingWeight });
+    res.json({
+      success: true,
+      total_doses: newTotalDoses,
+      remaining_doses: newRemaining,
+      total_weight_g: newTotalWeight,
+      remaining_weight_g: newRemainingWeight
+    });
   } catch (err) {
     return sendServerError(res, 'batches/update', err, 'Error al actualizar el lote.');
   }
@@ -2091,8 +2137,110 @@ const aiTtsRateLimit = createAiRateLimiter({ windowMs: 60 * 1000, max: 40 });
 const ttsCache = new Map();
 const TTS_CACHE_MAX = 100;
 
+// Deterministic LRU Recipe Cache (30 min TTL, max 300 entries) + Single-flight in-progress Map
+const recipeCache = new Map();
+const RECIPE_CACHE_MAX = 300;
+const RECIPE_CACHE_TTL_MS = 30 * 60 * 1000;
+const inFlightRecipes = new Map();
+
+// Lightweight circuit breaker per provider (2 consecutive failures -> 45s cooldown)
+const providerHealth = {
+  groq: { failures: 0, openUntil: 0 },
+  gemini: { failures: 0, openUntil: 0 }
+};
+
+function isProviderHealthy(name) {
+  const st = providerHealth[name];
+  if (!st) return true;
+  if (st.openUntil > Date.now()) return false;
+  if (st.openUntil > 0 && st.openUntil <= Date.now()) {
+    st.openUntil = 0;
+    st.failures = 0;
+  }
+  return true;
+}
+
+function recordProviderSuccess(name) {
+  if (!providerHealth[name]) return;
+  providerHealth[name].failures = 0;
+  providerHealth[name].openUntil = 0;
+}
+
+function recordProviderFailure(name, err) {
+  const st = providerHealth[name];
+  if (!st) return;
+  // Do not penalize server health for client-supplied bad key (401/403)
+  if (err && (err.status === 401 || err.status === 403)) return;
+  st.failures += 1;
+  if (st.failures >= 2 || err?.status === 429) {
+    st.openUntil = Date.now() + 45 * 1000;
+  }
+}
+
+function buildRecipeCacheKey(userId, params) {
+  const d = params.days_since_roast;
+  const daysBucket = d === null || d === undefined ? 'none' : (d < 7 ? 'fresh' : d <= 28 ? 'peak' : d <= 45 ? 'mature' : 'aged');
+  const burrFamily = params.grinder === 'ode_gen2' ? 'flat' : 'conical';
+  const recents = Array.isArray(params.recent_brews)
+    ? params.recent_brews.map(r => `${r.method || ''}|${r.grind || ''}|${r.sensory_extraction || ''}|${r.brew_time || ''}`).join(';')
+    : '';
+  const payload = JSON.stringify([
+    userId || 'anon',
+    params.batch_name || '',
+    params.origin || '',
+    params.variety || '',
+    params.process || '',
+    params.altitude || '',
+    params.roast_level || '',
+    params.roaster_notes || '',
+    params.is_frozen ? 1 : 0,
+    daysBucket,
+    params.method || '',
+    params.dose_in_g || 0,
+    params.target_water_g || 0,
+    params.cup_style || 'balanced',
+    params.brew_mode || 'hot',
+    params.water_profile_id || 'soft',
+    params.optimize_min_dose ? 1 : 0,
+    params.cups || 1,
+    params.chamber_max_g || 0,
+    params.bypass_water_g || 0,
+    burrFamily,
+    recents
+  ]);
+  return crypto.createHash('sha1').update(payload).digest('hex').slice(0, 24);
+}
+
+function getCachedAiRecipe(key) {
+  const entry = recipeCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > RECIPE_CACHE_TTL_MS) {
+    recipeCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order
+  recipeCache.delete(key);
+  recipeCache.set(key, entry);
+  return entry.data;
+}
+
+function setCachedAiRecipe(key, data) {
+  if (!data || typeof data !== 'object') return;
+  if (recipeCache.size >= RECIPE_CACHE_MAX) {
+    const oldest = recipeCache.keys().next().value;
+    if (oldest !== undefined) recipeCache.delete(oldest);
+  }
+  recipeCache.set(key, { ts: Date.now(), data });
+}
+
 function hasUsefulAiKeys(obj, keys) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+  if (Array.isArray(keys) && keys.includes('pours')) {
+    const hasPours = Array.isArray(obj.pours) && obj.pours.length >= 1;
+    const hasMicrons = Number.isFinite(Number(obj.grind_microns));
+    const hasTemp = Number.isFinite(Number(obj.temperature));
+    return hasPours && hasMicrons && hasTemp;
+  }
   return keys.some((k) => {
     const v = obj[k];
     if (Array.isArray(v)) return v.length > 0;
@@ -2114,16 +2262,16 @@ function getAiConfig(req) {
   const groqKey = clientGroqKey || cleanKeyValue(process.env.GROQ_API_KEY);
   const geminiKey = clientGeminiKey || cleanKeyValue(process.env.GEMINI_API_KEY);
 
-  // System-wide default: prefer Groq whenever the server (or user) has a Groq API key configured
+  // Prefer Groq whenever a Groq API key is configured unless caller explicitly picks Gemini
   const rawProvider = cleanKeyValue(req.headers['x-ai-provider']) || cleanKeyValue(req.body?.provider) || (groqKey ? 'groq' : 'gemini');
   const provider = String(rawProvider || (groqKey ? 'groq' : 'gemini')).toLowerCase().trim();
 
-  // Prevent model bleed between providers
+  // Prevent model bleed between providers (Llama 3.3 70B default on Groq: fast, zero CoT overhead)
   let rawModel = cleanKeyValue(req.headers['x-ai-model']) || cleanKeyValue(provider === 'groq' ? req.headers['x-groq-model'] : req.headers['x-gemini-model']) || cleanKeyValue(req.body?.model);
   let model;
   if (provider === 'groq') {
-    if (!rawModel || String(rawModel).toLowerCase().includes('gemini') || String(rawModel).toLowerCase().includes('llama')) {
-      model = 'openai/gpt-oss-120b';
+    if (!rawModel || String(rawModel).toLowerCase().includes('gemini')) {
+      model = 'llama-3.3-70b-versatile';
     } else {
       model = rawModel;
     }
@@ -2154,41 +2302,132 @@ app.get('/api/ai/status', (req, res) => {
     provider: groqConfigured ? 'groq' : (geminiConfigured ? 'gemini' : 'offline'),
     groq_configured: groqConfigured,
     gemini_configured: geminiConfigured,
-    default_model: 'openai/gpt-oss-120b',
+    default_model: 'llama-3.3-70b-versatile',
     vision_model: 'qwen/qwen3.8-27b'
   });
 });
 
 /**
- * Resilient multi-provider AI call: tries primary provider, then automatically fails over
- * to the secondary cloud provider if configured (e.g. Gemini -> Groq or Groq -> Gemini).
+ * Resilient multi-provider AI call with hard latency budget (<=11s default),
+ * circuit breaker per provider, and optional hedged secondary request for low P95.
  */
-async function callAiWithCascade(promptOrContents, { provider, groqKey, geminiKey, model, enableThinking }, requiredKeys = null) {
-  const tryGemini = async () => {
-    if (!geminiKey) return null;
-    const geminiModel = String(model || '').toLowerCase().includes('gemini') ? model : DEFAULT_GEMINI_MODEL;
-    return callGeminiWithRetry(promptOrContents, geminiKey, geminiModel, enableThinking);
-  };
-  const tryGroq = async () => {
-    if (!groqKey) return null;
-    const groqModel = (!model || String(model).toLowerCase().includes('gemini')) ? 'openai/gpt-oss-120b' : model;
-    return callGroqWithRetry(promptOrContents, groqKey, groqModel);
+async function callAiWithCascade(promptOrContents, { provider, groqKey, geminiKey, model, enableThinking }, requiredKeys = null, opts = {}) {
+  const budgetMs = Number(opts.budgetMs) > 0 ? Number(opts.budgetMs) : 11000;
+  const hedgeAfterMs = opts.hedgeAfterMs !== undefined ? Number(opts.hedgeAfterMs) : 3200;
+  const useRecipeSchema = Boolean(opts.useRecipeSchema);
+  const deadlineMs = Date.now() + budgetMs;
+
+  const providers = [];
+  const makeEntry = (name) => {
+    if (name === 'gemini' && geminiKey) {
+      return {
+        name: 'gemini',
+        run: () => {
+          const geminiModel = String(model || '').toLowerCase().includes('gemini') ? model : DEFAULT_GEMINI_MODEL;
+          return callGeminiWithRetry(promptOrContents, geminiKey, geminiModel, enableThinking, null, {
+            deadlineMs,
+            maxOutputTokens: useRecipeSchema ? 950 : 1400,
+            responseSchema: useRecipeSchema ? RECIPE_RESPONSE_SCHEMA : null
+          });
+        }
+      };
+    }
+    if (name === 'groq' && groqKey) {
+      return {
+        name: 'groq',
+        run: () => {
+          const groqModel = (!model || String(model).toLowerCase().includes('gemini')) ? 'llama-3.3-70b-versatile' : model;
+          return callGroqWithRetry(promptOrContents, groqKey, groqModel, false, null, null, {
+            deadlineMs,
+            maxCompletionTokens: useRecipeSchema ? 1000 : 1400
+          });
+        }
+      };
+    }
+    return null;
   };
 
-  const order = provider === 'groq' ? [tryGroq, tryGemini] : [tryGemini, tryGroq];
-  let lastErr = null;
-  for (const fn of order) {
+  const orderedNames = provider === 'groq' ? ['groq', 'gemini'] : ['gemini', 'groq'];
+  for (const n of orderedNames) {
+    const entry = makeEntry(n);
+    if (entry) providers.push(entry);
+  }
+  if (providers.length === 0) return null;
+
+  // Prefer healthy providers first (if all are tripped, try original order anyway)
+  const healthy = providers.filter(p => isProviderHealthy(p.name));
+  const queue = healthy.length > 0 ? [...healthy, ...providers.filter(p => !isProviderHealthy(p.name))] : providers;
+
+  const invokeAndValidate = async (entry) => {
+    const res = await entry.run();
+    if (!res || (requiredKeys && !hasUsefulAiKeys(res, requiredKeys))) {
+      throw new Error(`Respuesta IA vacía o incompleta (${entry.name})`);
+    }
+    recordProviderSuccess(entry.name);
+    return res;
+  };
+
+  // Hedged parallel failover when 2 healthy providers exist & budget permits
+  const canHedge = queue.length >= 2 && isProviderHealthy(queue[0].name) && isProviderHealthy(queue[1].name) && hedgeAfterMs > 0 && (deadlineMs - Date.now() > hedgeAfterMs + 1000);
+  if (canHedge) {
+    const [primary, secondary] = queue;
+    let hedgeTimer = null;
     try {
-      const res = await fn();
-      if (res) {
-        if (requiredKeys && !hasUsefulAiKeys(res, requiredKeys)) {
-          throw new Error('Respuesta IA vacía o incompleta');
-        }
-        return res;
-      }
+      const primaryPromise = invokeAndValidate(primary).catch((err) => {
+        recordProviderFailure(primary.name, err);
+        throw err;
+      });
+      const secondaryPromise = new Promise((resolve, reject) => {
+        let settled = false;
+        primaryPromise.then(() => {
+          settled = true;
+          reject(new Error('Primary already resolved'));
+        }, () => {
+          // Primary failed early: launch secondary right away
+          if (!settled && Date.now() < deadlineMs - 500) {
+            settled = true;
+            clearTimeout(hedgeTimer);
+            invokeAndValidate(secondary).then(resolve, (err) => {
+              recordProviderFailure(secondary.name, err);
+              reject(err);
+            });
+          } else {
+            reject(new Error('Budget exhausted before secondary'));
+          }
+        });
+        hedgeTimer = setTimeout(() => {
+          if (!settled && Date.now() < deadlineMs - 500) {
+            settled = true;
+            invokeAndValidate(secondary).then(resolve, (err) => {
+              recordProviderFailure(secondary.name, err);
+              reject(err);
+            });
+          } else if (!settled) {
+            settled = true;
+            reject(new Error('Hedge skipped due to deadline'));
+          }
+        }, hedgeAfterMs);
+      });
+      return await Promise.any([primaryPromise, secondaryPromise]);
+    } catch (aggErr) {
+      clearTimeout(hedgeTimer);
+      const errors = Array.isArray(aggErr?.errors) ? aggErr.errors : [aggErr];
+      const realErr = errors.find(e => e && e.message !== 'Primary already resolved') || errors[0];
+      throw realErr || new Error('Fallaron todos los proveedores de IA');
+    } finally {
+      clearTimeout(hedgeTimer);
+    }
+  }
+
+  let lastErr = null;
+  for (const entry of queue) {
+    if (Date.now() >= deadlineMs - 300) break;
+    try {
+      return await invokeAndValidate(entry);
     } catch (err) {
+      recordProviderFailure(entry.name, err);
       lastErr = err;
-      console.warn(`[AI Cascade] Provider attempt failed: ${err.message}`);
+      console.warn(`[AI Cascade] Provider ${entry.name} failed: ${err.message}`);
     }
   }
   if (lastErr) throw lastErr;
@@ -2249,7 +2488,7 @@ app.post('/api/test-groq', requireAuth, aiRateLimit, async (req, res) => {
     return res.status(400).json({ success: false, error: 'No se ingresó ninguna clave API de Groq.' });
   }
 
-  const targetModel = (model && !String(model).toLowerCase().includes('llama')) ? model : 'openai/gpt-oss-120b';
+  const targetModel = (model && !String(model).toLowerCase().includes('gemini')) ? model : 'llama-3.3-70b-versatile';
   try {
     const probePrompt = 'Responde exclusivamente con el JSON: {"status":"ok","echo":"groq_barista_ok"}';
     const result = await callGroqWithRetry(probePrompt, groqKey.trim(), targetModel);
@@ -2423,15 +2662,16 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
     return res.json(normalized);
   }
 
-  const prompt = generateAiRecipePrompt(recipeParams);
+  const reqStartMs = Date.now();
+  const forceRefresh = Boolean(body.force_refresh);
+  const cacheKey = buildRecipeCacheKey(req.user?.id, {
+    ...recipeParams,
+    is_frozen: isFrozen,
+    days_since_roast: daysSinceRoast
+  });
 
-  try {
-    const recommendation = await callAiWithCascade(
-      prompt,
-      { provider, groqKey, geminiKey, model, enableThinking },
-      ['pours', 'grind_microns', 'water_total_g', 'temperature', 'steps']
-    );
-    const recipeToNormalize = recommendation || computeOfflineRecipe(recipeParams);
+  const finalizeRecommendation = (recommendation, cacheState) => {
+    const recipeToNormalize = recommendation ? { ...recommendation } : computeOfflineRecipe(recipeParams);
     if (recipeToNormalize) {
       recipeToNormalize.is_frozen = isFrozen;
       recipeToNormalize.days_since_roast = daysSinceRoast;
@@ -2449,10 +2689,46 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
       normalized.dose_in_g = effectiveDose;
       normalized.cup_style = cupStyle;
     }
+    res.setHeader('X-Recipe-Cache', cacheState);
+    console.log(
+      `[AI Recipe] cache=${cacheState} provider=${normalized?._source || provider} model=${recommendation?._model || model} ms=${Date.now() - reqStartMs} fallback=${normalized?._source === 'barista_fallback'}`
+    );
     return res.json(normalized);
+  };
+
+  if (!forceRefresh) {
+    const cachedRaw = getCachedAiRecipe(cacheKey);
+    if (cachedRaw) {
+      return finalizeRecommendation(cachedRaw, 'HIT');
+    }
+  }
+
+  const prompt = generateAiRecipePrompt(recipeParams, anchorRec);
+
+  try {
+    let inflight = !forceRefresh ? inFlightRecipes.get(cacheKey) : null;
+    if (!inflight) {
+      inflight = callAiWithCascade(
+        prompt,
+        { provider, groqKey, geminiKey, model, enableThinking },
+        ['pours', 'grind_microns', 'water_total_g', 'temperature'],
+        { budgetMs: 11000, hedgeAfterMs: 3200, useRecipeSchema: true }
+      ).finally(() => {
+        if (inFlightRecipes.get(cacheKey) === inflight) {
+          inFlightRecipes.delete(cacheKey);
+        }
+      });
+      if (!forceRefresh) inFlightRecipes.set(cacheKey, inflight);
+    }
+
+    const recommendation = await inflight;
+    if (recommendation) {
+      setCachedAiRecipe(cacheKey, recommendation);
+    }
+    return finalizeRecommendation(recommendation, 'MISS');
   } catch (err) {
-    console.warn(`[AI Recommend Fallback] Error with ${provider} (${model}): ${err.message}. Serving deterministic barista recipe.`);
-    const fallbackRec = computeOfflineRecipe(recipeParams);
+    console.warn(`[AI Recommend Fallback] Error with ${provider} (${model}) in ${Date.now() - reqStartMs}ms: ${err.message}. Serving deterministic barista recipe.`);
+    const fallbackRec = anchorRec;
     fallbackRec.is_frozen = isFrozen;
     fallbackRec.days_since_roast = daysSinceRoast;
     fallbackRec.cup_style = cupStyle;
@@ -2464,6 +2740,7 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
       fallbackRec._gemini_error = err.message;
     }
     fallbackRec.notes = `${fallbackRec.notes} (Receta calculada localmente: servidores de ${provider === 'groq' ? 'Groq' : 'Google'} no disponibles o saturados)`;
+    res.setHeader('X-Recipe-Cache', 'BYPASS');
     const normalized = normalizeRecipe(fallbackRec, targetMethod, dose, grinderType, normOpts);
     return res.json(fallbackRec ? normalized : fallbackRec);
   }
@@ -2498,73 +2775,45 @@ app.post('/api/ai/tune-recipe', requireAuth, aiRateLimit, async (req, res) => {
     return res.json(offlineTune);
   }
 
-  const prompt = `Eres un Barista Campeón Mundial de Café de Especialidad. El usuario preparó una receta de "${batch_name || 'Especialidad'}" con ${method}:
-Dosis: ${dose}g, Ratio: ${ratio || '1:15'}, Temp: ${temperature || 93}°C, Molino J-Max actual: ${jmax_rot}.${jmax_num}.${jmax_click}, Molino preferido: ${activeGrinder}.
-
-Resultado Sensorial Evaluado por el Catador:
-- Extracción: ${sensory_extraction || 'Sub (Agrio)'}
-- Balance: ${sensory_balance || 'Desconocido'}
-- Cuerpo: ${sensory_body || 'Desconocido'}
-- Notas del Barista: ${user_notes || 'Ninguna'}
-
-REGLAS DE RECALIBRACIÓN CIENTÍFICA:
-1. Si hubo SUB-EXTRACCIÓN (agrio, salado, falto de dulzor):
-   - Afinar molienda (restar 3 a 6 clics en J-Max / ajustar proporcional en ${activeGrinder}).
-   - Subir temperatura (+1°C a +2°C, máx 96°C).
-   - Alargar tiempo de contacto o aumentar ligeramente el ratio.
-2. Si hubo SOBRE-EXTRACCIÓN (amargo, astringente, seco, cenizo):
-   - Abrir molienda (sumar 4 a 7 clics en J-Max / ajustar proporcional en ${activeGrinder}).
-   - Reducir temperatura (-1°C a -3°C, mín 88°C).
-   - Agitación más suave en los vertidos.
-3. Si la extracción estuvo EN PUNTO / BALANCEADA:
-   - Micro-ajuste barístico (+/- 1 clic) o ajustes finos en vertidos para resaltar perfiles aromáticos.
-
-Genera un JSON con esta estructura exacta (calcula valores específicos para corregir este caso):
+  const prompt = {
+    system: `Eres Head Barista especialista en calibración sensorial. Responde 100% en español técnico y devuelve EXCLUSIVAMENTE un JSON válido sin comentarios ni nombres/clics de molino.
+REGLA DE 1 VARIABLE: ajusta primordialmente la molienda en micrones ("grind_microns") y opcionalmente ±1-2°C en temperatura manteniendo coherencia de vertidos.
+Formato JSON exacto:
 {
-  "correction_reason": "Explicación barística directa de la corrección según el defecto detectado (máx 25 palabras)",
-  "method": "${method}",
-  "ratio": "1:X (ratio corregido)",
-  "water_total_g": 0, // Entero exacto: Math.round(dosis * ratio)
-  "grind": "Descripción granulometría corregida y dial ${activeGrinder}",
-  "grind_microns": 720, // Número entero en micrones D50 (el motor BeanTag calibra los 8 molinos desde este valor)
-  "jmax_rot": 0, // Entero rotaciones corregido
-  "jmax_num": 0, // Entero número corregido
-  "jmax_click": 0, // Entero clic corregido
-  "grinders": {
-    "jmax": "Formato Rot.Num.Clic",
-    "k_ultra": "Dial K-Ultra",
-    "ode_gen2": "Dial Ode Gen 2",
-    "femobook_a2": "Clics Femobook",
-    "comandante": "Clics Comandante",
-    "kingrinder_k6": "Clics Kingrinder",
-    "timemore": "Clics Timemore",
-    "baratza": "Ajuste Baratza"
-  },
-  "active_grinder_dial": {
-    "grinder_id": "${activeGrinder}",
-    "grinder_name": "Nombre del molino",
-    "dial": "Ajuste corregido para este molino"
-  },
-  "temperature": 0, // Temperatura corregida en °C
-  "brew_time": "Tiempo corregido",
+  "correction_reason": string,
+  "grind_microns": number,
+  "temperature": number,
+  "water_total_g": number,
+  "notes": string,
   "pours": [
-    // Array de etapas de vertido corregidas (con step, label, water_g, total_water_g, time, description).
-    // Suma de water_g = water_total_g y total_water_g del último paso = water_total_g.
-  ],
-  "steps": [
-    // Pasos ajustados para preparar la receta corregida
-  ],
-  "notes": "Resultado esperado tras la corrección"
-}`;
+    {
+      "phase_type": "bloom" | "pour" | "agitation" | "steep" | "drawdown" | "press" | "preinfusion" | "extraction",
+      "label": string,
+      "water_g": number,
+      "duration_sec": number,
+      "valve": "closed" | "half" | "open" | "none",
+      "description": string
+    }
+  ]
+}`,
+    user: `CAFÉ: "${batch_name || 'Especialidad'}" | Método: ${method} | Dosis: ${dose}g | Ratio: ${ratio || '1:15'} | Temp previa: ${temperature || 93}°C | Dial ref: ${jmax_rot || 0}.${jmax_num || 0}.${jmax_click || 0}
+EVALUACIÓN: Extracción: ${sensory_extraction || 'Sub (Agrio)'} | Balance: ${sensory_balance || 'Desconocido'} | Cuerpo: ${sensory_body || 'Desconocido'} | Notas: ${user_notes || 'Ninguna'}
+Calibra molienda en micrones (Sub-extracción: afinar -25 a -45 µm; Sobre-extracción: abrir +30 a +55 µm) y entrega vertidos corregidos.`
+  };
 
   try {
     const tunedRecommendation = await callAiWithCascade(
       prompt,
       { provider, groqKey, geminiKey, model, enableThinking },
-      ['correction_reason', 'grind_microns', 'temperature', 'pours']
+      ['correction_reason', 'grind_microns', 'temperature', 'pours'],
+      { budgetMs: 11000, hedgeAfterMs: 3200 }
     );
+    const tuneNormOpts = {
+      roastLevel: req.body.roast_level,
+      waterProfileId: req.body.water_profile_id
+    };
     const normalizedTune = tunedRecommendation
-      ? normalizeRecipe(tunedRecommendation, method, dose, activeGrinder)
+      ? normalizeRecipe(tunedRecommendation, method, dose, activeGrinder, tuneNormOpts)
       : null;
     if (normalizedTune) {
       normalizedTune.dose_in_g = dose;

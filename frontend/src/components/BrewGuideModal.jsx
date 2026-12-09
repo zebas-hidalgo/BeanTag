@@ -49,7 +49,7 @@ import { getGrinderConfig } from '../utils/grinders.js';
 
 import { parseTimeToSeconds, formatTime, parseStages } from '../utils/brewStages.js';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
-import { MethodIcon, CoffeeScaleIcon } from './icons/CoffeeIcons';
+import { MethodIcon, MethodStudioBadge, CoffeeScaleIcon, methodPortraitSrc } from './icons/CoffeeIcons';
 import BrewDiagnostic from './brew/BrewDiagnostic';
 
 /**
@@ -693,22 +693,26 @@ export default function BrewGuideModal({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-          <div
-            style={{
-              width: '34px',
-              height: '34px',
-              borderRadius: 'var(--r-control)',
-              backgroundColor: 'var(--color-crimson)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--on-accent)',
-              boxShadow: '0 2px 10px var(--accent-glow)',
-              flexShrink: 0
-            }}
-          >
-            <MethodIcon method={recipe?.method} size={18} />
-          </div>
+          {(!isActive && elapsedSeconds === 0 && !oledBarraMode && methodPortraitSrc(recipe?.method)) ? (
+            <MethodStudioBadge method={recipe?.method} size={36} />
+          ) : (
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: 'var(--r-control)',
+                backgroundColor: 'var(--color-crimson)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--on-accent)',
+                boxShadow: '0 2px 10px var(--accent-glow)',
+                flexShrink: 0
+              }}
+            >
+              <MethodIcon method={recipe?.method} size={18} />
+            </div>
+          )}
           <div style={{ minWidth: 0 }}>
             <h2
               style={{

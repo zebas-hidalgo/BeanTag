@@ -5,7 +5,7 @@ import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
 import { WATER_PROFILES, getStoredWaterProfile, setStoredWaterProfile } from '../utils/waterProfiles';
 import NfcToolsModal from './NfcToolsModal';
 const Wrapped2026Modal = lazy(() => import('./Wrapped2026Modal'));
-import { apiUrl } from '../utils/api';
+import { apiUrl, apiFetchJson } from '../utils/api';
 import { GRINDERS } from '../utils/grinders';
 import { CARD_STYLE_OPTIONS, generateCoffeeMenuCardImage, generateCoffeeMenuText, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { copyToClipboard, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
@@ -199,21 +199,16 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
         ...(trimmedGroqKey ? { 'x-groq-key': trimmedGroqKey } : {})
       };
 
-      const res = await fetch(apiUrl('api/ai/sommelier'), {
+      const data = await apiFetchJson('api/ai/sommelier', {
         method: 'POST',
+        timeoutMs: 16000,
+        retries: 1,
         headers,
-        body: JSON.stringify({
+        body: {
           batches: targetBatches,
           timeOfDay
-        })
+        }
       });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `HTTP ${res.status}`);
-      }
-
-      const data = await res.json();
       if (data.error) {
         if (showToast) showToast(`Error del sommelier: ${data.error}`, { type: 'error', duration: 4000 });
         return;
@@ -221,11 +216,9 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
       setSommelierResult(data);
       if (data.recommended_batch_id === null) {
         if (showToast) showToast('Sin dosis disponibles en inventario. Repón stock para sugerencias.', { type: 'info', duration: 3500 });
-      } else if (data._source === 'barista_fallback') {
-      } else {
       }
     } catch (err) {
-      if (showToast) showToast('Error al conectar con el Sommelier IA.', { type: 'error', duration: 3000 });
+      if (showToast) showToast(err?.message || 'Error al conectar con el Sommelier IA.', { type: 'error', duration: 3000 });
     } finally {
       setSommelierLoading(false);
     }
@@ -260,8 +253,10 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
     const trimmedGroqKey = groqKey.trim();
     const token = localStorage.getItem('beantag-token');
     try {
-      const res = await fetch(apiUrl('api/test-groq'), {
+      const data = await apiFetchJson('api/test-groq', {
         method: 'POST',
+        timeoutMs: 12000,
+        retries: 0,
         headers: {
           'Content-Type': 'application/json',
           'x-ai-provider': 'groq',
@@ -269,12 +264,11 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
           ...(trimmedGroqKey ? { 'x-groq-key': trimmedGroqKey } : {}),
           ...(groqModel ? { 'x-ai-model': groqModel } : {})
         },
-        body: JSON.stringify({
+        body: {
           ...(trimmedGroqKey ? { groqKey: trimmedGroqKey } : {}),
           ...(groqModel ? { model: groqModel } : {})
-        })
+        }
       });
-      const data = await res.json();
       setTestGroqResult(data);
       if (data.success) {
         if (showToast) showToast(`Conexión con Barista IA exitosa (${data.model})`, { type: 'success', duration: 3000 });

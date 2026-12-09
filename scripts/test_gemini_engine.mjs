@@ -68,11 +68,12 @@ const tunedRec = computeOfflineTuning({
   batch_name: 'Etiopía Yirgacheffe'
 });
 
-if (!tunedRec || !tunedRec.grind || tunedRec.temperature >= 92) {
+const tunedMicrons = parseInt(tunedRec?.grind_microns, 10) || 0;
+if (!tunedRec || !tunedRec.grind || !(tunedMicrons > 800 || tunedRec.temperature < 92)) {
   console.error('❌ computeOfflineTuning did not properly adjust parameters for over-extraction');
   failed = true;
 } else {
-  console.log(`✅ Sensory recalibration adjusted over-extraction: temp reduced to ${tunedRec.temperature}°C, molienda ajustada.`);
+  console.log(`✅ Sensory recalibration adjusted over-extraction (1-var rule): ${tunedRec.grind_microns} @ ${tunedRec.temperature}°C.`);
 }
 
 if (failed) {

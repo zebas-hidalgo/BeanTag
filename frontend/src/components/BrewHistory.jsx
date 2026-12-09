@@ -11,6 +11,7 @@ import { parseGrindToMicrons } from '../utils/grinders';
 import StickerShareModal from './StickerShareModal';
 const Wrapped2026Modal = lazy(() => import('./Wrapped2026Modal'));
 import { MethodIcon } from './icons/CoffeeIcons';
+import ThemedArt from './ThemedArt';
 
 const BrewGuideModal = lazy(() => import('./BrewGuideModal'));
 
@@ -93,7 +94,6 @@ export default function BrewHistory({
       return DEFAULT_CARD_STYLE;
     }
   });
-  const textureRef = useRef(null);
   const shareSeqRef = useRef(0);
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -170,22 +170,8 @@ export default function BrewHistory({
         }
       });
       
-    const img = new Image();
-    img.src = `${import.meta.env.BASE_URL}paper_texture.webp`;
-    img.onload = () => { textureRef.current = img; };
-
     return () => { active = false; };
   }, [currentUser?.id, reloadKey]);
-
-
-  const loadTexture = () => {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.src = `${import.meta.env.BASE_URL}paper_texture.webp`;
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-    });
-  };
 
   const exportRecipeAsImage = async (recipe, templateOverride, includeRecipeOverride, formatOverride, transparentOverride, orientationOverride) => {
     if (!recipe) return;
@@ -635,8 +621,14 @@ export default function BrewHistory({
 
       {safeHistory.length === 0 ? (
         /* R8: Empty state CTA with guidance */
-        <div className="candy-card static" style={{ textAlign: 'center', padding: '30px' }}>
-          <div style={{ marginBottom: '12px', color: 'var(--ink-muted)', display: 'flex', justifyContent: 'center' }}><Coffee size={32} strokeWidth={1.75} aria-hidden="true" /></div>
+        <div className="candy-card static" style={{ textAlign: 'center', padding: '28px 24px' }}>
+          <ThemedArt
+            src="art/empty-history.webp"
+            alt="Bitácora de catación esperando tu primera extracción"
+            aspectRatio="16 / 9"
+            style={{ maxWidth: '280px', margin: '0 auto 14px', borderRadius: 'var(--r-tile)' }}
+            fallback={<div style={{ marginBottom: '12px', color: 'var(--ink-muted)', display: 'flex', justifyContent: 'center' }}><Coffee size={32} strokeWidth={1.75} aria-hidden="true" /></div>}
+          />
           <p style={{ fontWeight: 'bold', margin: '0 0 6px 0' }}>
             {!currentUser
               ? 'Inicia sesión para ver tu bitácora.'

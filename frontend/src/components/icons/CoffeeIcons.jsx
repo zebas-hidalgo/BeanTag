@@ -1,4 +1,5 @@
 import React from 'react';
+import ThemedArt from '../ThemedArt';
 
 const baseProps = (size = 16, className = '', style = {}) => ({
   width: size,
@@ -184,6 +185,18 @@ export function QuickAiIcon({ size = 20, className = '', style }) {
   );
 }
 
+/** Moka Pot (octagonal hourglass stovetop brewer) */
+export function MokaIcon({ size = 16, className = '', style }) {
+  return (
+    <svg {...baseProps(size, className, style)}>
+      <path d="M7 4h10l-1.5 5h-7L7 4z" />
+      <path d="M8.5 9h7l2 10H6.5l2-10z" />
+      <path d="M10.5 2.5h3" />
+      <path d="M17 6.5h2.5v4.5H17" />
+    </svg>
+  );
+}
+
 /**
  * Dynamic Brew Method Icon resolver
  */
@@ -195,7 +208,67 @@ export function MethodIcon({ method, size = 16, className = '', style }) {
   if (m.includes('origami')) return <OrigamiIcon size={size} className={className} style={style} />;
   if (m.includes('aeropress')) return <AeroPressIcon size={size} className={className} style={style} />;
   if (m.includes('chemex')) return <ChemexIcon size={size} className={className} style={style} />;
+  if (m.includes('moka')) return <MokaIcon size={size} className={className} style={style} />;
   if (m.includes('espresso')) return <EspressoIcon size={size} className={className} style={style} />;
   if (m.includes('prensa') || m.includes('french')) return <FrenchPressIcon size={size} className={className} style={style} />;
   return <V60Icon size={size} className={className} style={style} />;
+}
+
+/**
+ * Returns the static studio portrait path when an asset exists for the method.
+ * Only references verified generated .webp portraits to avoid 404 requests.
+ */
+export function methodPortraitSrc(method) {
+  const m = String(method || '').toLowerCase();
+  if (m.includes('switch')) return 'art/methods/switch.webp';
+  if (m.includes('kalita')) return 'art/methods/kalita.webp';
+  if (m.includes('v60')) return 'art/methods/v60.webp';
+  return null;
+}
+
+/**
+ * Square ceramic-studio portrait badge for brew method headers; falls back
+ * gracefully to <MethodIcon /> for methods without a studio portrait yet.
+ */
+export function MethodStudioBadge({ method, size = 44, style = {} }) {
+  const src = methodPortraitSrc(method);
+  if (!src) {
+    return (
+      <div
+        style={{
+          width: `${size}px`,
+          height: `${size}px`,
+          borderRadius: 'var(--r-control)',
+          background: 'var(--fill, rgba(0,0,0,0.05))',
+          border: '1px solid var(--line, var(--border-color))',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--accent-text, var(--color-crimson))',
+          flexShrink: 0,
+          ...style
+        }}
+      >
+        <MethodIcon method={method} size={Math.max(16, Math.round(size * 0.46))} />
+      </div>
+    );
+  }
+  return (
+    <ThemedArt
+      src={src}
+      alt={method ? `${method} en estudio` : 'Método de preparación'}
+      width={size}
+      height={size}
+      aspectRatio="1 / 1"
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        borderRadius: 'var(--r-control)',
+        flexShrink: 0,
+        border: '1px solid var(--line, var(--border-color))',
+        ...style
+      }}
+      fallback={<MethodIcon method={method} size={Math.max(16, Math.round(size * 0.46))} />}
+    />
+  );
 }

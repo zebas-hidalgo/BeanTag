@@ -7,15 +7,97 @@
 const VALID_GEMINI_MODELS = [
   'gemini-2.5-flash-lite',
   'gemini-2.5-flash',
-  'gemini-3-flash-preview',
-  'gemini-3.8-flash',
-  'gemini-3.1-flash-lite'
+  'gemini-3-flash-preview'
 ];
 
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash-lite';
 const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
 const VALID_TTS_VOICES = new Set(['Kore', 'Aoede', 'Puck', 'Charon', 'Zephyr', 'Sulafat']);
+
+// Strict OpenAPI schema for Gemini Structured Outputs on /api/recommend-recipe
+const RECIPE_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  required: ['grind_microns', 'temperature', 'water_total_g', 'notes', 'pours'],
+  properties: {
+    grind_microns: { type: 'INTEGER' },
+    temperature: { type: 'NUMBER' },
+    water_total_g: { type: 'INTEGER' },
+    dose_in_g: { type: 'NUMBER' },
+    notes: { type: 'STRING' },
+    pours: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        required: ['phase_type', 'label', 'water_g', 'duration_sec', 'valve', 'description'],
+        properties: {
+          phase_type: {
+            type: 'STRING',
+            enum: ['bloom', 'pour', 'agitation', 'steep', 'drawdown', 'press', 'preinfusion', 'extraction']
+          },
+          label: { type: 'STRING' },
+          water_g: { type: 'INTEGER' },
+          duration_sec: { type: 'INTEGER' },
+          valve: {
+            type: 'STRING',
+            enum: ['closed', 'half', 'open', 'none']
+          },
+          description: { type: 'STRING' }
+        }
+      }
+    }
+  }
+};
+
+/**
+ * Tolerant JSON object extractor/parser: handles markdown fences, single-line // comments
+ * outside string literals, trailing commas, and leading/trailing prose.
+ */
+function safeParseJsonObject(rawText) {
+  if (!rawText || typeof rawText !== 'string') {
+    throw new Error('Respuesta vacía del modelo IA');
+  }
+  let clean = rawText.replace(/```json/gi, '').replace(/```/gi, '').trim();
+  const firstBrace = clean.indexOf('{');
+  const lastBrace = clean.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    clean = clean.slice(firstBrace, lastBrace + 1);
+  }
+  try {
+    return JSON.parse(clean);
+  } catch (_) {
+    // Strip single-line // comments outside quoted strings & trailing commas
+    let stripped = '';
+    let inStr = false;
+    let esc = false;
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (esc) {
+        stripped += ch;
+        esc = false;
+        continue;
+      }
+      if (ch === '\\' && inStr) {
+        stripped += ch;
+        esc = true;
+        continue;
+      }
+      if (ch === '"') {
+        inStr = !inStr;
+        stripped += ch;
+        continue;
+      }
+      if (!inStr && ch === '/' && clean[i + 1] === '/') {
+        while (i < clean.length && clean[i] !== '\n') i++;
+        stripped += '\n';
+        continue;
+      }
+      stripped += ch;
+    }
+    const noTrailing = stripped.replace(/,\s*([}\]])/g, '$1').trim();
+    return JSON.parse(noTrailing);
+  }
+}
 
 /**
  * Wraps raw mono/stereo PCM bytes into a standard 44-byte RIFF/WAVE header buffer.
@@ -801,7 +883,8 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   pours.forEach((p, i) => {
     const w = Math.round(parseFloat(p.water_g || p.water) || 0);
     const pt = String(p.phase_type || '').toLowerCase();
-    if (w > 0 && !['drawdown', 'press', 'steep', 'agitation', 'ice_prep'].includes(pt)) {
+    const allowSwitchSteep = isSwitch && pt === 'steep';
+    if (w > 0 && (allowSwitchSteep || !['drawdown', 'press', 'steep', 'agitation', 'ice_prep'].includes(pt))) {
       wetIndices.push(i);
     }
   });
@@ -861,7 +944,12 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     const pt = String(p.phase_type || '').toLowerCase();
     if (idx === bypassIdx) {
       stepW = effectiveBypassG;
-    } else if (pt === 'ice_prep' || idx > lastWetIdx || (['drawdown', 'press', 'steep', 'agitation'].includes(pt) && idx !== lastWetIdx)) {
+    } else if (
+      pt === 'ice_prep' ||
+      idx > lastWetIdx ||
+      (['drawdown', 'press', 'agitation'].includes(pt) && idx !== lastWetIdx) ||
+      (pt === 'steep' && !isSwitch && idx !== lastWetIdx)
+    ) {
       stepW = 0;
     } else if (idx === lastWetIdx) {
       stepW = Math.max(0, chamberWaterTarget - runningWater);
@@ -894,6 +982,14 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
       if (idx === pulsarWetOffset) valve = 'closed';
       else if (idx === lastChamberIdx) valve = 'open';
       else valve = (valve === 'open' || valve === 'half' || valve === 'closed') ? valve : 'half';
+    } else if (isSwitch) {
+      if (pt === 'steep' && valve !== 'open' && valve !== 'half') {
+        valve = 'closed';
+      } else if (pt === 'drawdown' && valve !== 'closed' && valve !== 'half') {
+        valve = 'open';
+      } else {
+        valve = (valve === 'open' || valve === 'half' || valve === 'closed') ? valve : (pt === 'steep' ? 'closed' : 'open');
+      }
     } else if (hasValveMethod) {
       valve = (valve === 'open' || valve === 'half' || valve === 'closed') ? valve : 'open';
     } else {
@@ -2126,62 +2222,31 @@ function computeOfflineSommelier(batches = [], timeOfDay = 'mañana') {
  * Grinder click tables are computed deterministically in normalizeRecipe() from grind_microns.
  * The LLM focuses 100% on extraction science, pour structure, agitation, flow rate, and sensory notes.
  */
-const BARISTA_SYSTEM_PROMPT = `Eres el Head Barista y especialista en física de extracción de BeanTag (metodologías Scott Rao, Jonathan Gagné, Lance Hedrick y James Hoffmann).
+const BARISTA_SYSTEM_PROMPT = `Eres Head Barista especialista en extracción de BeanTag (Rao, Gagné, Hedrick, Hoffmann).
 
-REGLAS INQUEBRANTABLES:
-1. IDIOMA: Responde 100% en español natural y técnico de café de especialidad. Prohibido mezclar inglés o respuestas telegráficas.
-2. SIN CÁLCULO DE MOLINOS: NO calcules clics, rotaciones ni diales de ningún molino (el motor de BeanTag los calibra matemáticamente). Solo elige "grind_microns" (número entero en µm dentro del rango físico indicado). En "description" y "steps" NUNCA menciones clics ni números de molino.
-3. COHERENCIA MATEMÁTICA DE VERTIDOS:
-   - La suma de "water_g" de todos los pasos DEBE ser exactamente igual a "water_total_g".
-   - "total_water_g" es el agua acumulada exacta tras cada paso.
-   - "start_sec" del primer paso es 0; cada paso inicia exactamente donde termina el anterior (sin huecos).
-   - "time" usa formato exacto "MM:SS - MM:SS" (o "Xs - Ys" en Espresso).
-   - No repitas gramos fijos incompatibles en "description"; describe técnica real: altura de vertido (baja/media), patrón (espiral concéntrica, centro laminar, dispersor), caudal realista en g/s, swirl o agitación, y señal visual del lecho (15 a 26 palabras útiles por paso).
-4. FÍSICA REAL POR VARIABLES:
-   - Días de tueste (<7d): mucho CO₂ → bloom largo (45-55s), 3x agua y swirl suave. 12-30d: ventana óptima. >45d: bloom corto (30-35s) y ratio algo más corto.
-   - Proceso Lavado: estructura densa, tolera 93-96°C y ratios largos (1:16-1:17).
-   - Natural / Honey: más azúcares y finos → +20 a +30 µm más abierto, 90-92°C, menos agitación para evitar astringencia.
-   - Anaeróbico / Maceración / Co-fermentado: ultra-soluble → 88-91°C, molienda abierta y vertidos laminares suaves para fruta limpia sin notas alcohólicas ni amargor.
-   - Congelado (-18°C): fractura unimodal con menos finos → admite 10-15 µm más fino para mayor claridad y dulzor.
-   - Variedades delicadas (Geisha, Pink Bourbon, Sidra, Chiroso) o SCA >= 88: vertidos laminares bajos (5-8 cm) y mínima turbulencia.
-   - AGUA BASE DE BARRA (Bidón clásico 20L o Agua Benedictino): agua purificada ultra-blanda (<35 ppm TDS, casi sin Ca²⁺/Mg²⁺ ni KH, libre de sodio). En tuestes claros/lavados sostén temperatura alta (93-96°C), molienda levemente más fina dentro del ancla y pulsos/swirl moderado para extraer dulzor y redondear la acidez filosa; evita ratios >1:16.5 en filtro que dejen la taza aguada. En naturales, anaeróbicos y oscuros mantén 88-92°C y baja turbulencia. En Espresso prioriza pre-infusión suave (6-8s).
-5. HISTORIAL DE EXTRACCIONES: Si se incluye historial previo de este lote, corrige explícitamente cualquier defecto (subextraída/ácida → afinar -15 a -25 µm o +1-2°C; sobreextraída/amarga → abrir +20 a +30 µm o -2°C) y explícalo en "notes".
+REGLAS:
+1. Responde 100% en español técnico natural de café de especialidad.
+2. NO calcules ni menciones clics, rotaciones ni nombres de molinos: solo fija "grind_microns" dentro del rango indicado.
+3. COHERENCIA: La suma de "water_g" en "pours" debe igualar exactamente el agua caliente indicada (en Flash Brew / Bypass respeta el agua de cámara indicada). "duration_sec" son segundos reales de cada fase.
+4. DESCRIPCIONES: 12-22 palabras útiles por paso (altura de vertido, patrón, caudal g/s, swirl/agitación y señal visual del lecho). Respeta el perfil de agua e historial previo si existen.
 
-FORMATO DE SALIDA: Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves exactas:
+Devuelve EXCLUSIVAMENTE un objeto JSON válido con estas claves:
 {
-  "method": string,
-  "ratio": "1:X",
-  "water_total_g": number,
-  "temperature": number,
-  "water_profile": string (guía breve en español orientada a Bidón 20L / Benedictino <35 ppm, ej. "Bidón 20L / Benedictino (<35 ppm) · Extracción fina y caliente para redondear acidez"; menciona remineralización opcional solo en tuestes muy claros si resulta punzante),
-  "brew_time": string,
   "grind_microns": number,
-  "grind_adjustment_reason": string,
-  "physics_analysis": {
-    "roast_and_density": string,
-    "degas_and_rest": string,
-    "burr_and_fines": string,
-    "extraction_strategy": string
-  },
+  "temperature": number,
+  "water_total_g": number,
+  "dose_in_g": number (opcional, solo si se pide optimizar dosis mínima),
+  "notes": string (2 frases concisas conectando grano, tueste, agua e historial con esta receta),
   "pours": [
     {
-      "step": number,
       "phase_type": "bloom" | "pour" | "agitation" | "steep" | "drawdown" | "press" | "preinfusion" | "extraction",
       "label": string,
-      "title": string,
       "water_g": number,
-      "total_water_g": number,
-      "start_sec": number,
-      "end_sec": number,
       "duration_sec": number,
-      "time": string,
       "valve": "closed" | "half" | "open" | "none",
-      "flow_rate": string,
       "description": string
     }
-  ],
-  "steps": [string],
-  "notes": string
+  ]
 }`;
 
 function getMethodBlueprint(targetMethod, cupStyle, dose, anchorWater, bypassWaterG) {
@@ -2267,7 +2332,7 @@ function getMethodBlueprint(targetMethod, cupStyle, dose, anchorWater, bypassWat
 /**
  * Generates Barista IA V2 structured prompt ({ system, user }) grounded by deterministic extraction physics.
  */
-function generateAiRecipePrompt(batch) {
+function generateAiRecipePrompt(batch, precomputedAnchor = null) {
   const origin = batch.origin || 'Origen Especialidad';
   const variety = batch.variety || 'Variedad Arábica';
   const process = batch.process || 'Lavado';
@@ -2282,16 +2347,15 @@ function generateAiRecipePrompt(batch) {
     ? String(batch.cup_style).toLowerCase()
     : 'balanced';
   const cupStyleLabel = cupStyle === 'clarity'
-    ? 'Claridad y notas florales/cítricas (taza limpia tipo té, baja astringencia)'
+    ? 'Claridad floral/cítrica (baja astringencia)'
     : cupStyle === 'body'
-      ? 'Cuerpo sedoso, dulzor intenso y textura envolvente'
-      : 'Balance óptimo entre dulzor, acidez viva y claridad';
+      ? 'Cuerpo sedoso y dulzor intenso'
+      : 'Balance óptimo (dulzor, acidez y claridad)';
   const waterProfileId = normalizeWaterProfileId(batch.water_profile_id || batch.water_profile);
   const waterProfileCfg = WATER_PROFILES[waterProfileId];
   const isIced = batch.brew_mode === 'iced' && !String(targetMethod || '').toLowerCase().includes('espresso');
 
-  // Compute deterministic physics anchor so the LLM stays within real brewing bounds
-  const anchor = computeOfflineRecipe({ ...batch, cup_style: cupStyle, water_profile_id: waterProfileId, brew_mode: isIced ? 'iced' : 'hot' });
+  const anchor = precomputedAnchor || computeOfflineRecipe({ ...batch, cup_style: cupStyle, water_profile_id: waterProfileId, brew_mode: isIced ? 'iced' : 'hot' });
   const anchorMicrons = parseInt(String(anchor.grind_microns || '720').replace(/[^\d]/g, ''), 10) || 720;
   const minM = Math.max(200, anchorMicrons - 45);
   const maxM = Math.min(1250, anchorMicrons + 45);
@@ -2301,7 +2365,6 @@ function generateAiRecipePrompt(batch) {
     : (anchor.water_total_g || Math.round(dose * 16));
   const hotTargetForPrompt = isIced ? Math.max(40, anchorWater - Math.round(anchorWater * 0.38)) : anchorWater;
   const iceTargetForPrompt = isIced ? Math.round(anchorWater * 0.38) : 0;
-  const activeGrinderName = anchor.active_grinder_dial?.grinder_name || batch.grinder || 'Molino de especialidad';
   const activeBurrType = anchor.active_grinder_dial?.burr_type || 'Muelas cónicas';
   const daysSinceRoast = calculateDaysSinceRoast(roast_date, freeze_date);
   const isFrozen = isFrozenBatch(batch);
@@ -2310,38 +2373,17 @@ function generateAiRecipePrompt(batch) {
   const recentBrews = Array.isArray(batch.recent_brews) ? batch.recent_brews : [];
   const hasBatchHistory = recentBrews.some(r => !r?.isUserPalateFallback);
   const historyBlock = recentBrews.length > 0
-    ? `\n${hasBatchHistory ? 'HISTORIAL RECIENTE EN ESTE LOTE (ajusta y corrige según estas tazas previas)' : 'REFERENCIA DE PALADAR DEL USUARIO EN ESTE MÉTODO (lote nuevo: tenlo en cuenta sin sobre-corregir)'}:\n${recentBrews.map((r, i) =>
-        `${i + 1}. ${r.method || targetMethod} | Molienda: ${r.grind || '—'} | Temp: ${r.temperature || '—'} | Tiempo: ${r.brew_time || '—'} | Evaluación: ${r.sensory_extraction || '—'}${r.notes ? ` | Notas: ${r.notes}` : ''}`
+    ? `\n${hasBatchHistory ? 'HISTORIAL EN ESTE LOTE (ajusta si hubo defecto)' : 'REFERENCIA PALADAR USUARIO'}:\n${recentBrews.map((r, i) =>
+        `${i + 1}. ${r.method || targetMethod} | ${r.grind || '—'} | ${r.temperature || '—'} | ${r.brew_time || '—'} | ${r.sensory_extraction || '—'}${r.notes ? ` | ${r.notes}` : ''}`
       ).join('\n')}\n`
     : '';
 
   const methodBlueprint = getMethodBlueprint(targetMethod, cupStyle, dose, hotTargetForPrompt, batch.bypass_water_g);
 
-  const user = `LOTE DE CAFÉ:
-- Nombre: ${batch.batch_name || 'Café de Especialidad'}
-- Origen: ${origin} | Productor: ${batch.producer || 'Especialidad'}
-- Variedad: ${variety} | Proceso: ${process} | Altitud: ${altitude}
-- Tueste: ${roast_level} | Reposo: ${daysSinceRoast !== null ? `${daysSinceRoast} días desde tueste${isFrozen ? ' (envejecimiento pausado al congelar)' : ''} — ventana óptima ${degasWindow.readyFrom}–${degasWindow.peakUntil}d` : 'Ventana óptima'}
-- Cava criogénica: ${isFrozen ? 'Sí (-18°C, fractura unimodal con menos finos)' : 'No (temperatura ambiente)'}
-- Puntaje SCA: ${sca_score ? `${sca_score} pts` : 'Especialidad'}
-- Notas del tostador: ${roaster_notes || 'Perfil clásico de origen'}
-
-EQUIPO Y OBJETIVO SENSORIAL:
-- Método: "${targetMethod}"${isIced ? ` en MODO FLASH BREW / HIELO (${iceTargetForPrompt} g de hielo en jarra + ${hotTargetForPrompt} g de agua caliente = ${anchorWater} g totales en taza)` : ''}
-- Dosis: ${batch.optimize_min_dose && batch.target_water_g ? `Optimizar mínimo café para ${anchorWater}g de agua (${batch.cups || 1} taza/s), sugiere "dose_in_g" entre ${Math.max(5, Math.round((anchorWater / 17.5) * 2) / 2)}g y ${Math.round((anchorWater / 15.5) * 2) / 2}g` : `${dose}g`}
-- Molino del usuario: ${activeGrinderName} (${activeBurrType})
-- Agua habitual: ${waterProfileCfg.label} (${waterProfileCfg.desc})
-- Perfil de taza buscado: ${cupStyleLabel}
-
-ANCLA FÍSICA PRE-CALCULADA (respeta estos límites reales):
-- Molienda recomendada: ${anchorMicrons} µm (rango seguro permitido: ${minM}–${maxM} µm)
-- Agua total objetivo: ${anchorWater}g (ratio ref. ${anchor.ratio})${isIced ? ` — IMPORTANTE: en "pours", la suma de water_g debe ser exactamente ${hotTargetForPrompt}g de agua caliente (el servidor ya tiene ${iceTargetForPrompt}g de hielo)` : ''}
-- Temperatura base: ${anchor.temperature}°C (ajusta ±2°C según tu criterio experto)
-- Tiempo objetivo ref.: ${anchor.brew_time}
-${historyBlock}
-${methodBlueprint}
-
-Diseña la mejor receta posible en español natural para resaltar "${roaster_notes || variety}" con este equipo y perfil de taza. En "notes" (2-3 frases) explica por qué elegiste esta temperatura, estructura de vertidos y molienda para este café específico.`;
+  const user = `CAFÉ: ${batch.batch_name || 'Especialidad'} | ${origin} | ${variety} (${process}, ${altitude}) | Tueste ${roast_level} | Reposo: ${daysSinceRoast !== null ? `${daysSinceRoast}d${isFrozen ? ' congelado' : ''} (óptimo ${degasWindow.readyFrom}-${degasWindow.peakUntil}d)` : 'óptimo'}${sca_score ? ` | SCA ${sca_score}` : ''} | Notas: ${roaster_notes || 'Clásico'}
+EQUIPO: ${targetMethod}${isIced ? ` [FLASH BREW: ${iceTargetForPrompt}g hielo + ${hotTargetForPrompt}g caliente = ${anchorWater}g]` : ''} | Dosis: ${batch.optimize_min_dose && batch.target_water_g ? `optimizar entre ${Math.max(5, Math.round((anchorWater / 17.5) * 2) / 2)}-${Math.round((anchorWater / 15.5) * 2) / 2}g` : `${dose}g`} | Muelas: ${activeBurrType} | Agua: ${waterProfileCfg.label} (${waterProfileCfg.desc}) | Objetivo: ${cupStyleLabel}
+ANCLA FÍSICA: Molienda ${anchorMicrons} µm (${minM}-${maxM} µm) | Agua ${anchorWater}g (${anchor.ratio})${isIced ? ` [pours = ${hotTargetForPrompt}g calientes]` : ''} | Temp ${anchor.temperature}°C (±2°C) | Tiempo ref ${anchor.brew_time}
+${historyBlock}${methodBlueprint}`;
 
   return { system: BARISTA_SYSTEM_PROMPT, user };
 }
@@ -2349,7 +2391,7 @@ Diseña la mejor receta posible en español natural para resaltar "${roaster_not
 /**
  * Executes a Gemini prompt or multimodal request with retry on 503/429 and automatic cascading fallback across active models.
  */
-async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enableThinking = false, customTimeoutMs = null) {
+async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enableThinking = false, customTimeoutMs = null, opts = {}) {
   if (!apiKey || typeof apiKey !== 'string' || apiKey.trim() === '') {
     throw new Error('No se ha configurado una clave API de Gemini válida.');
   }
@@ -2357,14 +2399,16 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
   const cleanKey = apiKey.trim();
   const hasExplicitModel = typeof initialModel === 'string' && initialModel.trim() !== '';
   const modelToTry = hasExplicitModel ? sanitizeModel(initialModel) : null;
+  const deadlineMs = opts && Number.isFinite(Number(opts.deadlineMs)) ? Number(opts.deadlineMs) : null;
 
-  // Cascading priority: quality-first (2.5-flash -> 3-flash-preview -> 2.5-flash-lite)
-  const cascadeOrder = [
-    ...(modelToTry ? [modelToTry] : []),
-    'gemini-2.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-2.5-flash-lite'
-  ];
+  // Fast GA cascade for recipes: gemini-2.5-flash -> gemini-2.5-flash-lite
+  const cascadeOrder = modelToTry && modelToTry !== 'gemini-3-flash-preview'
+    ? [modelToTry, 'gemini-2.5-flash', 'gemini-2.5-flash-lite']
+    : [
+        ...(modelToTry ? [modelToTry] : []),
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite'
+      ];
   const models = [...new Set(cascadeOrder)];
 
   // Normalize contents structure (support string, { system, user }, or multimodal array)
@@ -2390,21 +2434,30 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
   }
 
   const isMultimodal = contents.some(c => Array.isArray(c?.parts) && c.parts.some(p => p.inlineData || p.fileData));
-  const defaultTimeout = isMultimodal ? 18000 : 12000;
-  const timeoutMs = customTimeoutMs || (process.env.GEMINI_TIMEOUT_MS ? parseInt(process.env.GEMINI_TIMEOUT_MS, 10) : defaultTimeout);
+  const defaultTimeout = isMultimodal ? 15000 : 6500;
+  const baseTimeoutMs = customTimeoutMs || (process.env.GEMINI_TIMEOUT_MS ? parseInt(process.env.GEMINI_TIMEOUT_MS, 10) : defaultTimeout);
 
   let lastError = null;
 
-  for (const currentModel of models) {
+  for (let mIdx = 0; mIdx < models.length; mIdx++) {
+    const currentModel = models[mIdx];
+    const hasNextModel = mIdx < models.length - 1;
+    if (deadlineMs && Date.now() >= deadlineMs - 400) break;
+
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${cleanKey}`;
     const generationConfig = {
       responseMimeType: 'application/json',
-      temperature: 0.35
+      temperature: 0.35,
+      maxOutputTokens: (opts && opts.maxOutputTokens) || (opts?.responseSchema ? 950 : 1400)
     };
 
-    // Inject thinkingConfig on Gemini 2.5 models when explicitly enabled
-    if (enableThinking && (currentModel === 'gemini-2.5-flash' || currentModel === 'gemini-2.5-flash-lite')) {
-      generationConfig.thinkingConfig = { thinkingBudget: 1024 };
+    if (opts && opts.responseSchema && !isMultimodal) {
+      generationConfig.responseSchema = opts.responseSchema;
+    }
+
+    // Explicitly disable default hidden thinking when enableThinking is false on Gemini 2.5 models
+    if (currentModel === 'gemini-2.5-flash' || currentModel === 'gemini-2.5-flash-lite') {
+      generationConfig.thinkingConfig = { thinkingBudget: enableThinking ? 1024 : 0 };
     }
 
     const payload = JSON.stringify({
@@ -2413,12 +2466,15 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
       generationConfig
     });
 
-    // Up to 2 attempts per model (1 initial + 1 retry on 503/429)
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    const maxAttempts = hasNextModel ? 1 : 2;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const remainingMs = deadlineMs ? Math.max(1500, deadlineMs - Date.now()) : baseTimeoutMs;
+      const attemptTimeoutMs = Math.min(baseTimeoutMs, remainingMs);
       const controller = new AbortController();
       const timeoutId = setTimeout(() => {
         controller.abort();
-      }, timeoutMs);
+      }, attemptTimeoutMs);
 
       try {
         const response = await fetch(url, {
@@ -2432,19 +2488,20 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
 
         if (response.ok) {
           const data = await response.json();
-          const candidateParts = data.candidates?.[0]?.content?.parts || [];
-          const textPart = candidateParts.find(p => p.text && !p.thought) || candidateParts.find(p => p.text) || candidateParts[0];
+          const candidate = data.candidates?.[0];
+          const candidateParts = candidate?.content?.parts || [];
+          const textPart = candidateParts.find(p => p.text && !p.thought);
           const rawText = typeof textPart?.text === 'string' ? textPart.text.trim() : '';
           if (!rawText) {
             throw new Error(`Respuesta vacía o truncada de Gemini (${currentModel})`);
           }
-          let text = rawText.replace(/```json/gi, '').replace(/```/gi, '').trim();
-          const firstBrace = text.indexOf('{');
-          const lastBrace = text.lastIndexOf('}');
-          if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-            text = text.slice(firstBrace, lastBrace + 1);
+          let parsed;
+          try {
+            parsed = safeParseJsonObject(rawText);
+          } catch (parseErr) {
+            const reason = candidate?.finishReason ? ` [${candidate.finishReason}]` : '';
+            throw new Error(`JSON inválido/truncado de Gemini (${currentModel}${reason}): ${parseErr.message}`);
           }
-          const parsed = JSON.parse(text);
           if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
             throw new Error(`Respuesta JSON vacía de Gemini (${currentModel})`);
           }
@@ -2457,55 +2514,54 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
         const errMsg = errData.error?.message || `HTTP ${response.status} (${currentModel})`;
         console.warn(`[Gemini Attempt] Model ${currentModel} (attempt ${attempt}) returned ${response.status}: ${errMsg}`);
 
-        // Auth or Permission Errors (401, 403, or 400 with API_KEY_INVALID): do not cascade with the same broken key
-        const isKeyInvalid = response.status === 401 || response.status === 403 || 
+        const isKeyInvalid = response.status === 401 || response.status === 403 ||
           (response.status === 400 && (errMsg.toLowerCase().includes('api key') || errMsg.toLowerCase().includes('api_key')));
-        
+
         if (isKeyInvalid) {
           const err = new Error(`Error de autenticación con Google AI (${response.status}): ${errMsg}`);
           err.status = response.status;
           throw err;
         }
 
-        // Si response.status === 429 y el mensaje contiene "quota" o "limit: 0", abortar la cascada inmediatamente en vez de reintentar inútilmente
+        // Only abort cascade immediately if limit: 0 global quota or no fallback model remains
         const lowerMsg = errMsg.toLowerCase();
-        const isQuotaExhausted = response.status === 429 && (lowerMsg.includes('quota') || lowerMsg.includes('limit: 0'));
-        if (isQuotaExhausted) {
-          console.warn(`[Gemini Quota] Quota exhausted (${errMsg}). Aborting model cascade immediately.`);
+        const isZeroLimitQuota = response.status === 429 && lowerMsg.includes('limit: 0');
+        const isExhaustedLast = response.status === 429 && !hasNextModel && lowerMsg.includes('quota');
+        if (isZeroLimitQuota || isExhaustedLast) {
+          console.warn(`[Gemini Quota] Quota exhausted (${errMsg}). Aborting cascade.`);
           const quotaErr = new Error(`Cuota de Google AI agotada (429): ${errMsg}`);
           quotaErr.status = 429;
           quotaErr.isQuota = true;
           throw quotaErr;
         }
 
-        // 404 (Model removed/not found): immediately proceed to next model in cascade
-        if (response.status === 404) {
+        if (response.status === 404 || response.status === 429) {
           lastError = new Error(errMsg);
           break;
         }
 
-        // Check if retryable (503 Service Unavailable, 429 Rate Limit)
-        if ((response.status === 503 || response.status === 429) && attempt === 1) {
-          console.warn(`[Gemini Retry] Rate limit or service busy on ${currentModel}. Retrying in 800ms...`);
-          await new Promise(r => setTimeout(r, 800));
-          continue;
+        if (response.status === 503 && attempt === 1 && !hasNextModel) {
+          if (!deadlineMs || deadlineMs - Date.now() > 1600) {
+            await new Promise(r => setTimeout(r, 400));
+            continue;
+          }
         }
 
         lastError = new Error(errMsg);
-        break; // break retry loop to try next model in cascade
+        break;
       } catch (networkErr) {
         clearTimeout(timeoutId);
         if (networkErr.name === 'AbortError' || controller.signal.aborted) {
-          console.warn(`[Gemini Timeout] Request for ${currentModel} timed out after ${timeoutMs}ms. Aborting and continuing cascade...`);
-          lastError = new Error(`Timeout de ${timeoutMs}ms excedido para ${currentModel}`);
-          break; // break retry loop to try next model in cascade
+          console.warn(`[Gemini Timeout] Request for ${currentModel} timed out after ${attemptTimeoutMs}ms.`);
+          lastError = new Error(`Timeout de ${attemptTimeoutMs}ms excedido para ${currentModel}`);
+          break;
         }
-        if (networkErr.status === 400 || networkErr.status === 401 || networkErr.status === 403 || networkErr.status === 429) {
+        if (networkErr.status === 400 || networkErr.status === 401 || networkErr.status === 403 || (networkErr.status === 429 && networkErr.isQuota)) {
           throw networkErr;
         }
         lastError = networkErr;
-        if (attempt === 1) {
-          await new Promise(r => setTimeout(r, 800));
+        if (attempt === 1 && !hasNextModel && (!deadlineMs || deadlineMs - Date.now() > 1600)) {
+          await new Promise(r => setTimeout(r, 400));
           continue;
         }
         break;
@@ -2526,7 +2582,8 @@ async function callGroqWithRetry(
   model = null,
   isVision = false,
   timeoutMs = null,
-  imageBase64OrUrl = null
+  imageBase64OrUrl = null,
+  extraOpts = null
 ) {
   if (!apiKey || typeof apiKey !== 'string' || apiKey.trim() === '') {
     throw new Error('No se ha configurado una clave API de Groq válida.');
@@ -2536,12 +2593,19 @@ async function callGroqWithRetry(
   let effectiveIsVision = isVision;
   let effectiveTimeoutMs = timeoutMs;
   let effectiveImage = imageBase64OrUrl;
+  let opts = extraOpts && typeof extraOpts === 'object' ? extraOpts : {};
+
+  if (imageBase64OrUrl && typeof imageBase64OrUrl === 'object' && !Array.isArray(imageBase64OrUrl)) {
+    opts = { ...imageBase64OrUrl, ...opts };
+    effectiveImage = imageBase64OrUrl.imageBase64OrUrl || imageBase64OrUrl.image_url || imageBase64OrUrl.image || null;
+  }
 
   if (typeof model === 'object' && model !== null) {
     effectiveModel = model.model || null;
     effectiveIsVision = model.isVision ?? isVision;
     effectiveTimeoutMs = model.timeoutMs ?? timeoutMs;
-    effectiveImage = model.imageBase64OrUrl || model.image_url || model.image || imageBase64OrUrl;
+    effectiveImage = model.imageBase64OrUrl || model.image_url || model.image || effectiveImage;
+    opts = { ...model, ...opts };
   }
 
   let systemText = '';
@@ -2567,17 +2631,18 @@ async function callGroqWithRetry(
       }
       return m;
     }
-    if (!m || typeof m !== 'string' || m.toLowerCase().includes('llama')) {
-      return 'openai/gpt-oss-120b';
+    if (!m || typeof m !== 'string' || m.trim() === '') {
+      return 'llama-3.3-70b-versatile';
     }
-    return m;
+    return m.trim();
   }
 
-  const rawModel = effectiveModel || (effectiveIsVision ? 'qwen/qwen3.8-27b' : 'openai/gpt-oss-120b');
+  const rawModel = effectiveModel || (effectiveIsVision ? 'qwen/qwen3.8-27b' : 'llama-3.3-70b-versatile');
   const selectedModel = normalizeGroqModel(rawModel, effectiveIsVision);
-  const effectiveTimeout = typeof effectiveTimeoutMs === 'number'
+  const baseTimeout = typeof effectiveTimeoutMs === 'number'
     ? effectiveTimeoutMs
-    : (effectiveIsVision ? 25000 : 20000);
+    : (effectiveIsVision ? 15000 : 6500);
+  const deadlineMs = Number.isFinite(Number(opts.deadlineMs)) ? Number(opts.deadlineMs) : null;
 
   let messages;
   if (Array.isArray(promptOrMessages)) {
@@ -2619,6 +2684,7 @@ async function callGroqWithRetry(
   for (let mIdx = 0; mIdx < groqCascade.length; mIdx++) {
     const currentModel = groqCascade[mIdx];
     const hasNextGroqModel = mIdx < groqCascade.length - 1;
+    if (deadlineMs && Date.now() >= deadlineMs - 400) break;
 
     const payloadObj = {
       model: currentModel,
@@ -2630,9 +2696,9 @@ async function callGroqWithRetry(
       payloadObj.temperature = 0.35;
       if (currentModel.startsWith('openai/gpt-oss')) {
         payloadObj.reasoning_effort = 'low';
-        payloadObj.max_completion_tokens = 2400;
+        payloadObj.max_completion_tokens = 2800;
       } else {
-        payloadObj.max_completion_tokens = 1800;
+        payloadObj.max_completion_tokens = Number(opts.maxCompletionTokens) || 1000;
       }
     } else {
       payloadObj.max_tokens = 1200;
@@ -2641,10 +2707,12 @@ async function callGroqWithRetry(
     const maxAttempts = hasNextGroqModel ? 1 : 2;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const remainingMs = deadlineMs ? Math.max(1500, deadlineMs - Date.now()) : baseTimeout;
+      const attemptTimeout = Math.min(baseTimeout, remainingMs);
       const controller = new AbortController();
       const timeoutId = setTimeout(() => {
         controller.abort();
-      }, effectiveTimeout);
+      }, attemptTimeout);
 
       try {
         const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -2658,19 +2726,23 @@ async function callGroqWithRetry(
 
         if (response.ok) {
           const data = await response.json();
-          const rawContent = typeof data.choices?.[0]?.message?.content === 'string'
-            ? data.choices[0].message.content.trim()
+          const choice = data.choices?.[0];
+          const rawContent = typeof choice?.message?.content === 'string'
+            ? choice.message.content.trim()
             : '';
+          if (choice?.finish_reason === 'length' && !rawContent) {
+            throw new Error(`Respuesta truncada por límite de tokens en Groq (${currentModel})`);
+          }
           if (!rawContent) {
             throw new Error(`Respuesta vacía o truncada de Groq (${currentModel})`);
           }
-          let text = rawContent.replace(/```json/gi, '').replace(/```/gi, '').trim();
-          const firstBrace = text.indexOf('{');
-          const lastBrace = text.lastIndexOf('}');
-          if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-            text = text.slice(firstBrace, lastBrace + 1);
+          let parsed;
+          try {
+            parsed = safeParseJsonObject(rawContent);
+          } catch (parseErr) {
+            const lenHint = choice?.finish_reason === 'length' ? ' [finish_reason=length]' : '';
+            throw new Error(`JSON inválido/truncado de Groq (${currentModel}${lenHint}): ${parseErr.message}`);
           }
-          const parsed = JSON.parse(text);
           if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length === 0) {
             throw new Error(`Respuesta JSON vacía de Groq (${currentModel})`);
           }
@@ -2708,9 +2780,10 @@ async function callGroqWithRetry(
         }
 
         if ((response.status === 503 || response.status === 429) && attempt === 1 && !hasNextGroqModel) {
-          console.warn(`[Groq Retry] Rate limit or service busy on ${currentModel}. Retrying in 800ms...`);
-          await new Promise(r => setTimeout(r, 800));
-          continue;
+          if (!deadlineMs || deadlineMs - Date.now() > 1600) {
+            await new Promise(r => setTimeout(r, 400));
+            continue;
+          }
         }
 
         lastError = new Error(errMsg);
@@ -2718,16 +2791,16 @@ async function callGroqWithRetry(
       } catch (networkErr) {
         clearTimeout(timeoutId);
         if (networkErr.name === 'AbortError' || controller.signal.aborted) {
-          console.warn(`[Groq Timeout] Request for ${currentModel} timed out after ${effectiveTimeout}ms.`);
-          lastError = new Error(`Timeout de ${effectiveTimeout}ms excedido para Groq (${currentModel})`);
+          console.warn(`[Groq Timeout] Request for ${currentModel} timed out after ${attemptTimeout}ms.`);
+          lastError = new Error(`Timeout de ${attemptTimeout}ms excedido para Groq (${currentModel})`);
           break;
         }
         if (networkErr.status === 400 || networkErr.status === 401 || networkErr.status === 403 || networkErr.status === 429) {
           throw networkErr;
         }
         lastError = networkErr;
-        if (attempt === 1 && !hasNextGroqModel) {
-          await new Promise(r => setTimeout(r, 800));
+        if (attempt === 1 && !hasNextGroqModel && (!deadlineMs || deadlineMs - Date.now() > 1600)) {
+          await new Promise(r => setTimeout(r, 400));
           continue;
         }
         break;
@@ -2769,5 +2842,7 @@ module.exports = {
   wrapPcmAsWav,
   VALID_TTS_VOICES,
   GEMINI_TTS_MODEL,
-  normalizeRecipe
+  normalizeRecipe,
+  RECIPE_RESPONSE_SCHEMA,
+  safeParseJsonObject
 };
