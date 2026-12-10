@@ -100,8 +100,8 @@ function getSlideBackdropConfig(slideIdx) {
       };
     case 5:
       return {
-        src: `${base}plate-03-alabaster-ritual.jpg`,
-        mirror: true,
+        src: `${base}plate-05-botanical.webp`,
+        mirror: false,
         blur: false,
         scrim: 'linear-gradient(180deg, rgba(244,239,230,0.08) 0%, rgba(244,239,230,0.32) 45%, rgba(244,239,230,0.95) 68%)',
         stageOpacity: 0.14
@@ -236,6 +236,7 @@ export default function Wrapped2026Modal({ isOpen, onClose, recipes = [], batche
       'plate-02-aqua-pour.jpg',
       'plate-03-alabaster-ritual.jpg',
       'plate-04-cereza-extraction.jpg',
+      'plate-05-botanical.webp',
       'plate-06-summit-monolith.webp'
     ].forEach((file) => {
       const img = new Image();

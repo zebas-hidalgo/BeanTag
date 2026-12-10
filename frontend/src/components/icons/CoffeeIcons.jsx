@@ -220,8 +220,15 @@ export function MethodIcon({ method, size = 16, className = '', style }) {
  */
 export function methodPortraitSrc(method) {
   const m = String(method || '').toLowerCase();
+  if (m.includes('pulsar')) return 'art/methods/pulsar.webp';
   if (m.includes('switch')) return 'art/methods/switch.webp';
   if (m.includes('kalita')) return 'art/methods/kalita.webp';
+  if (m.includes('origami')) return 'art/methods/origami.webp';
+  if (m.includes('aeropress')) return 'art/methods/aeropress.webp';
+  if (m.includes('chemex')) return 'art/methods/chemex.webp';
+  if (m.includes('moka')) return 'art/methods/moka.webp';
+  if (m.includes('espresso')) return 'art/methods/espresso.webp';
+  if (m.includes('prensa') || m.includes('french')) return 'art/methods/frenchpress.webp';
   if (m.includes('v60')) return 'art/methods/v60.webp';
   return null;
 }
