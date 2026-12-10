@@ -1,7 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles, Snowflake, Droplets, Award, X } from 'lucide-react';
-import ThemedArt from './ThemedArt';
 
 export default function Welcome2027Modal({ isOpen, currentTheme, onSelectTheme, onClose }) {
   if (!isOpen) return null;
@@ -72,14 +71,6 @@ export default function Welcome2027Modal({ isOpen, currentTheme, onSelectTheme, 
             </div>
           </div>
         </div>
-
-        <ThemedArt
-          src="art/hero-welcome-2027.webp"
-          alt="Cápsulas de café criogénico y extracción de precisión BeanTag V4"
-          aspectRatio="16 / 9"
-          scrim="left"
-          style={{ marginBottom: '14px', borderRadius: 'var(--r-tile)', maxHeight: '164px' }}
-        />
 
         <h3
           id="welcome-2027-title"

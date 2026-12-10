@@ -1726,19 +1726,3 @@ body.keyboard-open .bt-sticky-cta {
   color: var(--on-action);
   border-color: transparent;
 }
-
-/* Nanobanana Editorial Art Frame (Theme-integrated Crema / Tueste / Barra OLED) */
-[data-theme="tueste"] .bt-art-img,
-[data-theme="espresso"] .bt-art-img,
-[data-theme="matcha_dark"] .bt-art-img,
-[data-theme="cobalt_dark"] .bt-art-img,
-[data-theme="aqua_dark"] .bt-art-img,
-[data-theme="cereza_dark"] .bt-art-img,
-[data-theme="terracotta_dark"] .bt-art-img,
-[data-theme="plum_dark"] .bt-art-img {
-  filter: brightness(0.88) contrast(1.05);
-}
-
-.mode-barra .bt-art-decor {
-  display: none !important;
-}

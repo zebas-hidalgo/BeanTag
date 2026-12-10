@@ -5,7 +5,6 @@ import { apiUrl } from '../utils/api';
 import { getRoast, roastStyle } from '../utils/roast';
 import SlotAssignModal from './SlotAssignModal';
 import { NewRackModal, RenameRackModal, TubeActionsModal } from './racks/RackModals';
-import ThemedArt from './ThemedArt';
 
 const BACK_ROW = [4, 5, 6];
 const FRONT_ROW = [1, 2, 3];
@@ -498,17 +497,9 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
       {/* Empty State */}
       {!loading && racks.length === 0 && !error && (
         <div className="bt-racks-empty">
-          <ThemedArt
-            src="art/empty-racks.webp"
-            alt="Gradilla modular vacía para tubos criogénicos"
-            aspectRatio="16 / 9"
-            style={{ maxWidth: '280px', margin: '0 auto 14px', borderRadius: 'var(--r-tile)' }}
-            fallback={
-              <div className="bt-racks-empty-icon">
-                <FlaskConical size={24} strokeWidth={2} />
-              </div>
-            }
-          />
+          <div className="bt-racks-empty-icon">
+            <FlaskConical size={24} strokeWidth={2} />
+          </div>
           <h3 style={{ margin: 0, font: '700 17px/1.2 var(--font-display)', letterSpacing: '-0.02em', color: 'var(--ink)' }}>
             Sin portatubos registrados
           </h3>

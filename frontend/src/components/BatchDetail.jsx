@@ -18,7 +18,6 @@ import BatchHeaderCard from './batch/BatchHeaderCard';
 import StickerShareModal from './StickerShareModal';
 import RecipeParamsGrid from './batch/RecipeParamsGrid';
 import GrinderSyncMatrix from './batch/GrinderSyncMatrix';
-import { MethodStudioBadge } from './icons/CoffeeIcons';
 
 const BrewGuideModal = lazy(() => import('./BrewGuideModal'));
 const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
@@ -2397,14 +2396,11 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
             ) : (
             <div className="candy-card static" style={{ marginBottom: '16px', padding: '14px 12px', backgroundColor: 'var(--bg-card)' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <MethodStudioBadge method={method} size={36} />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
-                    <span style={{ fontWeight: '700', fontSize: '12px', textTransform: 'uppercase', fontFamily: 'var(--font-heading)' }}>
-                      Asistencia IA Barista ({method})
-                    </span>
-                  </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
+                  <span style={{ fontWeight: '700', fontSize: '12px', textTransform: 'uppercase', fontFamily: 'var(--font-heading)' }}>
+                    Asistencia IA Barista ({method})
+                  </span>
                 </div>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                   {[

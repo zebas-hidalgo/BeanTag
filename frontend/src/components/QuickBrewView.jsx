@@ -13,7 +13,7 @@ import { GRINDERS, getGrinderConfig } from '../utils/grinders';
 import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { computeSensoryCorrection } from '../utils/sensoryTuner';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
-import { MethodIcon, MethodStudioBadge } from './icons/CoffeeIcons';
+import { MethodIcon } from './icons/CoffeeIcons';
 import StickerShareModal from './StickerShareModal';
 import {
   DEFAULT_CARD_STYLE,
@@ -1291,11 +1291,8 @@ export default function QuickBrewView({
       {/* 3. Resultado IA (Hoja editorial continua, elevación tonal sin ruido de bordes) */}
       {aiRecipe && syntheticRecipe && (
         <section ref={resultRef} className="bt-editorial-sheet soft-fade-in" style={{ opacity: aiLoading ? 0.55 : 1, transition: 'opacity 180ms ease' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <MethodStudioBadge method={method} size={42} />
-              <h3 className="bt-section-title" style={{ margin: 0 }}>Receta Recomendada</h3>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+            <h3 className="bt-section-title" style={{ margin: 0 }}>Receta Recomendada</h3>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               {(aiRecipe._localCache || aiRecipe._cache === 'HIT') && (
                 <button
