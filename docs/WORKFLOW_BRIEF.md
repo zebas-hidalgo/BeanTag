@@ -38,7 +38,7 @@ Documento vivo de referencia rápida operativa para diseño, desarrollo, pruebas
 2. Si hay ambigüedad de diseño o flujo, ejecutar **`/grill-me`** (decisiones una por una con opción recomendada).
 3. Consultar especialistas solo cuando aporte valor real:
    - **Subagente Barista:** recetas, ratios, molienda/micras, capacidad física/bypass, pasos por método.
-   - **Subagente UI / UX:** densidad visual en `390×844`, jerarquía, accesibilidad táctil y consistencia entre temas.
+   - **Subagente UI / UX (`ui-ux-pro-max` + `impeccable`):** densidad visual en `390×844`, jerarquía, accesibilidad táctil, consistencia entre los 17 temas y revisión anti-slop con `impeccable` (`critique`, `audit`, `distill`, `polish`, `npx impeccable detect`).
 
 ### Fase 2 · Reglas de Implementación (Anti-Bugs iOS / WebKit)
 - **Elementos `position: fixed`** (barras sticky, modales): renderizar siempre con `createPortal(..., document.body)` si existe cualquier ancestro con `transform` o animación (`.animate-entrance`), y ocultarlos cuando haya un modal abierto.

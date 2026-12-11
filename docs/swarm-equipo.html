@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="crema">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BeanTag · Equipo Swarm y Comité Multidisciplinario</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAF9F7;
+      --surface: #FFFFFF;
+      --fill: #F2EFEA;
+      --fill-hover: #E9E4DC;
+      --ink: #1A1714;
+      --ink-muted: #5C544B;
+      --line: rgba(26, 23, 20, 0.11);
+      --brand: #C23B22;
+      --brand-soft: rgba(194, 59, 34, 0.10);
+      --brand-ink: #9B2B16;
+      --accent: #8E5226;
+      --accent-soft: rgba(142, 82, 38, 0.11);
+      --ok: #2D6A4F;
+      --ok-soft: rgba(45, 106, 79, 0.11);
+      --warn: #A95C10;
+      --warn-soft: rgba(169, 92, 16, 0.12);
+      --glass: rgba(255, 255, 255, 0.84);
+      --glass-edge: rgba(255, 255, 255, 0.8);
+      --shadow-soft: 0 10px 30px rgba(26, 23, 20, 0.06);
+      --shadow-pop: 0 18px 44px rgba(26, 23, 20, 0.12);
+      --r-pill: 9999px;
+      --r-card: 20px;
+      --r-tile: 14px;
+      --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-ui: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    html[data-theme="tueste"] {
+      --bg: #181411;
+      --surface: #221D19;
+      --fill: #2B2520;
+      --fill-hover: #352D27;
+      --ink: #F5F1EC;
+      --ink-muted: #C2B6A8;
+      --line: rgba(245, 241, 236, 0.12);
+      --brand: #E56A4B;
+      --brand-soft: rgba(229, 106, 75, 0.16);
+      --brand-ink: #F4967E;
+      --accent: #E0A46A;
+      --accent-soft: rgba(224, 164, 106, 0.15);
+      --ok: #68C496;
+      --ok-soft: rgba(104, 196, 150, 0.15);
+      --warn: #E8A657;
+      --warn-soft: rgba(232, 166, 87, 0.15);
+      --glass: rgba(34, 29, 25, 0.86);
+      --glass-edge: rgba(255, 255, 255, 0.08);
+      --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.28);
+      --shadow-pop: 0 20px 52px rgba(0, 0, 0, 0.45);
+    }
+
+    html[data-theme="oled"] {
+      --bg: #000000;
+      --surface: #0D0C0B;
+      --fill: #181614;
+      --fill-hover: #221F1C;
+      --ink: #F7F5F2;
+      --ink-muted: #B8B0A6;
+      --line: rgba(247, 245, 242, 0.14);
+      --brand: #E87454;
+      --brand-soft: rgba(232, 116, 84, 0.17);
+      --brand-ink: #FCA890;
+      --accent: #E68A45;
+      --accent-soft: rgba(230, 138, 69, 0.16);
+      --ok: #6AD19E;
+      --ok-soft: rgba(106, 209, 158, 0.16);
+      --warn: #F0B465;
+      --warn-soft: rgba(240, 180, 101, 0.16);
+      --glass: rgba(13, 12, 11, 0.88);
+      --glass-edge: rgba(255, 255, 255, 0.09);
+      --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.55);
+      --shadow-pop: 0 22px 58px rgba(0, 0, 0, 0.8);
+    }
+
+    * { box-sizing: border-box; }
+
+    ::selection {
+      background: var(--brand);
+      color: #FFFFFF;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scrollbar-color: var(--fill-hover) var(--bg);
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1), color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Header bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: inset 0 -1px 0 var(--line);
+    }
+
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-variation-settings: "opsz" 72;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      line-height: 1.45;
+    }
+
+    .theme-switch {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: var(--r-pill);
+      background: var(--fill);
+      border: 1px solid var(--line);
+      gap: 2px;
+    }
+
+    .theme-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 12px;
+      border-radius: var(--r-pill);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      transition: background-color 160ms ease, color 160ms ease;
+    }
+
+    .theme-btn.is-active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Main container */
+    .page {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 32px 20px 80px;
+    }
+
+    /* Editorial Masthead */
+    .masthead {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
+      gap: 28px;
+      align-items: end;
+      padding-bottom: 28px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 28px;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-family: var(--font-display);
+      font-variation-settings: "opsz" 72;
+      font-weight: 800;
+      font-size: clamp(2rem, 3.8vw, 3.1rem);
+      line-height: 1.03;
+      letter-spacing: -0.035em;
+      max-width: 16ch;
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 16px;
+      max-width: 62ch;
+    }
+
+    .masthead-meta {
+      background: var(--surface);
+      border-radius: var(--r-card);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-soft);
+      border: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .meta-cell strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--ink);
+    }
+
+    .meta-cell span {
+      display: block;
+      margin-top: 4px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      line-height: 1.4;
+    }
+
+    /* Formation Simulator Bar */
+    .formation-panel {
+      background: var(--surface);
+      border-radius: var(--r-card);
+      padding: 20px;
+      box-shadow: var(--shadow-soft);
+      border: 1px solid var(--line);
+      margin-bottom: 26px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-variation-settings: "opsz" 48;
+      font-weight: 700;
+      font-size: 21px;
+      letter-spacing: -0.025em;
+    }
+
+    .section-note {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    .formation-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .pill-btn {
+      border: 1px solid var(--line);
+      background: var(--fill);
+      color: var(--ink);
+      padding: 8px 15px;
+      border-radius: var(--r-pill);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+    }
+
+    .pill-btn:hover {
+      background: var(--fill-hover);
+    }
+
+    .pill-btn.is-active {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .formation-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-radius: var(--r-tile);
+      background: var(--fill);
+      font-size: 13.5px;
+    }
+
+    .formation-summary p {
+      margin: 0;
+      max-width: 68ch;
+      color: var(--ink-muted);
+    }
+
+    .formation-summary strong {
+      color: var(--ink);
+    }
+
+    .copy-btn {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 8px 14px;
+      border-radius: var(--r-pill);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      transition: background-color 150ms ease;
+    }
+
+    .copy-btn:hover {
+      background: var(--fill-hover);
+    }
+
+    /* Filter + Search controls */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1 1 260px;
+      max-width: 380px;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--ink-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 10px 16px 10px 38px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13.5px;
+    }
+
+    .search-input::placeholder {
+      color: var(--ink-muted);
+      opacity: 0.82;
+    }
+
+    /* Directory Grid + Live Inspector Split */
+    .workspace-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.9fr);
+      gap: 22px;
+      align-items: start;
+      margin-bottom: 36px;
+    }
+
+    .roster-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .member-row {
+      width: 100%;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-card);
+      padding: 16px 18px;
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: center;
+      transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, border-color 160ms ease, opacity 160ms ease;
+    }
+
+    .member-row:hover {
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-soft);
+      border-color: rgba(142, 82, 38, 0.35);
+    }
+
+    .member-row.is-selected {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 1px var(--brand), var(--shadow-soft);
+    }
+
+    .member-row.is-featured {
+      background: linear-gradient(135deg, var(--brand-soft) 0%, var(--surface) 58%);
+    }
+
+    .member-row.is-dimmed {
+      opacity: 0.42;
+    }
+
+    .avatar-tile {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: var(--fill);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .member-row.is-featured .avatar-tile {
+      background: var(--brand-soft);
+      color: var(--brand-ink);
+    }
+
+    .member-main {
+      min-width: 0;
+    }
+
+    .member-title-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
+
+    .member-name {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .member-role {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    .member-desc {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      line-height: 1.4;
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: var(--r-pill);
+      background: var(--fill);
+      color: var(--ink-muted);
+    }
+
+    .tag.is-brand {
+      background: var(--brand-soft);
+      color: var(--brand-ink);
+    }
+
+    .tag.is-ok {
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+
+    .tag.is-accent {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .tag.is-warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+
+    .row-aside {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .ws-chip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--line);
+      color: var(--ink-muted);
+    }
+
+    /* Inspector Panel */
+    .inspector {
+      position: sticky;
+      top: 76px;
+      background: var(--surface);
+      border-radius: var(--r-card);
+      border: 1px solid var(--line);
+      padding: 22px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .inspector-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 16px;
+    }
+
+    .inspector h3 {
+      margin: 0 0 4px;
+      font-family: var(--font-display);
+      font-variation-settings: "opsz" 48;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .inspector-quote {
+      margin: 0 0 16px;
+      padding: 12px 14px;
+      border-radius: var(--r-tile);
+      background: var(--fill);
+      font-size: 13.5px;
+      font-style: italic;
+      color: var(--ink);
+    }
+
+    .inspector-block {
+      margin-bottom: 16px;
+    }
+
+    .inspector-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      margin-bottom: 7px;
+    }
+
+    .clean-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+
+    .clean-list li + li {
+      margin-top: 5px;
+    }
+
+    .path-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .path-chip {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: var(--fill);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      word-break: break-all;
+    }
+
+    .cmd-explorer {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: var(--r-tile);
+      background: var(--fill);
+      border: 1px solid var(--line);
+    }
+
+    .cmd-groups {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    .cmd-pill {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 3px 9px;
+      border-radius: var(--r-pill);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .cmd-pill.is-active {
+      background: var(--brand);
+      color: #FFFFFF;
+      border-color: var(--brand);
+    }
+
+    .cmd-detail {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin: 0;
+    }
+
+    .cmd-detail strong {
+      color: var(--ink);
+      font-family: var(--font-mono);
+    }
+
+    /* Committee Matrix & Audit Trail */
+    .matrix-section {
+      margin-top: 34px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-card);
+      padding: 22px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      min-width: 660px;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      border-bottom: 1px solid var(--line);
+    }
+
+    td {
+      padding: 12px;
+      vertical-align: top;
+      border-bottom: 1px solid var(--line);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .history-grid {
+      margin-top: 22px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+    }
+
+    .history-item {
+      padding: 12px 14px;
+      border-radius: var(--r-tile);
+      background: var(--fill);
+      border: 1px solid var(--line);
+    }
+
+    .history-item .mono {
+      font-size: 12.5px;
+      font-weight: 700;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .history-item span {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      display: block;
+    }
+
+    .flow-bar {
+      margin-top: 22px;
+      padding: 14px 18px;
+      border-radius: var(--r-tile);
+      background: var(--fill);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+
+    .empty-state {
+      padding: 28px;
+      text-align: center;
+      border-radius: var(--r-card);
+      background: var(--surface);
+      border: 1px dashed var(--line);
+      color: var(--ink-muted);
+    }
+
+    @media (max-width: 960px) {
+      .masthead {
+        grid-template-columns: 1fr;
+      }
+      .workspace-split {
+        grid-template-columns: 1fr;
+      }
+      .inspector {
+        position: static;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .masthead-meta {
+        grid-template-columns: 1fr 1fr;
+      }
+      .member-row {
+        grid-template-columns: 40px minmax(0, 1fr);
+      }
+      .row-aside {
+        grid-column: 2;
+        flex-direction: row;
+        align-items: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="34" height="34" role="img" aria-label="BeanTag">
+          <g transform="rotate(-28 50 50)">
+            <ellipse cx="50" cy="52" rx="29" ry="40" fill="#C23B22"/>
+            <path d="M50 31 C 40 45, 60 58, 50 72 C 46 78, 47 84, 50 88" fill="none" stroke="#FBFAF8" stroke-width="5.5" stroke-linecap="round"/>
+            <circle cx="50" cy="21" r="4.6" fill="#FBFAF8"/>
+          </g>
+        </svg>
+        <div>
+          <div class="brand-title">BeanTag · Equipo Swarm</div>
+          <div class="brand-sub">Arquitectura operativa, sillas permanentes y skills activas</div>
+        </div>
+      </div>
+
+      <div class="theme-switch" role="group" aria-label="Cambiar tema visual">
+        <button type="button" class="theme-btn is-active" data-theme-target="crema">Crema</button>
+        <button type="button" class="theme-btn" data-theme-target="tueste">Tueste</button>
+        <button type="button" class="theme-btn" data-theme-target="oled">Espresso OLED</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="masthead">
+      <div>
+        <h1>Tu equipo completo de trabajo y diseño.</h1>
+        <p class="lead">
+          Directorio interactivo del <strong>/swarm</strong> de BeanTag: quién es cada agente, qué archivos posee en exclusiva, en qué formato corre su workspace y qué skills aplica — incluyendo la incorporación de <strong>pbakaus/impeccable</strong> en el Diseñador UI/UX.
+        </p>
+      </div>
+      <div class="masthead-meta" aria-label="Resumen estructural">
+        <div class="meta-cell">
+          <strong>7</strong>
+          <span>Roles Swarm permanentes</span>
+        </div>
+        <div class="meta-cell">
+          <strong>6</strong>
+          <span>Sillas del Comité BeanTag</span>
+        </div>
+        <div class="meta-cell">
+          <strong>24 + 62</strong>
+          <span>Comandos y reglas Impeccable</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="formation-panel" aria-labelledby="formations-title">
+      <div class="section-head">
+        <h2 id="formations-title">Simulador de formaciones por misión</h2>
+        <p class="section-note">Elige una formación para ver qué agentes despiertan sin colisiones de archivos.</p>
+      </div>
+      <div class="formation-pills" id="formation-pills"></div>
+      <div class="formation-summary" id="formation-summary"></div>
+    </section>
+
+    <section aria-labelledby="roster-title">
+      <div class="section-head">
+        <h2 id="roster-title">Plantilla de agentes del Swarm</h2>
+        <p class="section-note" id="roster-count"></p>
+      </div>
+
+      <div class="controls-row">
+        <div class="formation-pills" id="filter-pills" style="margin-bottom:0">
+          <button type="button" class="pill-btn is-active" data-filter="all">Todos</button>
+          <button type="button" class="pill-btn" data-filter="core">Núcleo</button>
+          <button type="button" class="pill-btn" data-filter="design">Diseño UI/UX</button>
+          <button type="button" class="pill-btn" data-filter="ondemand">Bajo demanda</button>
+          <button type="button" class="pill-btn" data-filter="qa">QA &amp; Control</button>
+        </div>
+        <div class="search-box">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input id="search-input" class="search-input" type="search" placeholder="Buscar agente, skill, silla o archivo..." aria-label="Buscar en el equipo Swarm" />
+        </div>
+      </div>
+
+      <div class="workspace-split">
+        <div class="roster-list" id="roster-list"></div>
+        <aside class="inspector" id="inspector" aria-live="polite"></aside>
+      </div>
+    </section>
+
+    <section class="matrix-section" aria-labelledby="committee-title">
+      <div class="section-head">
+        <h2 id="committee-title">Comité Multidisciplinario Permanente (6 Sillas)</h2>
+        <p class="section-note">Fuente: <span class="mono">docs/BEANTAG_MASTER_BRIEF.md</span></p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Silla</th>
+              <th>Agente Swarm</th>
+              <th>Manifiesto</th>
+              <th>Skills y criterio clave</th>
+            </tr>
+          </thead>
+          <tbody id="committee-body"></tbody>
+        </table>
+      </div>
+
+      <div class="section-head" style="margin-top:26px;">
+        <h2>Especialistas de Auditoría 360° ya desplegados</h2>
+        <p class="section-note">Histórico real de la sesión de auditoría en este repositorio</p>
+      </div>
+      <div class="history-grid" id="history-grid"></div>
+
+      <div class="flow-bar">
+        <strong>Flujo del Board:</strong>
+        <span class="tag">autor edita en <span class="mono">share</span></span>
+        <span aria-hidden="true">→</span>
+        <span class="tag is-accent">@verifier revisa cambios y tests</span>
+        <span aria-hidden="true">→</span>
+        <span class="tag is-brand">@coordinator integra y despliega (<span class="mono">./deploy.sh</span>)</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const IMPECCABLE_COMMANDS = [
+      { id: 'critique', group: 'Review', desc: 'Evaluación UX cuantitativa con heurísticas, carga cognitiva y detección automática anti-patrones.' },
+      { id: 'audit', group: 'Review', desc: 'Reporte técnico P0–P3 de accesibilidad, rendimiento, tematización y responsive.' },
+      { id: 'distill', group: 'Steer', desc: 'Elimina ruido visual, bordes redundantes y cajas innecesarias hasta dejar lo esencial.' },
+      { id: 'polish', group: 'Finish', desc: 'Pasada final de alineación, ritmo espacial, microdetalles y consistencia antes de publicar.' },
+      { id: 'typeset', group: 'Steer', desc: 'Corrige jerarquía tipográfica, escalas, pesos y cifras tabulares.' },
+      { id: 'layout', group: 'Steer', desc: 'Reestructura grillas monótonas y ritmo visual sin depender de tarjetas idénticas.' },
+      { id: 'bolder', group: 'Steer', desc: 'Da carácter y presencia a pantallas demasiado planas o genéricas.' },
+      { id: 'quieter', group: 'Steer', desc: 'Baja estridencias o sobrecarga visual manteniendo jerarquía y claridad.' },
+      { id: 'colorize', group: 'Steer', desc: 'Introduce color estratégico desde tokens semánticos cuando la UI se ve gris.' },
+      { id: 'animate', group: 'Steer', desc: 'Añade transiciones con intención y feedback táctil respetando rendimiento.' },
+      { id: 'delight', group: 'Steer', desc: 'Agrega personalidad memorable sin interferir con el flujo operativo.' },
+      { id: 'overdrive', group: 'Steer', desc: 'Efectos ambiciosos a 60fps (shaders, físicas, scroll editorial).' },
+      { id: 'harden', group: 'Finish', desc: 'Manejo de errores, desbordes de texto, i18n y casos borde con datos reales.' },
+      { id: 'clarify', group: 'Finish', desc: 'Mejora microcopy, etiquetas y mensajes de error orientados a acción.' },
+      { id: 'adapt', group: 'Finish', desc: 'Ajuste de breakpoints, iPhone 390×844 y zonas táctiles mínimas.' },
+      { id: 'optimize', group: 'Finish', desc: 'Optimización de carga, render, animaciones y peso de bundle.' },
+      { id: 'onboard', group: 'Finish', desc: 'Estados vacíos, bienvenida y activación sin fricción.' },
+      { id: 'shape', group: 'Plan', desc: 'Define el brief UX/UI antes de escribir código.' },
+      { id: 'init', group: 'Plan', desc: 'Configura PRODUCT.md y el contexto estratégico del proyecto.' },
+      { id: 'document', group: 'Plan', desc: 'Extrae y documenta tokens, tipografía y radios hacia DESIGN.md.' },
+      { id: 'extract', group: 'Plan', desc: 'Consolida patrones repetidos dentro del sistema de diseño.' },
+      { id: 'live', group: 'Iterate', desc: 'Itera variantes visuales en vivo sobre el navegador conectado por HMR.' },
+      { id: 'generate', group: 'Iterate', desc: 'Genera N variantes nombradas de un componente específico.' },
+      { id: 'detect', group: 'CLI', desc: 'npx impeccable detect src/ · 62 reglas determinísticas anti-slop sin gastar LLM.' }
+    ];
+
+    const MEMBERS = [
+      {
+        id: 'coordinator',
+        name: 'coordinator',
+        role: 'Orquestador / Director del Swarm',
+        category: 'core',
+        chairs: ['Dirección General', 'Board'],
+        workspace: 'inherit',
+        badge: 'Siempre activo',
+        badgeTone: 'is-ok',
+        summary: 'Divide misiones sin colisiones de archivos, media decisiones contigo (/grill-me), integra ramas share y ejecuta el despliegue final.',
+        manifesto: 'Nunca compite editando código en paralelo: coordina turnos cortos, verifica entregas contra el plan y mantiene el ritmo del equipo.',
+        responsibilities: [
+          'Dimensionar el swarm según piezas independientes reales y nombrar dueños de archivos.',
+          'Resolver ambigüedades contigo antes de delegar y validar cierres antes de matar workers.',
+          'Integrar cambios al working tree, verificar pre-push y correr ./deploy.sh bajo confirmación.'
+        ],
+        files: ['Swarm Board', 'Merges de ramas share', 'deploy.sh (con tu OK)'],
+        skills: ['native_swarm', 'native_swarm_coordination', 'swarm_pane'],
+        boardRule: 'Publica briefs públicos con alcance, archivos permitidos/prohibidos y definición de hecho.',
+        briefTemplate: 'Objetivo: [describe la tarea]. Divide en sub-piezas sin solapar archivos y asigna a frontend-ux / barista-ai + verifier.',
+        icon: 'compass'
+      },
+      {
+        id: 'frontend-ux',
+        name: 'frontend-ux',
+        role: 'Diseñador UI 2027/2028 + UX Ritual',
+        category: 'design',
+        chairs: ['Silla 3 · UI 2027/2028', 'Silla 4 · UX Ritual'],
+        workspace: 'share',
+        badge: 'Skill Impeccable Activa',
+        badgeTone: 'is-brand',
+        featured: true,
+        summary: 'Responsable del diseño visual, densidad móvil 390×844, 17 temas + Modo Barra OLED, ergonomía ≥44px en barra y blindaje WebKit iOS.',
+        manifesto: 'Elevación tonal antes que bordes; a las 7:30 AM con las manos mojadas, cada toque y cada píxel de scroll extra es fricción.',
+        responsibilities: [
+          'Aplicar pbakaus/impeccable (critique, audit, distill, polish, adapt) y ui-ux-pro-max en cada vista o rediseño.',
+          'Ejecutar el detector anti-slop (62 reglas determinísticas) y su regla de oro: leer craft-floor.md antes de editar UI.',
+          'Cuidar createPortal en elementos fixed sobre animaciones y respetar tokens CSS en los 17 temas.'
+        ],
+        files: [
+          'frontend/src/components/** (excepto NFC y Stickers)',
+          'frontend/src/styles/tokens.css & barista-ui.css',
+          'frontend/src/context/TimemoreScaleContext.jsx'
+        ],
+        skills: [
+          'impeccable (pbakaus · 24 comandos + 62 reglas)',
+          'ui-ux-pro-max',
+          'generative_ui',
+          'humanizer'
+        ],
+        boardRule: 'Trabaja en workspace share; al terminar notifica a @verifier revisa #seq adjuntando alcance y capturas/checks.',
+        briefTemplate: '@frontend-ux Usando ui-ux-pro-max e impeccable (critique/distill/polish + craft-floor.md), diseña y refina [vista/componente] respetando 390×844 y los 17 temas.',
+        icon: 'sparkles',
+        hasImpeccableExplorer: true
+      },
+      {
+        id: 'barista-ai',
+        name: 'barista-ai',
+        role: 'Barista Profesional + Backend & IA',
+        category: 'core',
+        chairs: ['Silla 1 · Barista', 'Silla 6 · Backend'],
+        workspace: 'share',
+        badge: 'Núcleo técnico',
+        badgeTone: 'is-accent',
+        summary: 'Motor físico de extracción (D50, 8 molinos calibrados, válvulas 3 fases, bypass), cascada Gemini/Groq, caché LRU, SQLite y API REST.',
+        manifesto: 'La física manda: ninguna receta bonita sirve si desborda la cámara o sugiere una molienda imposible.',
+        responsibilities: [
+          'Mantener precisión en micras, curvas de muelas planas/cónicas y detección de canalización en sensoryTuner.',
+          'Optimizar latencia IA (thinkingBudget: 0, schema JSON estricto, circuit breaker y fallback determinístico offline).',
+          'Proteger integridad de SQLite, endpoints de inventario, portatubos y pruebas en BD temporal aislada.'
+        ],
+        files: [
+          'backend/aiEngine.js',
+          'backend/server.js',
+          'backend/database.js',
+          'frontend/src/utils/grinders.js & sensoryTuner.js'
+        ],
+        skills: ['Motor Físico Barista D50', 'Calibración 8 Molinos', 'Cascada Gemini / Groq'],
+        boardRule: 'Nunca modifica database.sqlite real en tests; verifica con test_ai_reliability, verify_grinders y API aislada en /tmp.',
+        briefTemplate: '@barista-ai Revisa [aiEngine.js / server.js] para [objetivo], corre test_ai_reliability y verify_grinders, y publica [done] al terminar.',
+        icon: 'coffee'
+      },
+      {
+        id: 'brand-cards',
+        name: 'brand-cards',
+        role: 'Director de Arte, Tarjetas & Invitado NFC',
+        category: 'ondemand',
+        chairs: ['Silla 2 · Arte & Marca', 'Silla 5 · Invitado NFC'],
+        workspace: 'share',
+        badge: 'Bajo demanda',
+        badgeTone: 'is-accent',
+        summary: 'Identidad BeanTag 2028 (-28°), Canvas de 8 estilos de tarjetas/stickers, Wrapped 2026 (WebGL + placas editoriales), NFC y acceso público.',
+        manifesto: 'Cada píxel debe oler a bolsa de especialidad de Tokio o Copenhague; escanear un frasco ajeno nunca debe topar un muro de login.',
+        responsibilities: [
+          'Mantener los 8 estilos exportables y pasar el gate 81/81 de verify_cards_render.mjs.',
+          'Cuidar CoffeeIcons.jsx (vectorial coherente, sin emojis en UI) y la dirección de arte de Wrapped2026Modal.',
+          'Proteger flujo público /batch/:id (solo lectura sin botones destructivos) y etiquetas NFC/QR.'
+        ],
+        files: [
+          'frontend/src/utils/stickerCards.js & storyCards.js',
+          'frontend/src/components/Wrapped2026Modal.jsx',
+          'frontend/src/components/icons/CoffeeIcons.jsx',
+          'NfcToolsModal.jsx & StickerShareModal.jsx'
+        ],
+        skills: ['milo-art-director', 'humanizer', 'Dirección Editorial 17 Temas'],
+        boardRule: 'Solo se enciende cuando la misión toca Wrapped, marca, iconos, tarjetas exportables o NFC.',
+        briefTemplate: '@brand-cards Revisa [Wrapped / tarjetas / CoffeeIcons / NFC] asegurando contraste y pasa verify_cards_render.mjs (81/81).',
+        icon: 'layers'
+      },
+      {
+        id: 'ios-ops',
+        name: 'ios-ops',
+        role: 'Arquitecto iOS / Capacitor & Infra VPS',
+        category: 'ondemand',
+        chairs: ['Silla 6 · iOS & Infra'],
+        workspace: 'share',
+        badge: 'Bajo demanda',
+        badgeTone: 'is-accent',
+        summary: 'Proyecto nativo iOS (Info.plist, SceneDelegate, esquema beantag://), build GitHub Actions (.ipa), Capacitor BLE y operaciones VPS/PM2.',
+        manifesto: 'El código más pequeño que resuelve el problema real, estable en iOS WebKit y seguro en producción.',
+        responsibilities: [
+          'Mantener build-ios.yml, Info.plist validado con plutil -lint y puente deep link beantag://.',
+          'Gestionar Nginx, PM2, respaldos SQLite y diagnósticos seguros sobre VPS Zerker cuando aplique.',
+          'Minimizar cambios innecesarios en plugins nativos para no forzar reinstalación de BeanTag.ipa en SideStore.'
+        ],
+        files: [
+          'frontend/ios/App/**',
+          'frontend/capacitor.config.json',
+          '.github/workflows/build-ios.yml',
+          'deploy.sh'
+        ],
+        skills: ['zerker (VPS / Nginx / PM2)', 'Capacitor / CoreBluetooth', 'plutil -lint'],
+        boardRule: 'Se invoca únicamente en cambios nativos iOS, CI .ipa o infraestructura servidor.',
+        briefTemplate: '@ios-ops Verifica configuración iOS / deploy en [archivo] y valida plutil -lint sin romper URL en vivo.',
+        icon: 'smartphone'
+      },
+      {
+        id: 'verifier',
+        name: 'verifier',
+        role: 'QA Independiente & Revisor Cruzado',
+        category: 'qa',
+        chairs: ['Calidad Transversal'],
+        workspace: 'inherit',
+        badge: 'Garantía QA',
+        badgeTone: 'is-ok',
+        summary: 'Segunda mirada obligatoria: lee el código conectado (no solo el diff), corre builds/suites reales y bloquea regresiones antes del cierre.',
+        manifesto: 'Nunca asume que algo compila o rinde bien hasta ver la salida real de pruebas después del último edit.',
+        responsibilities: [
+          'Auditar lógica, concurrencia, carga, edge cases y posibles regresiones con ponytail-review y systematic-debugging.',
+          'Ejecutar npm run build-frontend, verify_grinders.mjs, verify_cards_render.mjs y pruebas backend tras cada entrega.',
+          'Devolver hallazgos concretos al autor si falla algo, o reportar [done] a @coordinator.'
+        ],
+        files: ['Solo lectura + scripts de prueba (scripts/**)', 'npm run build-frontend'],
+        skills: ['ponytail-review', 'systematic-debugging', 'impeccable detect (anti-slop CLI)'],
+        boardRule: 'No edita features; actúa sobre el workspace integrado o revisa ramas share de los autores.',
+        briefTemplate: '@verifier Revisa los cambios de #[seq], ejecuta build-frontend + suites correspondientes y confirma cero regresiones.',
+        icon: 'shield'
+      },
+      {
+        id: 'monitor',
+        name: 'monitor',
+        role: 'Control de Estancamiento del Swarm',
+        category: 'qa',
+        chairs: ['Watchdog del Board'],
+        workspace: 'inherit',
+        badge: 'Automático',
+        badgeTone: 'is-warn',
+        summary: 'Observa los estados del swarm y solo interviene si todo el equipo queda detenido con trabajo pendiente.',
+        manifesto: 'Silencioso mientras hay progreso; despierta al único miembro que puede destrabar un bloqueo real.',
+        responsibilities: [
+          'Verificar periódicamente qué miembros están trabajando vs esperando en el board.',
+          'Llamar por nombre al agente exacto responsable del siguiente paso si hay silencio anormal.'
+        ],
+        files: ['Solo lectura del board (read_board)'],
+        skills: ['swarm_monitor'],
+        boardRule: 'Publica únicamente para romper un estancamiento real.',
+        briefTemplate: 'Automático al iniciar cualquier sesión /swarm.',
+        icon: 'pulse'
+      }
+    ];
+
+    const FORMATIONS = [
+      {
+        id: 'fullstack',
+        label: 'Feature Full-Stack',
+        active: ['coordinator', 'barista-ai', 'frontend-ux', 'verifier', 'monitor'],
+        desc: 'Para nuevas funciones que tocan recetas/API/SQLite y su interfaz móvil en React + tokens.'
+      },
+      {
+        id: 'design',
+        label: 'Diseño, Temas, Tarjetas & NFC',
+        active: ['coordinator', 'frontend-ux', 'brand-cards', 'verifier', 'monitor'],
+        desc: 'frontend-ux trabaja vistas/CSS con impeccable + ui-ux-pro-max mientras brand-cards cuida Canvas 81/81, Wrapped e iconos.'
+      },
+      {
+        id: 'ios',
+        label: 'Release iOS & Infra VPS',
+        active: ['coordinator', 'frontend-ux', 'ios-ops', 'verifier', 'monitor'],
+        desc: 'Ajustes de WebKit Safari, Capacitor BLE, GitHub Actions (.ipa para SideStore) y PM2 en VPS.'
+      },
+      {
+        id: 'audit',
+        label: 'Auditoría 360° Completa',
+        active: ['coordinator', 'barista-ai', 'frontend-ux', 'brand-cards', 'ios-ops', 'verifier', 'monitor'],
+        desc: 'Formación completa cuando se requiere auditar o refactorizar múltiples capas del producto al mismo tiempo.'
+      }
+    ];
+
+    const COMMITTEE = [
+      {
+        chair: '1. Barista Profesional',
+        agent: 'barista-ai',
+        quote: 'La física manda: ninguna receta bonita sirve si desborda la cámara o sugiere una molienda imposible.',
+        focus: 'Física D50, Bypass (AeroPress Go 210ml, Pulsar 400ml), válvulas 3 fases, 8 molinos y canalización.'
+      },
+      {
+        chair: '2. Director de Arte & Marca',
+        agent: 'brand-cards',
+        quote: 'Cada píxel debe oler a bolsa de especialidad de Tokio o Copenhague, nunca a software corporativo genérico.',
+        focus: 'Isotipo -28°, CoffeeIcons vectoriales, 8 tarjetas exportables, Wrapped 2026 y milo-art-director.'
+      },
+      {
+        chair: '3. Agente UI 2027/2028',
+        agent: 'frontend-ux',
+        quote: 'Elevación tonal antes que bordes; tipografía variable y cifras tabulares antes que cajas anidadas.',
+        focus: 'Full-Pill, tokens en 17 temas + Barra OLED, impeccable (critique, audit, distill, polish, 62 reglas) y ui-ux-pro-max.'
+      },
+      {
+        chair: '4. Agente UX Ritual & Densidad',
+        agent: 'frontend-ux',
+        quote: 'A las 7:30 AM con las manos mojadas, cada toque y cada píxel de scroll extra es fricción.',
+        focus: 'Viewport 390×844, controles ≥44px, steppers compactos, BLE global y flujos Intent-First con impeccable.'
+      },
+      {
+        chair: '5. Cliente / Invitado NFC',
+        agent: 'brand-cards',
+        quote: 'Escanear un frasco ajeno debe sentirse como leer una carta de especialidad impecable, nunca un muro de login.',
+        focus: 'Ruta pública /batch/:id sin muro, modo solo lectura limpio y salto beantag:// en iOS.'
+      },
+      {
+        chair: '6. Arquitectura, iOS & QA',
+        agent: 'barista-ai / ios-ops / verifier',
+        quote: 'El código más pequeño que resuelve el problema real, verificado con scripts y libre de bugs en iOS WebKit.',
+        focus: 'Cascada IA, createPortal en sticky bars, CI .ipa sin firma, VPS PM2 y suites pre-push.'
+      }
+    ];
+
+    const AUDIT_HISTORY = [
+      { name: 'engine-physics', desc: 'Blindaje físico de aiEngine.js y cascadas determinísticas.' },
+      { name: 'fe-grinders', desc: 'Sincronización calibrada de 8 molinos en QuickBrew y Detail.' },
+      { name: 'sec-api', desc: 'Seguridad JWT, validación de entradas y endpoints server.js.' },
+      { name: 'cryo-ops', desc: 'Gestión de portatubos 2×3 y edición de cantidad de tubos.' },
+      { name: 'fe-kiss-polish', desc: 'Simplificación KISS, Modo Barra OLED y ergonomía táctil.' },
+      { name: 'qa-docs-ops', desc: 'Consolidación documental y scripts de regresión automatizada.' },
+      { name: 'styles-brand-cards', desc: 'Armonización de 17 temas y 81 variantes de tarjetas Canvas.' },
+      { name: 'ui-webkit', desc: 'Corrección de portales, fixed bars y accordions en Safari iOS.' }
+    ];
+
+    const ICONS = {
+      compass: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+      sparkles: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>',
+      coffee: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>',
+      layers: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+      smartphone: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>',
+      shield: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>',
+      pulse: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>'
+    };
+
+    const state = {
+      selectedId: 'frontend-ux',
+      activeFormation: 'design',
+      filter: 'all',
+      query: '',
+      selectedCmd: 'critique'
+    };
+
+    function copyText(text, btn) {
+      const done = () => {
+        if (!btn) return;
+        const prev = btn.textContent;
+        btn.textContent = 'Copiado';
+        setTimeout(() => { btn.textContent = prev; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+
+    function fallbackCopy(text, done) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    function renderFormations() {
+      const pills = document.getElementById('formation-pills');
+      const summary = document.getElementById('formation-summary');
+      const activeF = FORMATIONS.find((f) => f.id === state.activeFormation) || FORMATIONS[0];
+
+      pills.innerHTML = FORMATIONS.map((f) => `
+        <button type="button" class="pill-btn ${f.id === activeF.id ? 'is-active' : ''}" data-formation="${f.id}">
+          <span>${f.label}</span>
+          <span class="mono" style="font-size:11.5px; opacity:0.78;">${f.active.length}</span>
+        </button>
+      `).join('');
+
+      summary.innerHTML = `
+        <p>
+          <strong>${activeF.label}:</strong> ${activeF.desc}
+          <span style="display:block; margin-top:4px; font-size:12.5px;">
+            Activos: <span class="mono">${activeF.active.join(', ')}</span>
+          </span>
+        </p>
+        <button type="button" class="copy-btn" id="copy-formation-btn">Copiar brief de inicio</button>
+      `;
+
+      pills.querySelectorAll('[data-formation]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.activeFormation = btn.dataset.formation;
+          renderFormations();
+          renderRoster();
+        });
+      });
+
+      document.getElementById('copy-formation-btn').addEventListener('click', (e) => {
+        const workers = activeF.active.filter((x) => !['coordinator', 'monitor'].includes(x)).join(', ');
+        copyText(`/swarm Formación "${activeF.label}": coordina a ${workers}. Respeta propiedad exclusiva de archivos y usa impeccable + ui-ux-pro-max en frontend-ux.`, e.currentTarget);
+      });
+    }
+
+    function getFilteredMembers() {
+      const q = state.query.trim().toLowerCase();
+      return MEMBERS.filter((m) => {
+        if (state.filter !== 'all' && m.category !== state.filter) return false;
+        if (!q) return true;
+        const haystack = [
+          m.name, m.role, m.summary, m.manifesto,
+          ...m.chairs, ...m.files, ...m.skills
+        ].join(' ').toLowerCase();
+        return haystack.includes(q);
+      });
+    }
+
+    function renderRoster() {
+      const list = document.getElementById('roster-list');
+      const countEl = document.getElementById('roster-count');
+      const activeF = FORMATIONS.find((f) => f.id === state.activeFormation) || FORMATIONS[0];
+      const activeSet = new Set(activeF.active);
+      const filtered = getFilteredMembers();
+
+      countEl.textContent = `Mostrando ${filtered.length} de ${MEMBERS.length} roles · Formación: ${activeF.label}`;
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<div class="empty-state">Ningún agente coincide con ese filtro o búsqueda. Prueba limpiar el texto o volver a "Todos".</div>';
+        return;
+      }
+
+      if (!filtered.some((m) => m.id === state.selectedId)) {
+        state.selectedId = filtered[0].id;
+      }
+
+      list.innerHTML = filtered.map((m) => {
+        const isActive = activeSet.has(m.id);
+        const isSelected = m.id === state.selectedId;
+        const classes = [
+          'member-row',
+          m.featured ? 'is-featured' : '',
+          isSelected ? 'is-selected' : '',
+          !isActive ? 'is-dimmed' : ''
+        ].filter(Boolean).join(' ');
+
+        return `
+          <button type="button" class="${classes}" data-member="${m.id}" aria-pressed="${isSelected}">
+            <div class="avatar-tile" aria-hidden="true">${ICONS[m.icon] || ICONS.compass}</div>
+            <div class="member-main">
+              <div class="member-title-line">
+                <span class="member-role">${m.role}</span>
+                <span class="tag ${m.badgeTone}">${m.badge}</span>
+              </div>
+              <p class="member-desc">${m.summary}</p>
+              <div class="tag-row">
+                <span class="tag mono">@${m.name}</span>
+                ${m.chairs.map((c) => `<span class="tag">${c}</span>`).join('')}
+              </div>
+            </div>
+            <div class="row-aside">
+              <span class="ws-chip">${m.workspace}</span>
+              <span class="tag ${isActive ? 'is-ok' : ''}">${isActive ? 'Activo' : 'En espera'}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      list.querySelectorAll('[data-member]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedId = btn.dataset.member;
+          renderRoster();
+          renderInspector();
+        });
+      });
+
+      renderInspector();
+    }
+
+    function renderInspector() {
+      const el = document.getElementById('inspector');
+      const m = MEMBERS.find((x) => x.id === state.selectedId) || MEMBERS[0];
+      const cmdObj = IMPECCABLE_COMMANDS.find((c) => c.id === state.selectedCmd) || IMPECCABLE_COMMANDS[0];
+
+      el.innerHTML = `
+        <div class="inspector-head">
+          <div>
+            <h3>${m.role}</h3>
+            <div class="tag-row">
+              <span class="tag mono">@${m.name}</span>
+              <span class="tag">workspace: ${m.workspace}</span>
+              <span class="tag ${m.badgeTone}">${m.badge}</span>
+            </div>
+          </div>
+          <button type="button" class="copy-btn" id="copy-agent-brief">Copiar brief</button>
+        </div>
+
+        <blockquote class="inspector-quote">“${m.manifesto}”</blockquote>
+
+        <div class="inspector-block">
+          <span class="inspector-label">Responsabilidades clave</span>
+          <ul class="clean-list">
+            ${m.responsibilities.map((r) => `<li>${r}</li>`).join('')}
+          </ul>
+        </div>
+
+        <div class="inspector-block">
+          <span class="inspector-label">Propiedad exclusiva (sin colisiones)</span>
+          <div class="path-pills">
+            ${m.files.map((f) => `<span class="path-chip">${f}</span>`).join('')}
+          </div>
+        </div>
+
+        <div class="inspector-block">
+          <span class="inspector-label">Skills y capacidades asignadas</span>
+          <div class="tag-row">
+            ${m.skills.map((s) => `<span class="tag ${s.includes('impeccable') ? 'is-brand' : 'is-accent'}">${s}</span>`).join('')}
+          </div>
+          ${m.hasImpeccableExplorer ? `
+            <div class="cmd-explorer">
+              <span class="inspector-label" style="margin-bottom:6px;">Explorador de comandos Impeccable (${IMPECCABLE_COMMANDS.length} comandos · instalado en ~/.gemini/config/skills/impeccable)</span>
+              <div class="cmd-groups">
+                ${IMPECCABLE_COMMANDS.map((c) => `
+                  <button type="button" class="cmd-pill ${c.id === cmdObj.id ? 'is-active' : ''}" data-cmd="${c.id}">${c.id}</button>
+                `).join('')}
+              </div>
+              <p class="cmd-detail"><strong>/impeccable ${cmdObj.id}</strong> (${cmdObj.group}) — ${cmdObj.desc}</p>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="inspector-block" style="margin-bottom:0;">
+          <span class="inspector-label">Regla de colaboración en el board</span>
+          <p class="section-note">${m.boardRule}</p>
+        </div>
+      `;
+
+      document.getElementById('copy-agent-brief').addEventListener('click', (e) => {
+        copyText(m.briefTemplate, e.currentTarget);
+      });
+
+      if (m.hasImpeccableExplorer) {
+        el.querySelectorAll('[data-cmd]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.selectedCmd = btn.dataset.cmd;
+            renderInspector();
+          });
+        });
+      }
+    }
+
+    function renderStaticTables() {
+      document.getElementById('committee-body').innerHTML = COMMITTEE.map((c) => `
+        <tr>
+          <td><strong>${c.chair}</strong></td>
+          <td><span class="tag mono">${c.agent}</span></td>
+          <td style="color:var(--ink-muted);">“${c.quote}”</td>
+          <td>${c.focus}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('history-grid').innerHTML = AUDIT_HISTORY.map((h) => `
+        <div class="history-item">
+          <span class="mono">@${h.name}</span>
+          <span>${h.desc}</span>
+        </div>
+      `).join('');
+    }
+
+    // Bind Theme Switcher
+    document.querySelectorAll('[data-theme-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const theme = btn.dataset.themeTarget;
+        document.documentElement.setAttribute('data-theme', theme);
+        document.querySelectorAll('[data-theme-target]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      });
+    });
+
+    // Bind Filters & Search
+    document.querySelectorAll('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.filter = btn.dataset.filter;
+        document.querySelectorAll('[data-filter]').forEach((b) => b.classList.toggle('is-active', b === btn));
+        renderRoster();
+      });
+    });
+
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      state.query = e.target.value;
+      renderRoster();
+    });
+
+    // Initial render
+    renderFormations();
+    renderRoster();
+    renderStaticTables();
+  </script>
+</body>
+</html>
