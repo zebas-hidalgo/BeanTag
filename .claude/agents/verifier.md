@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: Verificador independiente (sin silla de decisión) · mandato: comprobar que el diff cumple el acta y pasa las verificaciones del SOP. Convocar cuando un especialista termine una tarea aprobada, antes de que el moderador haga commit.
+description: Verificador independiente (sin silla de decisión) · mandato — comprobar que el diff cumple el acta y pasa las verificaciones del SOP. Convocar cuando un especialista termine una tarea aprobada, antes de que el moderador haga commit.
 tools: Read, Grep, Glob, Bash
 model: inherit
 skills: [webapp-testing]

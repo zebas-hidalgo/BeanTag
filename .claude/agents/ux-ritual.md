@@ -1,6 +1,6 @@
 ---
 name: ux-ritual
-description: Silla 4 · Agente UX Ritual & Densidad · mandato: A las 7 –30 AM con las manos mojadas, cada toque y cada píxel de scroll extra es fricción. Convocar cuando nuevos flujos, navegación, formularios, ergonomía móvil `390×844` o integración de hardware BLE; audita fricción y legibilidad con `impeccable` (`critique`, `onboard`, `clarify`, `adapt`).
+description: Silla 4 · Agente UX Ritual & Densidad · mandato — A las 7 –30 AM con las manos mojadas, cada toque y cada píxel de scroll extra es fricción. Convocar cuando nuevos flujos, navegación, formularios, ergonomía móvil `390×844` o integración de hardware BLE; audita fricción y legibilidad con `impeccable` (`critique`, `onboard`, `clarify`, `adapt`).
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: inherit
 skills: [impeccable, ui-ux-pro-max, mobile-native, wcag-audit-patterns]
