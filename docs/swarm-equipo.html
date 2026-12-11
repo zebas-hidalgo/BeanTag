@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BeanTag · Equipo Swarm y Comité Multidisciplinario</title>
+  <title>BeanTag · Equipo de la Agencia y Comité Multidisciplinario</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -807,7 +807,7 @@
           </g>
         </svg>
         <div>
-          <div class="brand-title">BeanTag · Equipo Swarm</div>
+          <div class="brand-title">BeanTag · Equipo de la Agencia</div>
           <div class="brand-sub">Arquitectura operativa, sillas permanentes y skills activas</div>
         </div>
       </div>
@@ -825,13 +825,13 @@
       <div>
         <h1>Tu equipo completo de trabajo y diseño.</h1>
         <p class="lead">
-          Directorio interactivo del <strong>/swarm</strong> de BeanTag: quién es cada agente, qué archivos posee en exclusiva, en qué formato corre su workspace y qué skills aplica — incluyendo la incorporación de <strong>pbakaus/impeccable</strong> en el Diseñador UI/UX.
+          Directorio interactivo de la <strong>agencia</strong> de BeanTag (<span class="mono">/reunion</span> y <span class="mono">/ejecutar</span>): quién es cada agente, qué archivos posee en exclusiva, en qué formato corre su workspace y qué skills aplica — incluyendo la incorporación de <strong>pbakaus/impeccable</strong> en el Diseñador UI/UX.
         </p>
       </div>
       <div class="masthead-meta" aria-label="Resumen estructural">
         <div class="meta-cell">
           <strong>7</strong>
-          <span>Roles Swarm permanentes</span>
+          <span>Agentes (6 especialistas + verifier)</span>
         </div>
         <div class="meta-cell">
           <strong>6</strong>
@@ -847,7 +847,7 @@
     <section class="formation-panel" aria-labelledby="formations-title">
       <div class="section-head">
         <h2 id="formations-title">Simulador de formaciones por misión</h2>
-        <p class="section-note">Elige una formación para ver qué agentes despiertan sin colisiones de archivos.</p>
+        <p class="section-note">Elige una formación para ver qué sillas convoca /reunion.</p>
       </div>
       <div class="formation-pills" id="formation-pills"></div>
       <div class="formation-summary" id="formation-summary"></div>
@@ -855,7 +855,7 @@
 
     <section aria-labelledby="roster-title">
       <div class="section-head">
-        <h2 id="roster-title">Plantilla de agentes del Swarm</h2>
+        <h2 id="roster-title">Plantilla de agentes de la agencia</h2>
         <p class="section-note" id="roster-count"></p>
       </div>
 
@@ -892,7 +892,7 @@
           <thead>
             <tr>
               <th>Silla</th>
-              <th>Agente Swarm</th>
+              <th>Agente</th>
               <th>Manifiesto</th>
               <th>Skills y criterio clave</th>
             </tr>
@@ -908,12 +908,12 @@
       <div class="history-grid" id="history-grid"></div>
 
       <div class="flow-bar">
-        <strong>Flujo del Board:</strong>
-        <span class="tag">autor edita en <span class="mono">share</span></span>
+        <strong>Flujo de /ejecutar:</strong>
+        <span class="tag">especialista edita su propiedad</span>
         <span aria-hidden="true">→</span>
         <span class="tag is-accent">@verifier revisa cambios y tests</span>
         <span aria-hidden="true">→</span>
-        <span class="tag is-brand">@coordinator integra y despliega (<span class="mono">./deploy.sh</span>)</span>
+        <span class="tag is-brand">moderador (sesión principal) commitea y despliega (<span class="mono">./deploy.sh</span>)</span>
       </div>
     </section>
   </main>
@@ -948,182 +948,130 @@
 
     const MEMBERS = [
       {
-        id: 'coordinator',
-        name: 'coordinator',
-        role: 'Orquestador / Director del Swarm',
+        id: 'barista',
+        name: 'barista',
+        role: 'Barista Profesional',
         category: 'core',
-        chairs: ['Dirección General', 'Board'],
-        workspace: 'inherit',
-        badge: 'Siempre activo',
-        badgeTone: 'is-ok',
-        summary: 'Divide misiones sin colisiones de archivos, media decisiones contigo (/grill-me), integra ramas share y ejecuta el despliegue final.',
-        manifesto: 'Nunca compite editando código en paralelo: coordina turnos cortos, verifica entregas contra el plan y mantiene el ritmo del equipo.',
-        responsibilities: [
-          'Dimensionar el swarm según piezas independientes reales y nombrar dueños de archivos.',
-          'Resolver ambigüedades contigo antes de delegar y validar cierres antes de matar workers.',
-          'Integrar cambios al working tree, verificar pre-push y correr ./deploy.sh bajo confirmación.'
-        ],
-        files: ['Swarm Board', 'Merges de ramas share', 'deploy.sh (con tu OK)'],
-        skills: ['native_swarm', 'native_swarm_coordination', 'swarm_pane'],
-        boardRule: 'Publica briefs públicos con alcance, archivos permitidos/prohibidos y definición de hecho.',
-        briefTemplate: 'Objetivo: [describe la tarea]. Divide en sub-piezas sin solapar archivos y asigna a frontend-ux / barista-ai + verifier.',
-        icon: 'compass'
-      },
-      {
-        id: 'frontend-ux',
-        name: 'frontend-ux',
-        role: 'Diseñador UI 2027/2028 + UX Ritual',
-        category: 'design',
-        chairs: ['Silla 3 · UI 2027/2028', 'Silla 4 · UX Ritual'],
-        workspace: 'share',
-        badge: 'Skill Impeccable Activa',
-        badgeTone: 'is-brand',
-        featured: true,
-        summary: 'Responsable del diseño visual, densidad móvil 390×844, 17 temas + Modo Barra OLED, ergonomía ≥44px en barra y blindaje WebKit iOS.',
-        manifesto: 'Elevación tonal antes que bordes; a las 7:30 AM con las manos mojadas, cada toque y cada píxel de scroll extra es fricción.',
-        responsibilities: [
-          'Aplicar pbakaus/impeccable (critique, audit, distill, polish, adapt) y ui-ux-pro-max en cada vista o rediseño.',
-          'Ejecutar el detector anti-slop (62 reglas determinísticas) y su regla de oro: leer craft-floor.md antes de editar UI.',
-          'Cuidar createPortal en elementos fixed sobre animaciones y respetar tokens CSS en los 17 temas.'
-        ],
-        files: [
-          'frontend/src/components/** (excepto NFC y Stickers)',
-          'frontend/src/styles/tokens.css & barista-ui.css',
-          'frontend/src/context/TimemoreScaleContext.jsx'
-        ],
-        skills: [
-          'impeccable (pbakaus · 24 comandos + 62 reglas)',
-          'ui-ux-pro-max',
-          'generative_ui',
-          'humanizer'
-        ],
-        boardRule: 'Trabaja en workspace share; al terminar notifica a @verifier revisa #seq adjuntando alcance y capturas/checks.',
-        briefTemplate: '@frontend-ux Usando ui-ux-pro-max e impeccable (critique/distill/polish + craft-floor.md), diseña y refina [vista/componente] respetando 390×844 y los 17 temas.',
-        icon: 'sparkles',
-        hasImpeccableExplorer: true
-      },
-      {
-        id: 'barista-ai',
-        name: 'barista-ai',
-        role: 'Barista Profesional + Backend & IA',
-        category: 'core',
-        chairs: ['Silla 1 · Barista', 'Silla 6 · Backend'],
-        workspace: 'share',
+        chairs: ['Silla 1 · Barista'],
+        workspace: 'edita su propiedad',
         badge: 'Núcleo técnico',
         badgeTone: 'is-accent',
-        summary: 'Motor físico de extracción (D50, 8 molinos calibrados, válvulas 3 fases, bypass), cascada Gemini/Groq, caché LRU, SQLite y API REST.',
+        summary: 'Motor físico de extracción (D50, 8 molinos calibrados, válvulas 3 fases, bypass), cascada Gemini/Groq y calibración en micras.',
         manifesto: 'La física manda: ninguna receta bonita sirve si desborda la cámara o sugiere una molienda imposible.',
-        responsibilities: [
-          'Mantener precisión en micras, curvas de muelas planas/cónicas y detección de canalización en sensoryTuner.',
-          'Optimizar latencia IA (thinkingBudget: 0, schema JSON estricto, circuit breaker y fallback determinístico offline).',
-          'Proteger integridad de SQLite, endpoints de inventario, portatubos y pruebas en BD temporal aislada.'
-        ],
-        files: [
-          'backend/aiEngine.js',
-          'backend/server.js',
-          'backend/database.js',
-          'frontend/src/utils/grinders.js & sensoryTuner.js'
-        ],
-        skills: ['Motor Físico Barista D50', 'Calibración 8 Molinos', 'Cascada Gemini / Groq'],
-        boardRule: 'Nunca modifica database.sqlite real en tests; verifica con test_ai_reliability, verify_grinders y API aislada en /tmp.',
-        briefTemplate: '@barista-ai Revisa [aiEngine.js / server.js] para [objetivo], corre test_ai_reliability y verify_grinders, y publica [done] al terminar.',
+        responsibilities: ['Mantener precisión en micras, curvas de muelas planas/cónicas y detección de canalización en sensoryTuner.', 'Validar capacidad física por método y advertencia de bypass.', 'Proteger la lógica de recetas IA y su esquema JSON.'],
+        files: ['backend/*.js', 'frontend/src/utils/grinders.js & sensoryTuner.js', 'brewStages.js & famousRecipes.js', 'frontend/src/schemas/**'],
+        skills: ['beantag-barista', 'prompt-engineering-patterns'],
+        boardRule: 'Solo edita su propiedad (.claude/agencia/propiedad.json); nunca toca database.sqlite real en tests.',
+        briefTemplate: 'Convoca a barista con /reunion para decidir [cambio de receta / molino / aiEngine.js] y valida con verify_grinders.mjs.',
         icon: 'coffee'
       },
       {
-        id: 'brand-cards',
-        name: 'brand-cards',
-        role: 'Director de Arte, Tarjetas & Invitado NFC',
-        category: 'ondemand',
-        chairs: ['Silla 2 · Arte & Marca', 'Silla 5 · Invitado NFC'],
-        workspace: 'share',
-        badge: 'Bajo demanda',
-        badgeTone: 'is-accent',
-        summary: 'Identidad BeanTag 2028 (-28°), Canvas de 8 estilos de tarjetas/stickers, Wrapped 2026 (WebGL + placas editoriales), NFC y acceso público.',
-        manifesto: 'Cada píxel debe oler a bolsa de especialidad de Tokio o Copenhague; escanear un frasco ajeno nunca debe topar un muro de login.',
-        responsibilities: [
-          'Mantener los 8 estilos exportables y pasar el gate 81/81 de verify_cards_render.mjs.',
-          'Cuidar CoffeeIcons.jsx (vectorial coherente, sin emojis en UI) y la dirección de arte de Wrapped2026Modal.',
-          'Proteger flujo público /batch/:id (solo lectura sin botones destructivos) y etiquetas NFC/QR.'
-        ],
-        files: [
-          'frontend/src/utils/stickerCards.js & storyCards.js',
-          'frontend/src/components/Wrapped2026Modal.jsx',
-          'frontend/src/components/icons/CoffeeIcons.jsx',
-          'NfcToolsModal.jsx & StickerShareModal.jsx'
-        ],
-        skills: ['milo-art-director', 'humanizer', 'Dirección Editorial 17 Temas'],
-        boardRule: 'Solo se enciende cuando la misión toca Wrapped, marca, iconos, tarjetas exportables o NFC.',
-        briefTemplate: '@brand-cards Revisa [Wrapped / tarjetas / CoffeeIcons / NFC] asegurando contraste y pasa verify_cards_render.mjs (81/81).',
+        id: 'marca',
+        name: 'marca',
+        role: 'Director de Arte & Marca',
+        category: 'design',
+        chairs: ['Silla 2 · Arte & Marca'],
+        workspace: 'edita su propiedad',
+        badge: 'Identidad',
+        badgeTone: 'is-brand',
+        summary: 'Identidad BeanTag 2028 (-28°), 8 estilos de tarjetas/stickers, Wrapped 2026, iconos vectoriales y assets públicos.',
+        manifesto: 'Cada píxel debe oler a bolsa de especialidad de Tokio o Copenhague, nunca a software corporativo genérico.',
+        responsibilities: ['Mantener los 8 estilos exportables y pasar el gate 81/81 de verify_cards_render.mjs.', 'Cuidar CoffeeIcons.jsx (vectorial coherente, sin emojis en UI).', 'Dirección de arte de Wrapped2026Modal y temas.'],
+        files: ['frontend/src/utils/stickerCards.js & storyCards.js', 'frontend/src/utils/theme.js', 'frontend/src/components/icons/**', 'Wrapped2026Modal.jsx & StickerShareModal.jsx', 'frontend/public/** (imágenes) & DESIGN.md'],
+        skills: ['beantag-brand', 'writing-anti-ai'],
+        boardRule: 'Se convoca cuando la misión toca marca, iconos, tarjetas exportables, temas o assets de App Store/iOS.',
+        briefTemplate: 'Convoca a marca con /reunion para revisar [tarjetas / iconos / Wrapped] asegurando contraste y verify_cards_render.mjs (81/81).',
         icon: 'layers'
       },
       {
-        id: 'ios-ops',
-        name: 'ios-ops',
-        role: 'Arquitecto iOS / Capacitor & Infra VPS',
+        id: 'ui',
+        name: 'ui',
+        role: 'Agente UI 2027/2028',
+        category: 'design',
+        chairs: ['Silla 3 · UI 2027/2028'],
+        workspace: 'edita su propiedad',
+        badge: 'Skill Impeccable Activa',
+        badgeTone: 'is-brand',
+        featured: true,
+        summary: 'Responsable del diseño visual, tokens en 17 temas + Modo Barra OLED, Full-Pill, tipografía variable y cifras tabulares.',
+        manifesto: 'Elevación tonal antes que bordes; tipografía variable y cifras tabulares antes que cajas anidadas.',
+        responsibilities: ['Aplicar pbakaus/impeccable (critique, audit, distill, polish, adapt) y ui-ux-pro-max en cada rediseño.', 'Ejecutar el detector anti-slop (62 reglas determinísticas) y leer craft-floor.md antes de editar UI.', 'Respetar tokens CSS en los 17 temas y rendimiento de animaciones.'],
+        files: ['frontend/src/styles/**', 'frontend/src/index.css', 'Componentes visuales (ver propiedad.json)'],
+        skills: ['impeccable (pbakaus · 24 comandos + 62 reglas)', 'ui-ux-pro-max', 'emil-design-eng', 'animation-performance', 'review-animations'],
+        boardRule: 'Solo edita su propiedad; tras terminar, el verifier revisa el diff contra el acta.',
+        briefTemplate: 'Convoca a ui con /reunion para rediseñar [vista/componente] con impeccable (critique/distill/polish), 390×844 y los 17 temas.',
+        icon: 'sparkles',
+        hasImpeccableExplorer: true      },
+      {
+        id: 'ux-ritual',
+        name: 'ux-ritual',
+        role: 'Agente UX Ritual & Densidad',
+        category: 'design',
+        chairs: ['Silla 4 · UX Ritual'],
+        workspace: 'edita su propiedad',
+        badge: 'Ergonomía móvil',
+        badgeTone: 'is-accent',
+        summary: 'Fricción mínima a 390×844: controles ≥44px, CTA sticky al pulgar, flujos Intent-First e integración BLE.',
+        manifesto: 'A las 7:30 AM con las manos mojadas, cada toque y cada píxel de scroll extra es fricción.',
+        responsibilities: ['Auditar fricción y legibilidad con impeccable (critique, onboard, clarify, adapt).', 'Reducir scroll antes del CTA y asegurar zonas táctiles ≥44px.', 'Cuidar la integración global de la báscula BLE.'],
+        files: ['Vistas y flujos (ver propiedad.json)'],
+        skills: ['impeccable', 'ui-ux-pro-max', 'mobile-native', 'wcag-audit-patterns'],
+        boardRule: 'Solo edita su propiedad; convocar ante nuevos flujos, navegación o formularios.',
+        briefTemplate: 'Convoca a ux-ritual con /reunion para auditar el flujo [pantalla] a 390×844 con manos mojadas.',
+        icon: 'smartphone'
+      },
+      {
+        id: 'invitado-nfc',
+        name: 'invitado-nfc',
+        role: 'Cliente de Cafetería / Invitado NFC',
         category: 'ondemand',
-        chairs: ['Silla 6 · iOS & Infra'],
-        workspace: 'share',
+        chairs: ['Silla 5 · Invitado NFC'],
+        workspace: 'edita su propiedad',
         badge: 'Bajo demanda',
         badgeTone: 'is-accent',
-        summary: 'Proyecto nativo iOS (Info.plist, SceneDelegate, esquema beantag://), build GitHub Actions (.ipa), Capacitor BLE y operaciones VPS/PM2.',
-        manifesto: 'El código más pequeño que resuelve el problema real, estable en iOS WebKit y seguro en producción.',
-        responsibilities: [
-          'Mantener build-ios.yml, Info.plist validado con plutil -lint y puente deep link beantag://.',
-          'Gestionar Nginx, PM2, respaldos SQLite y diagnósticos seguros sobre VPS Zerker cuando aplique.',
-          'Minimizar cambios innecesarios en plugins nativos para no forzar reinstalación de BeanTag.ipa en SideStore.'
-        ],
-        files: [
-          'frontend/ios/App/**',
-          'frontend/capacitor.config.json',
-          '.github/workflows/build-ios.yml',
-          'deploy.sh'
-        ],
-        skills: ['zerker (VPS / Nginx / PM2)', 'Capacitor / CoreBluetooth', 'plutil -lint'],
-        boardRule: 'Se invoca únicamente en cambios nativos iOS, CI .ipa o infraestructura servidor.',
-        briefTemplate: '@ios-ops Verifica configuración iOS / deploy en [archivo] y valida plutil -lint sin romper URL en vivo.',
-        icon: 'smartphone'
+        summary: 'Entrada pública sin login a /batch/:id, banner de solo lectura, etiquetas NFC/QR y puente beantag:// en Safari iOS.',
+        manifesto: 'Escanear un frasco ajeno debe sentirse como leer una carta de especialidad impecable, nunca un muro de login.',
+        responsibilities: ['Proteger el flujo público /batch/:id (solo lectura, cero acciones destructivas).', 'Cuidar etiquetas NFC/QR y flujos de compartir.', 'Comprobar el salto beantag:// sin afectar a invitados sin la app.'],
+        files: ['Rutas /batch/:id y modo invitado (ver propiedad.json)', 'NfcToolsModal.jsx'],
+        skills: ['beantag-guest-nfc'],
+        boardRule: 'Se convoca solo cuando la misión toca rutas /batch/:id, modo invitado, NFC, QR o compartir.',
+        briefTemplate: 'Convoca a invitado-nfc con /reunion para revisar [flujo de invitado / etiqueta NFC] sin muro de login.',
+        icon: 'shield'
+      },
+      {
+        id: 'arquitectura-ios',
+        name: 'arquitectura-ios',
+        role: 'Arquitectura, iOS & QA',
+        category: 'core',
+        chairs: ['Silla 6 · Arquitectura, iOS & QA'],
+        workspace: 'edita su propiedad',
+        badge: 'Núcleo técnico',
+        badgeTone: 'is-accent',
+        summary: 'Backend y APIs IA, proyecto nativo iOS (Info.plist, SceneDelegate, beantag://), Capacitor, CI GitHub Actions y despliegue VPS/PM2.',
+        manifesto: 'El código más pequeño que resuelve el problema real, verificado con scripts y libre de bugs en iOS WebKit.',
+        responsibilities: ['Mantener build-ios.yml, Info.plist validado con plutil -lint y deep link beantag://.', 'Blindaje WebKit: createPortal en sticky bars, toggles React en vez de <details>.', 'Minimizar cambios nativos para no forzar reinstalar BeanTag.ipa.'],
+        files: ['frontend/ios/**', 'frontend/capacitor.config.*', '.github/workflows/**', 'deploy.sh & scripts/**'],
+        skills: ['beantag-webkit-ios', 'react-best-practices', 'github-actions-templates', 'security-review'],
+        boardRule: 'Se convoca ante cambios de backend, APIs IA, Capacitor/iOS, despliegue VPS o bugs de rendimiento/WebKit.',
+        briefTemplate: 'Convoca a arquitectura-ios con /reunion para [cambio de backend / iOS / CI] y valida plutil -lint y build-frontend.',
+        icon: 'compass'
       },
       {
         id: 'verifier',
         name: 'verifier',
-        role: 'QA Independiente & Revisor Cruzado',
+        role: 'Verificador independiente',
         category: 'qa',
-        chairs: ['Calidad Transversal'],
-        workspace: 'inherit',
+        chairs: ['Sin silla de decisión'],
+        workspace: 'solo lectura',
         badge: 'Garantía QA',
         badgeTone: 'is-ok',
-        summary: 'Segunda mirada obligatoria: lee el código conectado (no solo el diff), corre builds/suites reales y bloquea regresiones antes del cierre.',
+        summary: 'Segunda mirada obligatoria en /ejecutar: lee el código conectado (no solo el diff), corre builds y suites reales y bloquea regresiones antes del commit.',
         manifesto: 'Nunca asume que algo compila o rinde bien hasta ver la salida real de pruebas después del último edit.',
-        responsibilities: [
-          'Auditar lógica, concurrencia, carga, edge cases y posibles regresiones con ponytail-review y systematic-debugging.',
-          'Ejecutar npm run build-frontend, verify_grinders.mjs, verify_cards_render.mjs y pruebas backend tras cada entrega.',
-          'Devolver hallazgos concretos al autor si falla algo, o reportar [done] a @coordinator.'
-        ],
-        files: ['Solo lectura + scripts de prueba (scripts/**)', 'npm run build-frontend'],
-        skills: ['ponytail-review', 'systematic-debugging', 'impeccable detect (anti-slop CLI)'],
-        boardRule: 'No edita features; actúa sobre el workspace integrado o revisa ramas share de los autores.',
-        briefTemplate: '@verifier Revisa los cambios de #[seq], ejecuta build-frontend + suites correspondientes y confirma cero regresiones.',
-        icon: 'shield'
-      },
-      {
-        id: 'monitor',
-        name: 'monitor',
-        role: 'Control de Estancamiento del Swarm',
-        category: 'qa',
-        chairs: ['Watchdog del Board'],
-        workspace: 'inherit',
-        badge: 'Automático',
-        badgeTone: 'is-warn',
-        summary: 'Observa los estados del swarm y solo interviene si todo el equipo queda detenido con trabajo pendiente.',
-        manifesto: 'Silencioso mientras hay progreso; despierta al único miembro que puede destrabar un bloqueo real.',
-        responsibilities: [
-          'Verificar periódicamente qué miembros están trabajando vs esperando en el board.',
-          'Llamar por nombre al agente exacto responsable del siguiente paso si hay silencio anormal.'
-        ],
-        files: ['Solo lectura del board (read_board)'],
-        skills: ['swarm_monitor'],
-        boardRule: 'Publica únicamente para romper un estancamiento real.',
-        briefTemplate: 'Automático al iniciar cualquier sesión /swarm.',
+        responsibilities: ['Comprobar que el diff cumple el acta y las verificaciones del SOP.', 'Ejecutar npm run build-frontend, verify_grinders.mjs, verify_cards_render.mjs y pruebas backend.', 'Devolver hallazgos concretos al autor o dar el visto bueno al moderador.'],
+        files: ['Solo lectura + ejecución de tests (scripts/**)', 'npm run build-frontend'],
+        skills: ['webapp-testing', 'superpowers:requesting-code-review'],
+        boardRule: 'No edita features ni opina en reuniones de decisión; revisa lo que un especialista terminó.',
+        briefTemplate: 'Verifier: revisa el diff de [tarea AG-NNN] contra el acta, ejecuta build-frontend + suites y confirma cero regresiones.',
         icon: 'pulse'
       }
     ];
@@ -1132,63 +1080,63 @@
       {
         id: 'fullstack',
         label: 'Feature Full-Stack',
-        active: ['coordinator', 'barista-ai', 'frontend-ux', 'verifier', 'monitor'],
-        desc: 'Para nuevas funciones que tocan recetas/API/SQLite y su interfaz móvil en React + tokens.'
+        active: ['barista', 'ui', 'ux-ritual'],
+        desc: 'Sillas que convoca /reunion para funciones que tocan recetas/API y su interfaz móvil en React + tokens.'
       },
       {
         id: 'design',
         label: 'Diseño, Temas, Tarjetas & NFC',
-        active: ['coordinator', 'frontend-ux', 'brand-cards', 'verifier', 'monitor'],
-        desc: 'frontend-ux trabaja vistas/CSS con impeccable + ui-ux-pro-max mientras brand-cards cuida Canvas 81/81, Wrapped e iconos.'
+        active: ['ui', 'marca', 'invitado-nfc'],
+        desc: 'ui trabaja vistas/CSS con impeccable + ui-ux-pro-max mientras marca cuida Canvas 81/81, Wrapped e iconos e invitado-nfc el flujo público.'
       },
       {
         id: 'ios',
         label: 'Release iOS & Infra VPS',
-        active: ['coordinator', 'frontend-ux', 'ios-ops', 'verifier', 'monitor'],
+        active: ['ux-ritual', 'arquitectura-ios'],
         desc: 'Ajustes de WebKit Safari, Capacitor BLE, GitHub Actions (.ipa para SideStore) y PM2 en VPS.'
       },
       {
         id: 'audit',
         label: 'Auditoría 360° Completa',
-        active: ['coordinator', 'barista-ai', 'frontend-ux', 'brand-cards', 'ios-ops', 'verifier', 'monitor'],
-        desc: 'Formación completa cuando se requiere auditar o refactorizar múltiples capas del producto al mismo tiempo.'
+        active: ['barista', 'marca', 'ui', 'ux-ritual', 'invitado-nfc', 'arquitectura-ios'],
+        desc: 'Las 6 sillas cuando se requiere auditar o refactorizar múltiples capas del producto al mismo tiempo.'
       }
     ];
 
     const COMMITTEE = [
       {
         chair: '1. Barista Profesional',
-        agent: 'barista-ai',
+        agent: 'barista',
         quote: 'La física manda: ninguna receta bonita sirve si desborda la cámara o sugiere una molienda imposible.',
         focus: 'Física D50, Bypass (AeroPress Go 210ml, Pulsar 400ml), válvulas 3 fases, 8 molinos y canalización.'
       },
       {
         chair: '2. Director de Arte & Marca',
-        agent: 'brand-cards',
+        agent: 'marca',
         quote: 'Cada píxel debe oler a bolsa de especialidad de Tokio o Copenhague, nunca a software corporativo genérico.',
-        focus: 'Isotipo -28°, CoffeeIcons vectoriales, 8 tarjetas exportables, Wrapped 2026 y milo-art-director.'
+        focus: 'Isotipo -28°, CoffeeIcons vectoriales, 8 tarjetas exportables, Wrapped 2026.'
       },
       {
         chair: '3. Agente UI 2027/2028',
-        agent: 'frontend-ux',
+        agent: 'ui',
         quote: 'Elevación tonal antes que bordes; tipografía variable y cifras tabulares antes que cajas anidadas.',
         focus: 'Full-Pill, tokens en 17 temas + Barra OLED, impeccable (critique, audit, distill, polish, 62 reglas) y ui-ux-pro-max.'
       },
       {
         chair: '4. Agente UX Ritual & Densidad',
-        agent: 'frontend-ux',
+        agent: 'ux-ritual',
         quote: 'A las 7:30 AM con las manos mojadas, cada toque y cada píxel de scroll extra es fricción.',
         focus: 'Viewport 390×844, controles ≥44px, steppers compactos, BLE global y flujos Intent-First con impeccable.'
       },
       {
         chair: '5. Cliente / Invitado NFC',
-        agent: 'brand-cards',
+        agent: 'invitado-nfc',
         quote: 'Escanear un frasco ajeno debe sentirse como leer una carta de especialidad impecable, nunca un muro de login.',
         focus: 'Ruta pública /batch/:id sin muro, modo solo lectura limpio y salto beantag:// en iOS.'
       },
       {
         chair: '6. Arquitectura, iOS & QA',
-        agent: 'barista-ai / ios-ops / verifier',
+        agent: 'arquitectura-ios',
         quote: 'El código más pequeño que resuelve el problema real, verificado con scripts y libre de bugs en iOS WebKit.',
         focus: 'Cascada IA, createPortal en sticky bars, CI .ipa sin firma, VPS PM2 y suites pre-push.'
       }
@@ -1216,7 +1164,7 @@
     };
 
     const state = {
-      selectedId: 'frontend-ux',
+      selectedId: 'ui',
       activeFormation: 'design',
       filter: 'all',
       query: '',
@@ -1267,7 +1215,7 @@
             Activos: <span class="mono">${activeF.active.join(', ')}</span>
           </span>
         </p>
-        <button type="button" class="copy-btn" id="copy-formation-btn">Copiar brief de inicio</button>
+        <button type="button" class="copy-btn" id="copy-formation-btn">Copiar comando /reunion</button>
       `;
 
       pills.querySelectorAll('[data-formation]').forEach((btn) => {
@@ -1279,8 +1227,7 @@
       });
 
       document.getElementById('copy-formation-btn').addEventListener('click', (e) => {
-        const workers = activeF.active.filter((x) => !['coordinator', 'monitor'].includes(x)).join(', ');
-        copyText(`/swarm Formación "${activeF.label}": coordina a ${workers}. Respeta propiedad exclusiva de archivos y usa impeccable + ui-ux-pro-max en frontend-ux.`, e.currentTarget);
+        copyText(`/reunion <tema> sillas: ${activeF.active.join(',')}`, e.currentTarget);
       });
     }
 
@@ -1369,7 +1316,7 @@
             <h3>${m.role}</h3>
             <div class="tag-row">
               <span class="tag mono">@${m.name}</span>
-              <span class="tag">workspace: ${m.workspace}</span>
+              <span class="tag">modo: ${m.workspace}</span>
               <span class="tag ${m.badgeTone}">${m.badge}</span>
             </div>
           </div>

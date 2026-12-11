@@ -115,25 +115,27 @@ BeanTag evolucionó gracias a **12 auditorías especializadas** que hoy se conso
 | **5. Cliente de Cafetería / Invitado NFC** | *"Escanear un frasco ajeno debe sentirse como leer una carta de especialidad impecable, nunca un muro de login."* | Entrada pública directa sin login a `/batch/:id`, banner claro de solo lectura, cero acciones destructivas visibles para invitados, y puente `beantag://` en Safari iOS sin afectar a invitados sin la app ni a otros tags NFC. | Cambios en rutas `/batch/:id`, modo invitado, etiquetas NFC, QR o flujos de compartir. |
 | **6. Arquitectura, iOS & QA** | *"El código más pequeño que resuelve el problema real, verificado con scripts y libre de bugs en iOS WebKit."* | Cascada automática Gemini (`2.5-flash` → `3-flash-preview` → `2.5-flash-lite`) + Groq, `createPortal` para sticky bars en iOS Safari, toggles React en vez de `<details>` dentro de `<form>`, `beantag://` en `Info.plist`/`SceneDelegate.swift` para Sideloadly, CI GitHub Actions en Node 22 y suites `verify_grinders.mjs` / `verify_cards_render.mjs`. | Cambios de backend, APIs IA, Capacitor/iOS, despliegue VPS o bugs de rendimiento/WebKit. |
 
-### 4.1 Plantilla del Equipo `/swarm` (7 Roles + Skills Asignadas)
+### 4.1 Plantilla de la Agencia (6 Especialistas + Verifier)
 
-> Ver también el directorio web interactivo del equipo en [docs/swarm-equipo.html](./swarm-equipo.html).
+> Ver también el directorio web interactivo en [docs/swarm-equipo.html](./swarm-equipo.html) y la guía de uso en [docs/agencia/README.md](./agencia/README.md).
 
-| Agente (`name`) | Rol y Sillas | Workspace | Propiedad Exclusiva | Skills Asignadas |
-| :--- | :--- | :--- | :--- | :--- |
-| **`coordinator`** | Orquestador / Director del Swarm | `inherit` | Board, coordinación, merges y `./deploy.sh` | `native_swarm`, `native_swarm_coordination` |
-| **`barista-ai`** | Barista + Backend & IA (Silla 1 + Backend Silla 6) | `share` | `backend/aiEngine.js`, `backend/server.js`, `backend/database.js`, molinos y `sensoryTuner.js` | Física $D_{50}$, calibración 8 molinos, cascada Gemini/Groq |
-| **`frontend-ux`** | Diseñador UI 2027/2028 + UX Ritual (Sillas 3 y 4) | `share` | `frontend/src/components/**` (salvo NFC/Stickers), `frontend/src/styles/**`, `frontend/src/context/**` | **`ui-ux-pro-max`**, **`impeccable`** (`pbakaus/impeccable`: `critique`, `audit`, `distill`, `quieter`, `bolder`, `typeset`, `layout`, `polish`, `harden`, `adapt`, `npx impeccable detect`) |
-| **`brand-cards`** *(bajo demanda)* | Director de Arte & Marca + Invitado NFC (Sillas 2 y 5) | `share` | `stickerCards.js`, `storyCards.js`, `theme.js`, `icons/**`, `Wrapped2026Modal.jsx`, `NfcToolsModal.jsx`, `StickerShareModal.jsx` | `milo-art-director`, `humanizer`, dirección editorial 17 temas |
-| **`ios-ops`** *(bajo demanda)* | Arquitectura iOS / Capacitor & Infra VPS (Silla 6) | `share` | `frontend/ios/**`, `capacitor.config.*`, `.github/workflows/build-ios.yml`, `deploy.sh` | `zerker` (SSH VPS / Nginx / PM2), `plutil -lint`, deep links `beantag://` |
-| **`verifier`** | QA & Verificador Cruzado | `inherit` | Solo lectura/tests (`build-frontend`, `verify_grinders.mjs`, `verify_cards_render.mjs`, `ui_audit.mjs`) | `ponytail-review`, `systematic-debugging` |
-| **`monitor`** | Control de Estancamiento | `inherit` | Solo observa el board y destraba si el swarm se detiene | `swarm_monitor` |
+El **moderador es la sesión principal** de Claude Code (no existen agentes `coordinator` ni `monitor`): convoca con `/reunion`, ejecuta actas aprobadas con `/ejecutar` y es el único que commitea. Los agentes viven en `.claude/agents/`.
 
-**4 Formaciones recomendadas (1 `verifier` por cada 2–4 autores):**
-1. **Feature Full-Stack:** `barista-ai` + `frontend-ux` + `verifier` (+ `monitor`).
-2. **Diseño, Temas, Tarjetas o NFC:** `frontend-ux` + `brand-cards` + `verifier` (+ `monitor`).
-3. **Release iOS / Infra:** `frontend-ux` + `ios-ops` + `verifier` (+ `monitor`).
-4. **Auditoría 360° / Refactor Grande:** `barista-ai` + `frontend-ux` + `brand-cards` + `verifier` (+ `monitor`).
+| Agente (`name`) | Silla | Propiedad Exclusiva | Skills Asignadas |
+| :--- | :--- | :--- | :--- |
+| **`barista`** | 1 · Barista Profesional | `backend/*.js`, `grinders.js`, `sensoryTuner.js`, `brewStages.js`, `frontend/src/schemas/**` (ver `.claude/agencia/propiedad.json`) | `beantag-barista`, `prompt-engineering-patterns` |
+| **`marca`** | 2 · Director de Arte & Marca | `stickerCards.js`, `storyCards.js`, `theme.js`, `icons/**`, `Wrapped2026Modal.jsx`, `StickerShareModal.jsx`, assets públicos | `beantag-brand`, `writing-anti-ai` |
+| **`ui`** | 3 · Agente UI 2027/2028 | `frontend/src/styles/**`, `index.css` y componentes visuales (ver `propiedad.json`) | **`impeccable`** (`critique`, `audit`, `distill`, `quieter`, `bolder`, `typeset`, `layout`, `polish`, `harden`, `adapt`, `npx impeccable detect`), **`ui-ux-pro-max`**, `emil-design-eng`, `animation-performance`, `review-animations` |
+| **`ux-ritual`** | 4 · UX Ritual & Densidad | Vistas y flujos (ver `propiedad.json`) | **`impeccable`**, **`ui-ux-pro-max`**, `mobile-native`, `wcag-audit-patterns` |
+| **`invitado-nfc`** | 5 · Cliente / Invitado NFC | Rutas `/batch/:id`, modo invitado, NFC/QR (ver `propiedad.json`) | `beantag-guest-nfc` |
+| **`arquitectura-ios`** | 6 · Arquitectura, iOS & QA | `frontend/ios/**`, `capacitor.config.*`, CI, `deploy.sh`, scripts (ver `propiedad.json`) | `beantag-webkit-ios`, `react-best-practices`, `github-actions-templates`, `security-review` |
+| **`verifier`** | Verificador independiente (sin silla) | Solo lectura y ejecución de tests (`build-frontend`, `verify_grinders.mjs`, `verify_cards_render.mjs`, `ui_audit.mjs`) | `webapp-testing` + `superpowers:requesting-code-review` |
+
+**4 Formaciones recomendadas** (sillas que convoca `/reunion`; el `verifier` entra en `/ejecutar`, 1 por cada 2–4 autores):
+1. **Feature Full-Stack:** `barista` + `ui` + `ux-ritual`.
+2. **Diseño, Temas, Tarjetas o NFC:** `ui` + `marca` + `invitado-nfc`.
+3. **Release iOS / Infra:** `ux-ritual` + `arquitectura-ios`.
+4. **Auditoría 360° / Refactor Grande:** las 6 sillas.
 
 ---
 
