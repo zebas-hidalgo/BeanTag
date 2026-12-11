@@ -1,0 +1,55 @@
+{
+  "especialistas": ["barista","marca","ui","ux-ritual","invitado-nfc","arquitectura-ios","verifier"],
+  "propiedad": {
+    "barista": [
+      "backend/*.js",
+      "backend/*.json",
+      "frontend/src/utils/{grinders,sensoryTuner,brewStages,famousRecipes,waterProfiles,roast,aiRecipeCache}.js",
+      "frontend/src/schemas/**"
+    ],
+    "marca": [
+      "frontend/src/utils/{stickerCards,storyCards,cardGenerator,trendCards,theme,wrappedStats,wrappedAudio,coffeeMapGeo}.js",
+      "frontend/src/utils/scaIcons.jsx",
+      "frontend/src/components/icons/**",
+      "frontend/src/components/wrapped/**",
+      "frontend/src/components/{Wrapped2026Modal,StickerShareModal,CardStylePicker}.jsx",
+      "frontend/public/*.{png,svg,jpg,webp}",
+      "frontend/public/**/*.{png,svg,jpg,webp}",
+      "DESIGN.md"
+    ],
+    "ui": [
+      "frontend/src/styles/**",
+      "frontend/src/index.css"
+    ],
+    "ux-ritual": [
+      "frontend/src/components/**",
+      "frontend/src/context/**",
+      "frontend/src/App.jsx",
+      "frontend/src/main.jsx",
+      "frontend/index.html",
+      "frontend/src/utils/{baristaAudio,a11yRuntime,clipboard,confirmDialog,date,imageCompressor,rackLocation}.js"
+    ],
+    "invitado-nfc": [
+      "frontend/src/components/NfcToolsModal.jsx"
+    ],
+    "arquitectura-ios": [
+      "frontend/ios/**",
+      "frontend/capacitor.config.*",
+      ".github/workflows/**",
+      "deploy.sh",
+      "get_logs.sh",
+      "frontend/vite.config.js",
+      "package.json",
+      "package-lock.json",
+      "backend/package*.json",
+      "frontend/package*.json",
+      "scripts/**",
+      "frontend/src/utils/{api,timemoreScale}.js",
+      "frontend/public/{sw.js,manifest.json}",
+      "backend/public/**"
+    ],
+    "verifier": []
+  },
+  "puedeInstalar": ["arquitectura-ios"],
+  "verifierComandos": ["npm run build-frontend", "npm run audit:ui", "node scripts/verify_grinders.mjs", "node scripts/verify_cards_render.mjs", "node --test scripts/agencia/", "plutil -lint"]
+}
