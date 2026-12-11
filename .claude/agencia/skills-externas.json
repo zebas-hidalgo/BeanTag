@@ -1,0 +1,149 @@
+{
+  "skills": [
+    {
+      "nombre": "impeccable",
+      "repo": "pbakaus/impeccable",
+      "commit": "bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382",
+      "ruta": ".claude/skills/impeccable",
+      "agentes": [
+        "ui",
+        "ux-ritual"
+      ],
+      "licencia": "Apache-2.0",
+      "notas": "Telemetría off (.impeccable/config.json {\"telemetry\": false} + DO_NOT_TRACK=1; con telemetría off tampoco consulta el catálogo impeccable.style). Red documentada: el launcher scripts/impeccable descarga el binario del motor desde github.com/pbakaus/impeccable/releases verificado con engine-checksums.txt; live mode sirve solo en localhost. Solo se copia la carpeta de la skill: NO se instalan sus .claude/settings.json (hooks SessionStart/PostToolUse/Stop), agents/ ni plugin. No ejecutar `impeccable hooks on` (v1 sin hook). Revisado leyendo SKILL.md y launcher."
+    },
+    {
+      "nombre": "ui-ux-pro-max",
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "commit": "95b29e8302d486bb41278b3e0d3602637d7e059a",
+      "ruta": ".claude/skills/ui-ux-pro-max",
+      "agentes": [
+        "ui",
+        "ux-ritual"
+      ],
+      "licencia": "MIT",
+      "notas": "Python 3 solo stdlib (scripts/search.py, core.py, design_system.py); sin red ni subprocess en runtime (validate_data.py y tests no se usan). Solo lee data/*.csv; design_system.py escribe archivos temporales/de salida solo bajo petición explícita. SKILL.md declara que no instala paquetes."
+    },
+    {
+      "nombre": "emil-design-eng",
+      "repo": "emilkowalski/skills",
+      "commit": "8191efe18fc813cc77854c0b7dc10960d18130fa",
+      "ruta": "skills/emil-design-eng",
+      "agentes": [
+        "ui"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo guía en Markdown; sin scripts, sin red, sin hooks."
+    },
+    {
+      "nombre": "animation-performance",
+      "repo": "emilkowalski/skills",
+      "commit": "8191efe18fc813cc77854c0b7dc10960d18130fa",
+      "ruta": "skills/animation-performance",
+      "agentes": [
+        "ui"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo guía en Markdown; sin scripts, sin red, sin hooks."
+    },
+    {
+      "nombre": "review-animations",
+      "repo": "emilkowalski/skills",
+      "commit": "8191efe18fc813cc77854c0b7dc10960d18130fa",
+      "ruta": "skills/review-animations",
+      "agentes": [
+        "ui"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo Markdown (SKILL.md + STANDARDS.md); sin scripts, sin red, sin hooks."
+    },
+    {
+      "nombre": "mobile-native",
+      "repo": "emilkowalski/skills",
+      "commit": "8191efe18fc813cc77854c0b7dc10960d18130fa",
+      "ruta": "skills/mobile-native",
+      "agentes": [
+        "ux-ritual"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo guía en Markdown; sin scripts, sin red, sin hooks."
+    },
+    {
+      "nombre": "wcag-audit-patterns",
+      "repo": "wshobson/agents",
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "ruta": "plugins/accessibility-compliance/skills/wcag-audit-patterns",
+      "agentes": [
+        "ux-ritual"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo Markdown (SKILL.md + references/details.md); menciona npx axe-core/pa11y/lighthouse como ejemplos documentados, no los ejecuta la skill."
+    },
+    {
+      "nombre": "prompt-engineering-patterns",
+      "repo": "wshobson/agents",
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "ruta": "plugins/llm-application-dev/skills/prompt-engineering-patterns",
+      "agentes": [
+        "barista"
+      ],
+      "licencia": "MIT",
+      "notas": "Markdown + scripts/optimize-prompt.py (requiere numpy, no se ejecuta salvo petición; sin red, escribe solo el fichero de salida indicado)."
+    },
+    {
+      "nombre": "github-actions-templates",
+      "repo": "wshobson/agents",
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "ruta": "plugins/cicd-automation/skills/github-actions-templates",
+      "agentes": [
+        "arquitectura-ios"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo plantillas YAML en Markdown; sin scripts ni red. Es plantillas genéricas (npm/pip), adaptar a macOS/Xcode."
+    },
+    {
+      "nombre": "writing-anti-ai",
+      "repo": "Galaxy-Dawn/claude-scholar",
+      "commit": "a2d2c5f16fa0b2718974beeb81311ddb2ea191cb",
+      "ruta": "skills/writing-anti-ai",
+      "agentes": [
+        "marca"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo Markdown (references/, examples/); enlaces a Wikipedia solo como atribución; sin scripts ni red."
+    },
+    {
+      "nombre": "react-best-practices",
+      "repo": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "ruta": "skills/react-best-practices",
+      "agentes": [
+        "arquitectura-ios"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo Markdown (SKILL.md, AGENTS.md, rules/); sin scripts ni red. La carpeta upstream tiene name: vercel-react-best-practices; el instalador alinea el frontmatter name al nombre de carpeta. Repo sin fichero LICENSE: licencia MIT según README.md y frontmatter de la skill."
+    },
+    {
+      "nombre": "webapp-testing",
+      "repo": "anthropics/skills",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "ruta": "skills/webapp-testing",
+      "agentes": [
+        "verifier"
+      ],
+      "licencia": "Apache-2.0",
+      "notas": "Playwright en Python. scripts/with_server.py lanza (subprocess, shell=True) el comando de servidor que se le pasa, documentado en SKILL.md; ejemplos solo apuntan a localhost. Requiere playwright instalado por el usuario. Sin red propia. Licencia en skills/webapp-testing/LICENSE.txt."
+    },
+    {
+      "nombre": "grilling",
+      "repo": "mattpocock/skills",
+      "commit": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e",
+      "ruta": "skills/productivity/grilling",
+      "agentes": [
+        "moderador"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo SKILL.md (+ agents/openai.yaml, ignorado por Claude); sin scripts ni red."
+    }
+  ]
+}
