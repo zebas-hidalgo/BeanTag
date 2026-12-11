@@ -2,8 +2,16 @@ import path from 'node:path';
 
 const HERRAMIENTAS_EDICION = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 const LECTURA = /^(ls|cat|head|tail|grep|rg|find|wc|sort|uniq|diff|file|stat|pwd|echo)(\s|$)|^git\s+(log|diff|show|status|blame)(\s|$)|^node\s+scripts\/verify_/;
-const PROHIBIDO = /^(git\s+(commit|push|reset|checkout|rebase|merge|switch))|(\.\/|sh\s+|bash\s+)deploy\.sh|^ssh\s|^scp\s|rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r/;
-const INSTALAR = /^npm\s+(install|i|ci)\b/;
+const PROHIBIDO = new RegExp([
+  String.raw`^git(?:\s+(?:-C|-c)\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?:commit|push|reset|checkout|rebase|merge|switch)\b`,
+  String.raw`(?:^|\s)(?:sh|bash|source|\.)\s+(?:\S*\/)?deploy\.sh\b`,
+  String.raw`^(?:\S*\/)deploy\.sh\b`,
+  String.raw`^ssh\s`,
+  String.raw`^scp\s`,
+  String.raw`rm\s+-[a-z]*r[a-z]*f`,
+  String.raw`rm\s+-[a-z]*f[a-z]*r`,
+].join('|'));
+const INSTALAR = /^npm(?:\s+--?[\w-]+(?:[=\s]\S+)?)*\s+(?:install|i|ci|add)\b/;
 
 function expandirLlaves(glob) {
   const m = glob.match(/\{([^{}]*)\}/);

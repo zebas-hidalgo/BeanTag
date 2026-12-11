@@ -70,12 +70,20 @@ test('reunion bash solo lectura', () => {
 });
 test('verifier', () => {
   assert.equal(bash('verifier', 'ejecucion', 'npm run build-frontend').permitir, true);
-  assert.equal(bash('verifier', 'ejecucion', 'node --test scripts/agencia/').permitir, true);
+  assert.equal(bash('verifier', 'ejecucion', "node --test 'scripts/agencia/**/*.test.mjs'").permitir, true);
   assert.equal(bash('verifier', 'ejecucion', 'npm run dev').permitir, false);
 });
 test('segmentosBash', () => {
   assert.deepEqual(segmentosBash('a && b; c | d'), ['a', 'b', 'c', 'd']);
   assert.ok(segmentosBash('bash -c "git push"').includes('git push'));
+});
+
+test('git con opciones globales, deploy por ruta y npm con flags', () => {
+  for (const c of ['git -C frontend commit -m x', 'git -c k=v commit', '/Users/x/proyecto/deploy.sh', 'source deploy.sh', '. deploy.sh', 'npm --prefix frontend install', 'npm add x', 'ls `git push`']) {
+    assert.equal(bash('barista', 'ejecucion', c).permitir, false, c);
+  }
+  assert.equal(bash('arquitectura-ios', 'ejecucion', 'npm --prefix frontend install').permitir, true);
+  assert.equal(bash('barista', 'ejecucion', 'git -C frontend status').permitir, true);
 });
 
 function cli(stdin, tmpRaiz) {
@@ -101,4 +109,17 @@ test('CLI', () => {
   const bad = cli('no es json{', tmpRaiz);
   assert.equal(bad.status, 0);
   assert.equal(bad.stdout, '');
+});
+
+test('CLI modo ausente o desconocido se comporta como off', () => {
+  for (const modo of [null, 'reunión']) {
+    const tmpRaiz = fs.mkdtempSync(path.join(os.tmpdir(), 'guardia-'));
+    fs.mkdirSync(path.join(tmpRaiz, '.claude/agencia'), { recursive: true });
+    if (modo) fs.writeFileSync(path.join(tmpRaiz, '.claude/agencia/modo'), modo);
+    fs.copyFileSync(path.join(raiz, '.claude/agencia/propiedad.json'), path.join(tmpRaiz, '.claude/agencia/propiedad.json'));
+    const mk = (f) => JSON.stringify({ tool_name: 'Write', tool_input: { file_path: f } });
+    assert.equal(cli(mk('frontend/src/styles/a.css'), tmpRaiz).stdout, '');
+    const r = cli(mk('backend/server.js'), tmpRaiz);
+    assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
+  }
 });
