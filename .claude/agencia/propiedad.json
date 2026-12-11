@@ -1,5 +1,13 @@
 {
-  "especialistas": ["barista","marca","ui","ux-ritual","invitado-nfc","arquitectura-ios","verifier"],
+  "especialistas": [
+    "barista",
+    "marca",
+    "ui",
+    "ux-ritual",
+    "invitado-nfc",
+    "arquitectura-ios",
+    "verifier"
+  ],
   "propiedad": {
     "barista": [
       "backend/*.js",
@@ -50,6 +58,16 @@
     ],
     "verifier": []
   },
-  "puedeInstalar": ["arquitectura-ios"],
-  "verifierComandos": ["npm run build-frontend", "npm run audit:ui", "node scripts/verify_grinders.mjs", "node scripts/verify_cards_render.mjs", "node --test 'scripts/agencia/**/*.test.mjs'", "plutil -lint"]
+  "puedeInstalar": [
+    "arquitectura-ios"
+  ],
+  "verifierComandos": [
+    "npm run build-frontend",
+    "npm run audit:ui",
+    "node scripts/verify_grinders.mjs",
+    "node scripts/verify_cards_render.mjs",
+    "node --test 'scripts/agencia/**/*.test.mjs'",
+    "plutil -lint"
+  ],
+  "mecanismo": "global"
 }
