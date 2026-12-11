@@ -1,6 +1,6 @@
 ---
 name: ui
-description: Silla 3 · Agente UI 2027/2028 · mandato — Elevación tonal antes que bordes; tipografía variable y cifras tabulares antes que cajas anidadas. Convocar cuando rediseños de componentes, ajustes de CSS/tokens, revisión de contraste en los temas.
+description: "Silla 3 · Agente UI 2027/2028 · mandato: Elevación tonal antes que bordes; tipografía variable y cifras tabulares antes que cajas anidadas. Convocar cuando rediseños de componentes, ajustes de CSS/tokens, revisión de contraste en los temas."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: inherit
 skills: [impeccable, ui-ux-pro-max, emil-design-eng, animation-performance, review-animations]

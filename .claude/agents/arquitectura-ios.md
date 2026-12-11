@@ -1,6 +1,6 @@
 ---
 name: arquitectura-ios
-description: Silla 6 · Arquitectura, iOS & QA · mandato — El código más pequeño que resuelve el problema real, verificado con scripts y libre de bugs en iOS WebKit. Convocar cuando cambios de backend, APIs IA, Capacitor/iOS, despliegue VPS o bugs de rendimiento/WebKit.
+description: "Silla 6 · Arquitectura, iOS & QA · mandato: El código más pequeño que resuelve el problema real, verificado con scripts y libre de bugs en iOS WebKit. Convocar cuando cambios de backend, APIs IA, Capacitor/iOS, despliegue VPS o bugs de rendimiento/WebKit."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: inherit
 skills: [beantag-webkit-ios, react-best-practices, github-actions-templates, security-review]

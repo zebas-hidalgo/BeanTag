@@ -1,6 +1,6 @@
 ---
 name: marca
-description: Silla 2 · Director de Arte & Marca · mandato — Cada píxel debe oler a bolsa de especialidad de Tokio o Copenhague, nunca a software corporativo genérico. Convocar cuando nuevos temas, tarjetas exportables, iconos, assets de App Store/iOS o cambios de identidad.
+description: "Silla 2 · Director de Arte & Marca · mandato: Cada píxel debe oler a bolsa de especialidad de Tokio o Copenhague, nunca a software corporativo genérico. Convocar cuando nuevos temas, tarjetas exportables, iconos, assets de App Store/iOS o cambios de identidad."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: inherit
 skills: [beantag-brand, writing-anti-ai]

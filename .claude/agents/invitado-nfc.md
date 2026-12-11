@@ -1,6 +1,6 @@
 ---
 name: invitado-nfc
-description: Silla 5 · Cliente de Cafetería / Invitado NFC · mandato — Escanear un frasco ajeno debe sentirse como leer una carta de especialidad impecable, nunca un muro de login. Convocar cuando cambios en rutas `/batch/ –id`, modo invitado, etiquetas NFC, QR o flujos de compartir.
+description: "Silla 5 · Cliente de Cafetería / Invitado NFC · mandato: Escanear un frasco ajeno debe sentirse como leer una carta de especialidad impecable, nunca un muro de login. Convocar cuando cambios en rutas `/batch/:id`, modo invitado, etiquetas NFC, QR o flujos de compartir."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: inherit
 skills: [beantag-guest-nfc]
