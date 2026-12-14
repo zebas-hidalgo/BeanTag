@@ -1,27 +1,41 @@
 {
+  "id": "beantag-barista-app",
   "name": "BeanTag",
   "short_name": "BeanTag",
-  "description": "Bitácora y laboratorio de café de especialidad con NFC.",
+  "description": "Tu copiloto de café en casa: recetas guiadas, cronómetro e historial de extracciones.",
   "start_url": "/beantag/",
   "scope": "/beantag/",
   "display": "standalone",
+  "categories": ["food", "lifestyle", "utilities"],
   "launch_handler": {
     "client_mode": "focus-existing"
   },
-  "background_color": "#EEECE8",
-  "theme_color": "#EEECE8",
+  "background_color": "#EDF5F5",
+  "theme_color": "#EDF5F5",
   "icons": [
     {
       "src": "logo-192.png",
       "type": "image/png",
       "sizes": "192x192",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "logo-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "maskable"
     },
     {
       "src": "logo-512.png",
       "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "logo-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     },
     {
       "src": "logo.svg",

@@ -8,37 +8,37 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces */
-  --bg: #EEECE8;
-  --surface: #FAF9F7;
+  /* Surfaces (2027 Mineral Paper & Aqua Splash default) */
+  --bg: #F1F5F5;
+  --surface: #FAFDFD;
   --raised: #FFFFFF;
-  --fill: rgba(26, 23, 20, 0.06);
-  --fill-strong: rgba(26, 23, 20, 0.10);
-  --fill-solid: #F3F1ED;
-  --glass: rgba(250, 249, 247, 0.72);
-  --glass-strong: rgba(250, 249, 247, 0.94);
-  --glass-edge: rgba(255, 255, 255, 0.75);
+  --fill: rgba(11, 28, 31, 0.055);
+  --fill-strong: rgba(11, 28, 31, 0.10);
+  --fill-solid: #E6F0F1;
+  --glass: rgba(250, 253, 253, 0.82);
+  --glass-strong: rgba(250, 253, 253, 0.96);
+  --glass-edge: rgba(133, 206, 209, 0.38);
 
   /* Ink */
-  --ink: #1A1714;
-  --ink-2: #4A443D;
-  --ink-muted: #5C554D;
-  --ink-disabled: #A39B92;
-  --line: rgba(26, 23, 20, 0.10);
-  --line-strong: rgba(26, 23, 20, 0.20);
+  --ink: #0C1F22;
+  --ink-2: #2E484C;
+  --ink-muted: #516C70;
+  --ink-disabled: #8FA7AB;
+  --line: rgba(12, 31, 34, 0.09);
+  --line-strong: rgba(12, 31, 34, 0.20);
 
   /* Action & accent */
-  --action: #1A1714;
-  --on-action: #FAF9F7;
-  --accent: #8E5226;           /* caramel roast — links, active states, icons */
-  --accent-strong: #6E3D19;
-  --accent-bg: #F4E7D9;
-  --accent-text: #6E3D19;
-  --accent-line: rgba(142, 82, 38, 0.35);
-  --accent-glow: rgba(142, 82, 38, 0.22);
+  --action: #0C1F22;
+  --on-action: #F7FCFC;
+  --accent: #0E747A;           /* Pantone 2027 mineral teal — links, active states, icons */
+  --accent-strong: #09565B;
+  --accent-bg: rgba(133, 206, 209, 0.22);
+  --accent-text: #0A595E;
+  --accent-line: rgba(14, 116, 122, 0.34);
+  --accent-glow: rgba(133, 206, 209, 0.36);
   --on-accent: #FFFFFF;
-  --brand: #C23B22;            /* cherry crimson — logo & brand marks only */
-  --focus: #8E5226;
+  --brand: #C84B31;            /* refined warm terracotta — logo & Tago mark */
+  --focus: #0E747A;
 
   /* Roast scale — batch color comes from data */
   --roast-light: #C98A3E;
@@ -103,22 +103,36 @@
   --transition-ui: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
 }
 
-/* ── Tueste (warm dark) — system dark unless user picked a light theme ── */
+/* ── Crema (classic warm light when explicitly picked) ── */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #EEECE8; --surface: #FAF9F7; --raised: #FFFFFF;
+  --fill: rgba(26, 23, 20, 0.06); --fill-strong: rgba(26, 23, 20, 0.10); --fill-solid: #F3F1ED;
+  --glass: rgba(250, 249, 247, 0.72); --glass-strong: rgba(250, 249, 247, 0.94); --glass-edge: rgba(255, 255, 255, 0.75);
+  --ink: #1A1714; --ink-2: #4A443D; --ink-muted: #5C554D; --ink-disabled: #A39B92;
+  --line: rgba(26, 23, 20, 0.10); --line-strong: rgba(26, 23, 20, 0.20);
+  --action: #1A1714; --on-action: #FAF9F7;
+  --accent: #8E5226; --accent-strong: #6E3D19; --accent-bg: #F4E7D9; --accent-text: #6E3D19;
+  --accent-line: rgba(142, 82, 38, 0.35); --accent-glow: rgba(142, 82, 38, 0.22); --on-accent: #FFFFFF;
+  --brand: #C23B22; --focus: #8E5226;
+}
+
+/* ── Kissa Aqua 2027 (auto dark) — system dark unless user picked a light theme ── */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="matcha"]):not([data-theme="gesha"]):not([data-theme="nordic"]):not([data-theme="terracotta"]):not([data-theme="lavanda"]):not([data-theme="sakura"]):not([data-theme="yuzu"]):not([data-theme="porcelana"]):not([data-theme="aqua"]) {
     color-scheme: dark;
-    --bg: #120F0D; --surface: #1C1815; --raised: #262019;
-    --fill: rgba(242, 237, 230, 0.07); --fill-strong: rgba(242, 237, 230, 0.12); --fill-solid: #241E19;
-    --glass: rgba(28, 24, 21, 0.70); --glass-strong: rgba(28, 24, 21, 0.95); --glass-edge: rgba(255, 255, 255, 0.10);
-    --ink: #F2EDE6; --ink-2: #D2CBC2; --ink-muted: #ADA398; --ink-disabled: #6B635B;
-    --line: rgba(242, 237, 230, 0.12); --line-strong: rgba(242, 237, 230, 0.24);
-    --action: #F2EDE6; --on-action: #1A1714;
-    --accent: #E0A46A; --accent-strong: #F0BD8A; --accent-bg: rgba(224, 164, 106, 0.16); --accent-text: #F0BD8A;
-    --accent-line: rgba(224, 164, 106, 0.45); --accent-glow: rgba(224, 164, 106, 0.25); --on-accent: #1A1714; --focus: #E0A46A;
+    --bg: #0A1315; --surface: #111F22; --raised: #182B2F;
+    --fill: rgba(133, 206, 209, 0.08); --fill-strong: rgba(133, 206, 209, 0.14); --fill-solid: #162428;
+    --glass: rgba(17, 31, 34, 0.76); --glass-strong: rgba(17, 31, 34, 0.96); --glass-edge: rgba(133, 206, 209, 0.16);
+    --ink: #EDF7F7; --ink-2: #C0D8DA; --ink-muted: #8AAAB0; --ink-disabled: #557074;
+    --line: rgba(133, 206, 209, 0.14); --line-strong: rgba(133, 206, 209, 0.28);
+    --action: #85CED1; --on-action: #081618;
+    --accent: #85CED1; --accent-strong: #A6E0E2; --accent-bg: rgba(133, 206, 209, 0.16); --accent-text: #9ADADD;
+    --accent-line: rgba(133, 206, 209, 0.42); --accent-glow: rgba(133, 206, 209, 0.24); --on-accent: #081618; --brand: #E06D53; --focus: #85CED1;
     --ok: #5CC98E; --ok-bg: rgba(92, 201, 142, 0.16); --ok-text: #7EDDA8;
     --warn: #F0B35A; --warn-bg: rgba(240, 179, 90, 0.16); --warn-text: #F5C77F;
     --bad: #FF8A7A; --bad-bg: rgba(255, 138, 122, 0.16); --bad-text: #FFA699;
-    --cryo: #5BBDF0; --cryo-bg: rgba(91, 189, 240, 0.16); --cryo-text: #85CFF5;
+    --cryo: #60A5FA; --cryo-bg: rgba(96, 165, 250, 0.16); --cryo-text: #93C5FD;
     --valve-closed-bg: rgba(239, 68, 68, 0.18); --valve-closed-text: #FCA5A5;
     --valve-half-bg: rgba(245, 158, 11, 0.18);  --valve-half-text: #FDE68A;
     --valve-open-bg: rgba(16, 185, 129, 0.18);  --valve-open-text: #A7F3D0;
@@ -503,7 +517,7 @@
   --text-lg: var(--fs-20); --text-xl: 1.5rem; --text-2xl: var(--fs-28); --text-timer: var(--fs-timer);
 
   --transition-fast: var(--t-fast) var(--ease-out);
-  --transition-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --transition-spring: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

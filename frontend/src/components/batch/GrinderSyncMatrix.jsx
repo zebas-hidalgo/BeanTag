@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
 import { Sliders, CheckCircle2, ChevronRight, Gauge } from 'lucide-react';
 import { HandGrinderIcon, ElectricGrinderIcon } from '../icons/CoffeeIcons';
-import { GRINDERS, getGrinderConfig } from '../../utils/grinders';
+import { GRINDERS, getGrinderConfig, odeDialToContinuous } from '../../utils/grinders';
+
+function stepOdeThirds(currentVal, delta) {
+  const cont = odeDialToContinuous(currentVal);
+  const currIdx = Math.max(0, Math.min(30, Math.round((cont - 1) * 3)));
+  const nextIdx = Math.max(0, Math.min(30, currIdx + delta));
+  return Number(`${Math.floor(nextIdx / 3) + 1}.${nextIdx % 3}`);
+}
 
 export default function GrinderSyncMatrix({
   grinderType,
@@ -39,7 +46,7 @@ export default function GrinderSyncMatrix({
     <div className="barista-card" style={{ marginBottom: '16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
         <h3 className="bt-section-title" style={{ margin: 0 }}>
-          {['ode2', 'baratza'].includes(activeGrinderMeta.id)
+          {['ode_gen2', 'baratza'].includes(activeGrinderMeta.id)
             ? <ElectricGrinderIcon size={16} />
             : <HandGrinderIcon size={16} />}
           <span>Molienda</span>
@@ -104,8 +111,8 @@ export default function GrinderSyncMatrix({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
             <span className="barista-metric-val" style={{ fontSize: '24px' }}>Ajuste {safeOde.toFixed(1)}</span>
             <div className="bt-stepper-pill is-inline">
-              <button type="button" aria-label="Más fino (-0.1)" onClick={() => { const v = Math.max(1.0, parseFloat((safeOde - 0.1).toFixed(1))); setOdeDial(v); updateManualGrinder('ode_gen2', v); }}>−</button>
-              <button type="button" aria-label="Más grueso (+0.1)" onClick={() => { const v = Math.min(11.0, parseFloat((safeOde + 0.1).toFixed(1))); setOdeDial(v); updateManualGrinder('ode_gen2', v); }}>+</button>
+              <button type="button" aria-label="Más fino (-1/3)" onClick={() => { const v = stepOdeThirds(safeOde, -1); setOdeDial(v); updateManualGrinder('ode_gen2', v); }}>−</button>
+              <button type="button" aria-label="Más grueso (+1/3)" onClick={() => { const v = stepOdeThirds(safeOde, 1); setOdeDial(v); updateManualGrinder('ode_gen2', v); }}>+</button>
             </div>
           </div>
         )}

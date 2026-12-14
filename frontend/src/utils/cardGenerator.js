@@ -25,6 +25,19 @@ import {
 export { cleanNotesString } from './scaIcons';
 export { parseGrindToMicrons } from './grinders';
 
+function loadImageSafe(src) {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let settled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => { if (!settled) { settled = true; resolve(null); } }, 1800);
+    img.onload = () => { if (!settled) { settled = true; clearTimeout(timer); resolve(img); } };
+    img.onerror = () => { if (!settled) { settled = true; clearTimeout(timer); resolve(null); } };
+    img.src = src;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Styles
 // ---------------------------------------------------------------------------
@@ -467,17 +480,17 @@ export const WRAPPED_STORY_THEMES = {
   aqua27: {
     id: 'aqua27',
     label: 'Aqua 2027',
-    bg: '#0B1416',
-    surface: '#121E21',
-    ink: '#ECF6F6',
-    muted: '#8FAEB1',
-    accent: '#85CED1',
-    accentInk: '#091719',
+    bg: '#EDF5F5',
+    surface: '#FFFFFF',
+    ink: '#0C1F22',
+    muted: '#3B585C',
+    accent: '#0E6268',
+    accentInk: '#FFFFFF',
     secondary: '#C23B22',
-    border: 'rgba(133, 206, 209, 0.25)',
-    highlightBg: 'rgba(133, 206, 209, 0.12)',
-    highlightBorder: 'rgba(133, 206, 209, 0.45)',
-    glow: 'rgba(133, 206, 209, 0.24)'
+    border: 'rgba(14, 98, 104, 0.22)',
+    highlightBg: '#D3ECEE',
+    highlightBorder: 'rgba(14, 98, 104, 0.42)',
+    glow: 'rgba(133, 206, 209, 0.34)'
   },
   noir: {
     id: 'noir',
@@ -872,6 +885,262 @@ export async function generateWrappedStoryImage(stats = {}, themeId = 'aqua27') 
     ctx.fillStyle = MUTED;
     ctx.font = `600 22px ${MONO}`;
     ctx.fillText(stats.passportCode || `WRAPPED ${stats.targetYear || 2026}`, W - M, footY + 11);
+    ctx.textAlign = 'left';
+
+    return canvas.toDataURL('image/png', 1.0);
+  } finally {
+    releaseCanvas(canvas);
+  }
+}
+
+export async function generateRitualShareCardImage(ritual = {}, themeId = 'aqua27') {
+  const W = 1080;
+  const H = 1920;
+  const M = 88;
+  const CW = W - M * 2;
+  const palette = WRAPPED_STORY_THEMES[themeId] || WRAPPED_STORY_THEMES.aqua27;
+  await ensureFontsLoaded();
+  const canvas = createCanvas(W, H);
+  try {
+    const ctx = canvas.getContext('2d');
+    const BG = palette.bg;
+    const SURFACE = palette.surface;
+    const INK = palette.ink;
+    const MUTED = palette.muted;
+    const AQUA = palette.accent;
+    const CEREZA = palette.secondary;
+    const SANS = '"Inter", -apple-system, "Helvetica Neue", Arial, sans-serif';
+    const DISPLAY = '"Bricolage Grotesque", "Inter", Arial, sans-serif';
+    const MONO = '"JetBrains Mono", "SF Mono", Menlo, monospace';
+
+    const rrPath = (x, y, w, h, r) => {
+      const k = Math.max(0, Math.min(r, w / 2, h / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + k, y);
+      ctx.lineTo(x + w - k, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + k);
+      ctx.lineTo(x + w, y + h - k);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - k, y + h);
+      ctx.lineTo(x + k, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - k);
+      ctx.lineTo(x, y + k);
+      ctx.quadraticCurveTo(x, y, x + k, y);
+      ctx.closePath();
+    };
+
+    const drawFitLine = (text, x, y, maxW, maxSize, weight, family, color) => {
+      let s = maxSize;
+      while (s > 18) {
+        ctx.font = `${weight} ${s}px ${family}`;
+        if (ctx.measureText(text).width <= maxW) break;
+        s -= 2;
+      }
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y);
+    };
+
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, W, H);
+
+    const glow = ctx.createRadialGradient(W * 0.5, 340, 30, W * 0.5, 340, 740);
+    glow.addColorStop(0, palette.glow);
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    const streakDays = Number(ritual.currentStreakDays) || 0;
+    const weekActive = Number(ritual.weekActiveCount) || 0;
+    const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/beantag/';
+    const tagoSprite = await loadImageSafe(`${base}mascot/tago-${streakDays > 0 ? 'streak' : 'happy'}.webp`);
+
+    // Tago Mascot P01-C centered at top (x=540, y=310), with crisp Canvas2D fallback
+    ctx.save();
+    ctx.translate(540, 310);
+    ctx.fillStyle = palette.highlightBg;
+    ctx.beginPath();
+    ctx.arc(0, 0, 126, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (tagoSprite) {
+      ctx.drawImage(tagoSprite, -108, -108, 216, 216);
+    } else {
+      // Soft ground contact shadow
+      ctx.fillStyle = 'rgba(12, 31, 34, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 88, 50, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Two green botanical sprout leaves
+      ctx.fillStyle = '#388940';
+      ctx.beginPath();
+      ctx.moveTo(-4, -64);
+      ctx.bezierCurveTo(-18, -86, -42, -90, -48, -80);
+      ctx.bezierCurveTo(-40, -64, -20, -60, -4, -64);
+      ctx.fill();
+
+      ctx.fillStyle = '#52B85D';
+      ctx.beginPath();
+      ctx.moveTo(2, -64);
+      ctx.bezierCurveTo(10, -90, 34, -96, 48, -84);
+      ctx.bezierCurveTo(42, -66, 20, -60, 2, -64);
+      ctx.fill();
+
+      // Upright chubby pear coffee bean
+      const beanGrad = ctx.createRadialGradient(-24, -26, 12, 0, 10, 92);
+      beanGrad.addColorStop(0, '#E87358');
+      beanGrad.addColorStop(0.55, CEREZA);
+      beanGrad.addColorStop(1, '#7D2212');
+      ctx.fillStyle = beanGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -68);
+      ctx.bezierCurveTo(38, -68, 66, -34, 68, 12);
+      ctx.bezierCurveTo(70, 58, 42, 80, 0, 80);
+      ctx.bezierCurveTo(-42, 80, -70, 58, -68, 12);
+      ctx.bezierCurveTo(-66, -34, -38, -68, 0, -68);
+      ctx.fill();
+
+      // Aqua Splash 2027 rim light on right edge
+      ctx.strokeStyle = '#85CED1';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(46, -44);
+      ctx.bezierCurveTo(62, -24, 66, 4, 60, 34);
+      ctx.bezierCurveTo(56, 54, 42, 68, 24, 74);
+      ctx.stroke();
+
+      // Rosy cheeks
+      ctx.fillStyle = 'rgba(255, 159, 148, 0.65)';
+      ctx.beginPath();
+      ctx.ellipse(-38, 14, 11, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(38, 14, 11, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glossy eyes & happy warm smile
+      ctx.fillStyle = '#FFF9F7';
+      ctx.beginPath();
+      ctx.arc(-21, -6, 11.5, 0, Math.PI * 2);
+      ctx.arc(21, -6, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#180D0B';
+      ctx.beginPath();
+      ctx.arc(-19, -5.5, 6.2, 0, Math.PI * 2);
+      ctx.arc(23, -5.5, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(-22, -8.5, 2.5, 0, Math.PI * 2);
+      ctx.arc(20, -8.5, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#FFF9F7';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.moveTo(-13, 18);
+      ctx.quadraticCurveTo(0, 29, 13, 18);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Title
+    ctx.textAlign = 'center';
+    ctx.fillStyle = AQUA;
+    ctx.font = `700 24px ${MONO}`;
+    ctx.fillText('BEANTAG · MI RITUAL DE CAFÉ', W / 2, 505);
+
+    const heroValue = streakDays > 0
+      ? `${streakDays} ${streakDays === 1 ? 'día en ritmo' : 'días en ritmo'}`
+      : `${weekActive} de 7 días esta semana`;
+    drawFitLine(heroValue, W / 2, 598, CW, 76, 800, DISPLAY, INK);
+
+    const subMsg = String(ritual.ritualMessage || 'Cada taza suma, a tu propio ritmo.');
+    drawFitLine(subMsg, W / 2, 658, CW, 30, 500, SANS, MUTED);
+    ctx.textAlign = 'left';
+
+    // Weekly Rhythm Strip L - D (y = 728..964)
+    const weekY = 728;
+    const weekH = 236;
+    ctx.fillStyle = SURFACE;
+    rrPath(M, weekY, CW, weekH, 28);
+    ctx.fill();
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 2;
+    rrPath(M, weekY, CW, weekH, 28);
+    ctx.stroke();
+
+    ctx.fillStyle = AQUA;
+    ctx.font = `700 21px ${MONO}`;
+    ctx.fillText('RITMO DE LA SEMANA', M + 36, weekY + 46);
+
+    const days = Array.isArray(ritual.activeDaysThisWeek) && ritual.activeDaysThisWeek.length === 7
+      ? ritual.activeDaysThisWeek
+      : ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((label) => ({ label, count: 0, isToday: false }));
+
+    const stepX = (CW - 72) / 7;
+    days.forEach((d, idx) => {
+      const cx = M + 36 + stepX * idx + stepX / 2;
+      const cy = weekY + 136;
+      const active = Number(d.count) > 0;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+      ctx.fillStyle = active ? AQUA : BG;
+      ctx.fill();
+      ctx.strokeStyle = d.isToday ? CEREZA : palette.border;
+      ctx.lineWidth = d.isToday ? 4 : 2;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = active ? palette.accentInk : MUTED;
+      ctx.font = `800 26px ${MONO}`;
+      ctx.fillText(String(d.label || ''), cx, cy + 2);
+    });
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+
+    // 3 Stat Tiles (y = 1004..1450)
+    const totalMonth = Number(ritual.monthBrews) || Number(ritual.totalBrews) || 0;
+    const tiles = [
+      { label: 'TAZAS ESTE MES', val: String(totalMonth), sub: `${Number(ritual.totalBrews) || totalMonth} preparaciones totales` },
+      { label: 'MÉTODO FAVORITO', val: String(ritual.favoriteMethod || 'Filtro'), sub: `${Number(ritual.uniqueMethods) || 1} métodos explorados` },
+      { label: 'CAFÉ FAVORITO', val: String(ritual.favoriteCoffee || 'Especialidad'), sub: 'Tu sabor de referencia' }
+    ];
+
+    tiles.forEach((tile, i) => {
+      const ty = 1004 + i * 168;
+      ctx.fillStyle = SURFACE;
+      rrPath(M, ty, CW, 146, 24);
+      ctx.fill();
+      ctx.strokeStyle = palette.border;
+      ctx.lineWidth = 2;
+      rrPath(M, ty, CW, 146, 24);
+      ctx.stroke();
+
+      ctx.fillStyle = AQUA;
+      ctx.font = `700 19px ${MONO}`;
+      ctx.fillText(tile.label, M + 32, ty + 42);
+      drawFitLine(tile.val, M + 32, ty + 96, CW - 64, 42, 800, DISPLAY, INK);
+      drawFitLine(tile.sub, M + 32, ty + 128, CW - 64, 21, 500, SANS, MUTED);
+    });
+
+    // Editorial Footer
+    const domain = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_PUBLIC_SHARE_DOMAIN) || 'beantag.app';
+    const footY = 1605;
+    ctx.fillStyle = palette.border;
+    ctx.fillRect(M, footY - 46, CW, 2);
+    ctx.fillStyle = CEREZA;
+    ctx.beginPath();
+    ctx.arc(M + 22, footY + 2, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.font = `700 27px ${DISPLAY}`;
+    ctx.fillText('BeanTag · Ritual de Café', M + 58, footY + 11);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = MUTED;
+    ctx.font = `600 22px ${MONO}`;
+    ctx.fillText(domain, W - M, footY + 11);
     ctx.textAlign = 'left';
 
     return canvas.toDataURL('image/png', 1.0);

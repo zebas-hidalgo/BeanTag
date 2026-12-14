@@ -661,7 +661,9 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   const isAeroPress = mLower.includes('aeropress') || isGo;
   const isFrench = mLower.includes('prensa') || mLower.includes('french');
   const isChemex = mLower.includes('chemex');
-  const isPourOver = !isEspresso && !isAeroPress && !isFrench;
+  const isMoka = mLower.includes('moka') || mLower.includes('italiana');
+  const isDrip = mLower.includes('goteo') || mLower.includes('drip') || mLower.includes('eléctrica') || mLower.includes('electrica');
+  const isPourOver = !isEspresso && !isAeroPress && !isFrench && !isMoka && !isDrip;
   const brewMode = ((opts?.brewMode || rawRec.brew_mode) === 'iced' && !isEspresso) ? 'iced' : 'hot';
   const waterProfileId = normalizeWaterProfileId(opts?.waterProfileId || rawRec.water_profile_id);
 
@@ -669,7 +671,7 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   const rawDose = parseFloat(rawRec.dose_in_g);
   const fallbackDose = (Number.isFinite(rawDose) && rawDose > 0)
     ? rawDose
-    : (isEspresso || isPulsar ? 18.0 : (isGo ? 14.0 : 15.0));
+    : (isEspresso || isPulsar || isMoka || isDrip ? 18.0 : (isGo ? 14.0 : 15.0));
   const doseNum = (Number.isFinite(parsedDose) && parsedDose > 0) ? parsedDose : fallbackDose;
 
   // 1. Water and Ratio normalization (round filter water to clean 5g multiples unless user requested an exact target)
@@ -680,7 +682,7 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     waterTotalG = Math.round(opts.exactWaterG);
   } else {
     if (!Number.isFinite(waterTotalG) || waterTotalG <= 0) {
-      const ratioNum = parseFloat(String(rawRec.ratio || '').replace('1:', '')) || (isEspresso ? 2.2 : (isPulsar ? 16.5 : (isGo ? 14.3 : 16.0)));
+      const ratioNum = parseFloat(String(rawRec.ratio || '').replace('1:', '')) || (isEspresso ? 2.2 : (isMoka ? 9.0 : (isPulsar ? 16.5 : (isGo ? 14.3 : 16.0))));
       waterTotalG = Math.round(doseNum * ratioNum);
     }
     if (!isEspresso && waterTotalG >= 100) {
@@ -744,6 +746,19 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
         { step: 2, phase_type: 'steep', label: 'Inmersión en Reposo', water_g: 0, start_sec: 30, end_sec: 240, description: 'Coloca la tapa sin bajar el émbolo y deja extraer sin perturbar la jarra.' },
         { step: 3, phase_type: 'agitation', label: 'Romper Costra y Desespumar', water_g: 0, start_sec: 240, end_sec: 300, description: 'Rompe la costra con dos cucharas, retira la espuma superficial y deja decantar.' },
         { step: 4, phase_type: 'press', label: 'Servido Suave', water_g: 0, start_sec: 300, end_sec: 345, description: 'Baja el émbolo apenas hasta la superficie del líquido y sirve despacio.' }
+      ];
+    } else if (isMoka) {
+      pours = [
+        { step: 1, phase_type: 'pour', label: 'Base con agua caliente', water_g: chamberWaterTarget, start_sec: 0, end_sec: 25, description: 'Llena el depósito inferior con agua caliente justo por debajo de la válvula de seguridad.' },
+        { step: 2, phase_type: 'agitation', label: 'Carga sin compactar', water_g: 0, start_sec: 25, end_sec: 45, description: 'Llena el filtro con café molido sin presionar, limpia el borde y enrosca con un paño.' },
+        { step: 3, phase_type: 'extraction', label: 'Extracción a fuego bajo', water_g: 0, start_sec: 45, end_sec: 210, description: 'Fuego bajo con tapa abierta; retira del calor apenas comience el flujo constante dorado.' }
+      ];
+    } else if (isDrip) {
+      const prewet = Math.min(60, Math.round(chamberWaterTarget * 0.15));
+      pours = [
+        { step: 1, phase_type: 'bloom', label: 'Preparar cafetera', water_g: prewet, start_sec: 0, end_sec: 30, description: 'Enjuaga el filtro de papel, coloca el café molido nivelado y llena el depósito con el agua.' },
+        { step: 2, phase_type: 'pour', label: 'Ciclo de goteo', water_g: Math.max(0, chamberWaterTarget - prewet), start_sec: 30, end_sec: 210, description: 'Enciende la cafetera y deja completar el ciclo sin destapar.' },
+        { step: 3, phase_type: 'drawdown', label: 'Agitar y servir', water_g: 0, start_sec: 210, end_sec: 240, description: 'Gira suavemente la jarra para integrar las capas antes de servir.' }
       ];
     } else if (isChemex) {
       const bloom = Math.min(80, Math.round((doseNum * 3) / 5) * 5);
@@ -969,7 +984,7 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
           : (parsedRange && parsedRange.end > parsedRange.start
             ? Math.round(parsedRange.end - parsedRange.start)
             : (isEspresso ? (idx === 0 ? 7 : 23) : (idx === 0 ? 40 : 40)))));
-    dur = Math.max(isEspresso ? 4 : 10, Math.min(isFrench ? 240 : 120, dur));
+    dur = Math.max(isEspresso ? 4 : 10, Math.min((isFrench || isMoka || isDrip) ? 240 : 120, dur));
     const startSec = runningSec;
     const endSec = startSec + dur;
     runningSec = endSec;
@@ -1039,6 +1054,8 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   else if (isOrigami) { minSafeM = 540; maxSafeM = 840; defaultM = 680; }
   else if (isChemex) { minSafeM = 760; maxSafeM = 1020; defaultM = 880; }
   else if (isFrench) { minSafeM = 900; maxSafeM = 1250; defaultM = 1050; }
+  else if (isMoka) { minSafeM = 340; maxSafeM = 520; defaultM = 420; }
+  else if (isDrip) { minSafeM = 600; maxSafeM = 860; defaultM = 720; }
 
   const anchorM = Number(opts?.anchorMicrons);
   if (Number.isFinite(anchorM) && anchorM > 0) {
@@ -1212,12 +1229,14 @@ function computeOfflineRecipe(batch) {
   const isAeropress = !isAeropressGo && method.toLowerCase().includes('aero');
   const isFrench = method.toLowerCase().includes('prensa') || method.toLowerCase().includes('french');
   const isChemex = method.toLowerCase().includes('chemex');
+  const isMoka = method.toLowerCase().includes('moka') || method.toLowerCase().includes('italiana');
+  const isDrip = method.toLowerCase().includes('goteo') || method.toLowerCase().includes('drip') || method.toLowerCase().includes('eléctrica') || method.toLowerCase().includes('electrica');
   const brewMode = batch.brew_mode === 'iced' && !isEspresso ? 'iced' : 'hot';
   const waterProfileId = normalizeWaterProfileId(batch.water_profile_id || batch.water_profile);
   const waterProfileCfg = WATER_PROFILES[waterProfileId];
 
   let refDose = 15.0;
-  if (isEspresso || isPulsar) {
+  if (isEspresso || isPulsar || isMoka || isDrip) {
     refDose = 18.0;
   } else if (isChemex) {
     refDose = 30.0;
@@ -1287,6 +1306,20 @@ function computeOfflineRecipe(batch) {
     baseTemp = 90;
     brewTime = '2:15 min';
     grindDesc = 'Medio Fino (AeroPress)';
+  } else if (isMoka) {
+    ratioMultiplier = isDarkRoast ? 8.5 : 9.0;
+    ratioStr = `1:${ratioMultiplier}`;
+    baseMicrons = 420;
+    baseTemp = 92;
+    brewTime = '3:30 min';
+    grindDesc = 'Fina (como sal fina — Moka Italiana)';
+  } else if (isDrip) {
+    ratioMultiplier = 16.5;
+    ratioStr = '1:16.5';
+    baseMicrons = 720;
+    baseTemp = 93;
+    brewTime = '4:00 min';
+    grindDesc = 'Media (como arena fina — Goteo)';
   } else if (isFrench) {
     ratioMultiplier = isDarkRoast ? 14.0 : 15.0;
     ratioStr = `1:${ratioMultiplier}`;
@@ -1354,10 +1387,12 @@ function computeOfflineRecipe(batch) {
   let deltaMicrons = 0;
   const reasons = [];
 
+  const isPreground = String(batch.grinder_mode || batch.grinder || '').toLowerCase() === 'preground';
+
   // Escalado físico por profundidad del lecho (Ley de Darcy)
   const doseDeltaMicrons = Math.round((dose - refDose) * (isEspresso ? 5.0 : 8.0));
   deltaMicrons += doseDeltaMicrons;
-  if (Math.abs(dose - refDose) >= 0.5) {
+  if (!isPreground && Math.abs(dose - refDose) >= 0.5) {
     const directionWord = dose > refDose ? 'más profunda, molienda +' : 'menos profunda, molienda -';
     reasons.push(`Escalado de dosis (${dose}g vs base ${refDose}g: cama de café ${directionWord}${Math.abs(doseDeltaMicrons)}µm para regular tiempo de contacto)`);
   }
@@ -1498,6 +1533,8 @@ function computeOfflineRecipe(batch) {
   else if (isKalita) { minSafeM = 620; maxSafeM = 900; }
   else if (isOrigami) { minSafeM = 540; maxSafeM = 840; }
   else if (isChemex) { minSafeM = 800; maxSafeM = 1000; }
+  else if (isMoka) { minSafeM = 340; maxSafeM = 520; }
+  else if (isDrip) { minSafeM = 600; maxSafeM = 860; }
   else { minSafeM = 580; maxSafeM = 880; } // V60 / Pour-over
 
   const finalMicrons = Math.max(minSafeM, Math.min(maxSafeM, Math.round(baseMicrons + deltaMicrons)));
@@ -1676,6 +1713,29 @@ function computeOfflineRecipe(batch) {
       `Dosificar ${dose}g con molienda ${jmaxObj.display} (J-Max) o ${finalFemobook} (Femobook).`,
       `Verter agua a ${baseTemp}°C hasta ${chamberWaterG}g en cámara y dejar reposar en inmersión.`,
       `Prensar suave y servir en taza precalentada.${bypassWaterG > 0 ? ` Completar con +${bypassWaterG}g de bypass en taza.` : ''}`
+    ];
+  } else if (isMoka) {
+    pours = [
+      { step: 1, phase_type: 'pour', label: 'Base con agua caliente', water_g: totalWaterG, total_water_g: totalWaterG, time: '0:00 - 0:25', start_sec: 0, end_sec: 25, duration_sec: 25, description: 'Llena el depósito inferior con agua caliente justo debajo de la válvula de seguridad.' },
+      { step: 2, phase_type: 'agitation', label: 'Cargar sin presionar', water_g: 0, total_water_g: totalWaterG, time: '0:25 - 0:45', start_sec: 25, end_sec: 45, duration_sec: 20, description: 'Llena el embudo al ras sin apelmazar el café, limpia el borde y enrosca firme.' },
+      { step: 3, phase_type: 'extraction', label: 'Extracción a fuego bajo', water_g: 0, total_water_g: totalWaterG, time: '0:45 - 3:30', start_sec: 45, end_sec: 210, duration_sec: 165, description: 'Calienta a fuego bajo con la tapa abierta; retira del fuego al primer borboteo constante.' }
+    ];
+    steps = [
+      `Llena el depósito inferior con ${totalWaterG} ml de agua caliente hasta debajo de la válvula.`,
+      `Carga ${dose}g de café molido fino (como sal fina) en el filtro sin presionarlo.`,
+      `Lleva a fuego bajo con tapa abierta y retira apenas aparezca espuma dorada sin dejar hervir.`
+    ];
+  } else if (isDrip) {
+    const prewet = Math.min(60, Math.round(totalWaterG * 0.15));
+    pours = [
+      { step: 1, phase_type: 'bloom', label: 'Preparar filtro y carga', water_g: prewet, total_water_g: prewet, time: '0:00 - 0:30', start_sec: 0, end_sec: 30, duration_sec: 30, description: 'Enjuaga el filtro de papel, coloca el café nivelado y llena el tanque.' },
+      { step: 2, phase_type: 'pour', label: 'Ciclo de goteo automático', water_g: Math.max(0, totalWaterG - prewet), total_water_g: totalWaterG, time: '0:30 - 3:30', start_sec: 30, end_sec: 210, duration_sec: 180, description: 'Enciende la cafetera y deja caer el agua de forma uniforme.' },
+      { step: 3, phase_type: 'drawdown', label: 'Integrar jarra y servir', water_g: 0, total_water_g: totalWaterG, time: '3:30 - 4:00', start_sec: 210, end_sec: 240, duration_sec: 30, description: 'Mueve suavemente la jarra en círculos antes de servir en taza.' }
+    ];
+    steps = [
+      `Enjuaga el filtro de papel y añade ${dose}g de café molido medio (como arena fina).`,
+      `Llena el tanque con ${totalWaterG} ml de agua y enciende la cafetera.`,
+      `Agita suavemente la jarra al terminar para equilibrar cuerpo y dulzor.`
     ];
   } else if (isFrench) {
     pours = [
@@ -1874,7 +1934,9 @@ function computeOfflineRecipe(batch) {
     brew_time: brewTime,
     pours,
     steps,
-    notes: `Receta calibrada por motor de extracción BeanTag: ${reasonText}`,
+    notes: isPreground
+      ? `Receta calibrada para ${method} con café ya molido: ajustamos agua, temperatura (${baseTemp}°C) y tiempo (${brewTime}) para lograr una taza equilibrada.`
+      : `Receta calibrada por motor de extracción BeanTag: ${reasonText}`,
     _source: 'barista_fallback'
   };
 
@@ -1947,18 +2009,21 @@ function computeOfflineTuning(data) {
   const isFrench = mLower.includes('prensa') || mLower.includes('french');
   const isAero = !isGo && mLower.includes('aero');
   const isChemex = mLower.includes('chemex');
+  const isMoka = mLower.includes('moka') || mLower.includes('italiana');
+  const isDrip = mLower.includes('goteo') || mLower.includes('drip') || mLower.includes('eléctrica') || mLower.includes('electrica');
   const isImmersion = isFrench || isAero || isGo || mLower.includes('switch') || mLower.includes('clever');
+  const isPreground = String(data.grinder_mode || data.grinder || '').toLowerCase() === 'preground';
 
-  const dose = parseFloat(data.dose_in_g) || (isEsp || isPulsar ? 18.0 : 15.0);
-  const currentTemp = parseInt(data.temperature, 10) || (isEsp ? 92 : 93);
+  const dose = parseFloat(data.dose_in_g) || (isEsp || isPulsar || isMoka || isDrip ? 18.0 : 15.0);
+  const currentTemp = parseInt(data.temperature, 10) || (isEsp || isMoka ? 92 : 93);
   const extraction = (data.sensory_extraction || '').toLowerCase();
   const sensoryFlow = (data.sensory_flow || '').toLowerCase();
   const sensoryBody = (data.sensory_body || '').toLowerCase();
   const batchName = data.batch_name || 'Especialidad';
 
-  const minSafeM = isEsp ? 200 : (isFrench ? 900 : (isPulsar ? 740 : (isGo ? 480 : (isAero ? 500 : (isChemex ? 760 : 580)))));
-  const maxSafeM = isEsp ? 350 : (isFrench ? 1250 : (isPulsar ? 860 : (isGo ? 720 : (isAero ? 760 : (isChemex ? 1020 : 860)))));
-  const defaultM = isEsp ? 260 : (isFrench ? 1050 : (isPulsar ? 780 : (isGo ? 580 : (isAero ? 620 : (isChemex ? 880 : 720)))));
+  const minSafeM = isEsp ? 200 : (isMoka ? 340 : (isFrench ? 900 : (isPulsar ? 740 : (isGo ? 480 : (isAero ? 500 : (isChemex ? 760 : 580))))));
+  const maxSafeM = isEsp ? 350 : (isMoka ? 520 : (isFrench ? 1250 : (isPulsar ? 860 : (isGo ? 720 : (isAero ? 760 : (isChemex ? 1020 : 860))))));
+  const defaultM = isEsp ? 260 : (isMoka ? 420 : (isFrench ? 1050 : (isPulsar ? 780 : (isGo ? 580 : (isAero ? 620 : (isChemex ? 880 : 720))))));
   const parsedM = resolveMicronsFromTuningInput(data);
   let targetMicrons = parsedM !== null ? Math.max(minSafeM, Math.min(maxSafeM, parsedM)) : defaultM;
 
@@ -1977,7 +2042,23 @@ function computeOfflineTuning(data) {
   const isChanneling = extraction.includes('canaliz') || extraction.includes('channel') ||
     (isUnderText && isSlow) || (isOverText && isFast) || (isUnderText && isAstringent);
 
-  if (isChanneling) {
+  if (isPreground) {
+    if (isUnderText) {
+      adjustedTemp = Math.min(97, currentTemp + 2);
+      reason = `Como usas café ya molido, no cambies la molienda: usa agua más caliente (${adjustedTemp}°C) y dale 30s extra de tiempo para sacar más dulzor.`;
+      pourAdjustment = 'Remueve suavemente al mojar el café para extraer parejo.';
+    } else if (isOverText) {
+      adjustedTemp = Math.max(88, currentTemp - 2);
+      reason = `Como usas café ya molido, baja la temperatura (${adjustedTemp}°C — espera 1 min tras hervir) o acorta 30s la extracción para quitar el amargor.`;
+      pourAdjustment = isMoka ? 'Retira la Moka del fuego apenas empiece a salir café.' : 'Evita agitar al final del vertido.';
+    } else if (isThin) {
+      reason = 'Para darle más cuerpo con tu café ya molido, sube media cucharada de café o reduce un poco el agua.';
+      pourAdjustment = 'Usa ~10% menos agua en la próxima taza.';
+    } else {
+      reason = '¡Excelente taza! Mantén exactamente las mismas medidas la próxima vez.';
+      pourAdjustment = 'Repite misma cucharada y tiempo.';
+    }
+  } else if (isChanneling) {
     reason = 'Señales mixtas de canalización detectadas. Mantenemos molienda y temperatura; enfócate en WDT uniforme y vertido laminar suave.';
     pourAdjustment = 'Realizar WDT cuidadoso en cama seca y verter a baja altura sin agitar bruscamente.';
   } else if (!isUnderText && !isOverText && isThin) {
@@ -2008,7 +2089,7 @@ function computeOfflineTuning(data) {
     pourAdjustment = 'Mantener vertidos controlados en espiral continua.';
   }
 
-  const ratioMultiplier = isEsp ? 2.2 : (isPulsar ? 16.67 : (isGo ? 14.3 : (isChemex ? 16.0 : (isFrench ? 15.0 : 15.5))));
+  const ratioMultiplier = isEsp ? 2.2 : (isMoka ? 9.0 : (isPulsar ? 16.67 : (isGo ? 14.3 : (isChemex ? 16.0 : (isFrench ? 15.0 : 15.5)))));
   const reqWater = parseFloat(data.water_total_g);
   const totalWater = (Number.isFinite(reqWater) && reqWater > 0)
     ? Math.round(reqWater)

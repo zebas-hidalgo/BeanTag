@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmDialog, alertDialog } from '../utils/confirmDialog';
 import { formatLocalDateStr } from '../utils/date';
@@ -9,6 +9,8 @@ import { generateRecipeCardImage, generateCoffeeStickerImage, getPreferredCardFo
 import { copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { parseGrindToMicrons } from '../utils/grinders';
 import StickerShareModal from './StickerShareModal';
+import RitualStreakCard from './RitualStreakCard';
+import { computeBrewStreak, saveCachedStreakStats } from '../utils/brewStreak';
 const Wrapped2026Modal = lazy(() => import('./Wrapped2026Modal'));
 import { MethodIcon } from './icons/CoffeeIcons';
 
@@ -26,6 +28,7 @@ export default function BrewHistory({
   onRefreshBatches,
   batches,
   currentUser,
+  expertMode = false,
   onRequireAuth,
   showToast
 }) {
@@ -103,6 +106,8 @@ export default function BrewHistory({
   const [compareIds, setCompareIds] = useState([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
 
+  const streakStats = useMemo(() => computeBrewStreak(Array.isArray(history) ? history : []), [history]);
+
   const handleSaveRepeatedBrew = async (tunedData) => {
     if (!repeatBrew?.batch?.id || !tunedData) return null;
     const batchObj = repeatBrew.batch;
@@ -159,7 +164,9 @@ export default function BrewHistory({
       })
       .then(data => {
         if (active) {
-          setHistory(Array.isArray(data) ? data : []);
+          const list = Array.isArray(data) ? data : [];
+          setHistory(list);
+          saveCachedStreakStats(list);
         }
       })
       .catch(() => {
@@ -227,7 +234,7 @@ export default function BrewHistory({
   };
 
   const handleDeleteRecipe = async (recipeId) => {
-    if (await confirmDialog('¿Estás seguro de que deseas eliminar esta preparación de la bitácora?', { okText: 'Eliminar' })) {
+    if (await confirmDialog('¿Estás seguro de que deseas eliminar esta preparación del historial?', { okText: 'Eliminar' })) {
       const token = localStorage.getItem('beantag-token');
       const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
       fetch(apiUrl(`api/recipes/${recipeId}`), { method: 'DELETE', headers })
@@ -297,7 +304,7 @@ export default function BrewHistory({
       setSelectedRecipe(data.recipe);
       // Closes modal
       setEditingRecipe(null);
-      if (showToast) showToast('Bitácora actualizada con éxito');
+      if (showToast) showToast('Historial actualizado con éxito');
     } catch (err) {
       if (showToast) {
         showToast(err.message, { type: 'error' });
@@ -348,7 +355,7 @@ export default function BrewHistory({
   if (history === null) return (
     <div>
       <h2 className="bt-page-title" style={{ marginBottom: '14px' }}>
-        Bitácoras
+        Historial
       </h2>
       {[1, 2, 3].map(i => (
         <div key={i} className="candy-card skeleton-card" style={{ cursor: 'default', height: '90px' }}>
@@ -365,7 +372,7 @@ export default function BrewHistory({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <h2 className="bt-page-title" style={{ margin: 0 }}>
-            Bitácoras
+            Historial
           </h2>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: 'auto' }}>
@@ -450,6 +457,10 @@ export default function BrewHistory({
       )}
 
       {safeHistory.length > 0 && (
+        <RitualStreakCard stats={streakStats} showToast={showToast} />
+      )}
+
+      {safeHistory.length >= 5 && (
         <button
           type="button"
           onClick={() => setShowWrapped(true)}
@@ -514,7 +525,7 @@ export default function BrewHistory({
         </Suspense>
       )}
 
-      {safeHistory.length > 0 && (
+      {safeHistory.length >= 5 && (
         <div style={{ marginBottom: '16px' }}>
           <div style={{ position: 'relative', marginBottom: '10px' }}>
             <div style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', pointerEvents: 'none' }}>
@@ -587,7 +598,7 @@ export default function BrewHistory({
               }}
             >
               <Star size={13} fill={onlyFavorites ? 'currentColor' : 'none'} aria-hidden="true" />
-              <span>Oficiales{favoriteCount > 0 ? ` (${favoriteCount})` : ''}</span>
+              <span>Favoritas{favoriteCount > 0 ? ` (${favoriteCount})` : ''}</span>
             </button>
             {['Todos', 'V60', 'Hario Switch', 'Kalita Wave', 'Origami', 'Espresso', 'AeroPress', 'AeroPress Go', 'Pulsar Mini', 'Prensa'].map((m) => {
               const isSelected = methodFilter === m;
@@ -624,13 +635,13 @@ export default function BrewHistory({
           <div style={{ marginBottom: '12px', color: 'var(--ink-muted)', display: 'flex', justifyContent: 'center' }}><Coffee size={32} strokeWidth={1.75} aria-hidden="true" /></div>
           <p style={{ fontWeight: 'bold', margin: '0 0 6px 0' }}>
             {!currentUser
-              ? 'Inicia sesión para ver tu bitácora.'
-              : (fetchError ? 'No se pudo cargar tu bitácora.' : 'Aún no has registrado ninguna receta.')}
+              ? 'Inicia sesión para ver tu historial.'
+              : (fetchError ? 'No se pudo cargar tu historial.' : 'Aún no has registrado ninguna receta.')}
           </p>
           <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 0 16px 0' }}>
             {!currentUser
               ? 'Tus preparaciones y notas sensoriales se guardan vinculadas a tu cuenta.'
-              : (fetchError ? 'Verifica tu conexión e inténtalo de nuevo.' : 'Selecciona un café de tu inventario y registra tu primera preparación.')}
+              : (fetchError ? 'Verifica tu conexión e inténtalo de nuevo.' : 'Selecciona un café de Mis cafés y registra tu primera preparación.')}
           </p>
           <button
             type="button"
@@ -638,7 +649,7 @@ export default function BrewHistory({
             style={{ margin: '0 auto' }}
             onClick={!currentUser && onRequireAuth ? onRequireAuth : (fetchError ? () => { setHistory(null); setReloadKey(k => k + 1); } : onNavigateToInventory)}
           >
-            {!currentUser ? 'Iniciar Sesión' : (fetchError ? 'Reintentar' : 'Ir al inventario')}
+            {!currentUser ? 'Iniciar Sesión' : (fetchError ? 'Reintentar' : 'Ir a Mis cafés')}
           </button>
         </div>
       ) : filteredHistory.length === 0 ? (
@@ -693,12 +704,32 @@ export default function BrewHistory({
                 </div>
               )}
               <div className="card-header-flex">
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
-                    <div style={{ width: '32px', height: '32px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--fill)' }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
+                    <div style={{ width: '32px', height: '32px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--fill)', flexShrink: 0 }}>
                       {getMethodLucideIcon(item.method, 16)}
                     </div>
-                    <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '14px', margin: 0 }}>{item.method}</h3>
+                    <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '15px', fontWeight: 700, margin: 0, minWidth: 0 }}>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (onSelectBatch) onSelectBatch(item.batch_id);
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          margin: 0,
+                          font: 'inherit',
+                          color: 'var(--ink)',
+                          textAlign: 'left',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {item.batch_name || 'Café de Especialidad'}
+                      </button>
+                    </h3>
                     {Boolean(item.is_favorite) && (
                       <span style={{
                         display: 'inline-flex',
@@ -712,33 +743,24 @@ export default function BrewHistory({
                         fontWeight: 700
                       }}>
                         <Star size={11} fill="currentColor" aria-hidden="true" />
-                        <span>Oficial</span>
+                        <span>Favorita</span>
                       </span>
                     )}
                   </div>
-                  <span 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (onSelectBatch) onSelectBatch(item.batch_id);
-                    }}
-                    style={{ 
-                      fontSize: '12px', 
-                      fontWeight: 700, 
-                      color: 'var(--color-crimson)',
-                      cursor: 'pointer',
-                      textDecoration: 'underline'
-                    }}
-                  >
-                    {item.batch_name}
-                  </span>
+                  <div style={{ fontSize: '12px', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                    {String(item.method || '').replace(/\s*\(.*\)\s*$/, '')}
+                  </div>
                 </div>
-                <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', color: 'var(--color-text-muted)', flexShrink: 0 }}>
                   {new Date(item.created_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
                 </span>
               </div>
               <div style={{ fontSize: '12px', marginTop: '8px', borderTop: '1px solid var(--border-color)', paddingTop: '6px' }}>
                 <p style={{ margin: '2px 0' }}>
-                  <strong>Molienda:</strong> {item.grind || 'N/A'} {microns ? `(~${microns} µm)` : ''} | <strong>Ratio:</strong> {item.ratio || 'N/A'}
+                  {item.grind && item.grind !== 'N/A' && (
+                    <><strong>Molienda:</strong> {item.grind}{expertMode && microns ? ` (~${microns} µm)` : ''} · </>
+                  )}
+                  <strong>Proporción:</strong> {item.ratio || 'N/A'}
                 </p>
                 
                 {/* Sensory properties tag row (Balance, Body, Extraction) */}
@@ -776,8 +798,8 @@ export default function BrewHistory({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '5px',
-                      minHeight: '34px',
-                      padding: '0 12px',
+                      minHeight: '44px',
+                      padding: '0 16px',
                       borderRadius: 'var(--r-pill)',
                       border: '1px solid var(--line)',
                       background: 'var(--fill)',
@@ -804,6 +826,7 @@ export default function BrewHistory({
             onClose={() => setRepeatBrew(null)}
             recipe={repeatBrew.recipe}
             batch={repeatBrew.batch}
+            expertMode={expertMode}
             onSaveTunedRecipe={currentUser ? handleSaveRepeatedBrew : null}
           />
         </Suspense>
@@ -833,7 +856,7 @@ export default function BrewHistory({
             padding: '20px', boxSizing: 'border-box',
             boxShadow: 'var(--shadow-2)',
             border: '1px solid var(--line)',
-            animation: 'soft-pop 250ms var(--transition-spring)'
+            animation: 'soft-pop 250ms cubic-bezier(0.16, 1, 0.3, 1)'
           }} onClick={(e) => e.stopPropagation()}>
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px' }}>
@@ -1033,7 +1056,7 @@ export default function BrewHistory({
             padding: '20px', boxSizing: 'border-box',
             boxShadow: 'var(--shadow-2)',
             border: '1px solid var(--line)',
-            animation: 'soft-pop 250ms var(--transition-spring)'
+            animation: 'soft-pop 250ms cubic-bezier(0.16, 1, 0.3, 1)'
           }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '15px', margin: 0 }}>

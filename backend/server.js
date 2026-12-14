@@ -106,11 +106,35 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
 
-app.use(cors());
+const ALLOWED_ORIGINS = new Set([
+  'https://5.189.152.68.nip.io',
+  'https://beantag.app',
+  'https://www.beantag.app',
+  'capacitor://localhost',
+  'ionic://localhost',
+  ...(process.env.CORS_ALLOWED_ORIGINS ? process.env.CORS_ALLOWED_ORIGINS.split(',').map(s => s.trim()).filter(Boolean) : [])
+]);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    if (ALLOWED_ORIGINS.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  }
+}));
 app.use((req, res, next) => {
   // Required by Google Identity Services (gsi/client) so OAuth popups can postMessage back to opener
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-DNS-Pref-Control', 'off');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=()');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
 const jsonParserDefault = express.json({ limit: '2mb' });
@@ -123,8 +147,16 @@ app.use((req, res, next) => {
 });
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
-// Serve static files from compiled React app
-app.use(express.static(path.join(__dirname, 'public')));
+// Strip optional /beantag prefix so both local server and Nginx reverse proxy serve identically
+app.use((req, _res, next) => {
+  if (req.url === '/beantag' || req.url.startsWith('/beantag/') || req.url.startsWith('/beantag?')) {
+    req.url = req.url.slice('/beantag'.length) || '/';
+  }
+  next();
+});
+
+// Serve static files from compiled React app (index: false so '/' & '/beantag/' route through dynamic OG injection)
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 // Authentication Middleware
 function authenticateToken(req, res, next) {
@@ -154,18 +186,62 @@ function requireAuth(req, res, next) {
   next();
 }
 
-// Recognized Cellar Owners (both Sebastian Hidalgo accounts)
-const OWNER_EMAILS = new Set([
-  'zebas.gpt@gmail.com',
-  'zeba.hidalgo@gmail.com',
-  ...(process.env.ADMIN_EMAILS ? process.env.ADMIN_EMAILS.toLowerCase().split(',').map(s => s.trim()) : [])
-]);
+// Recognized Cellar Owners (configured via ADMIN_EMAILS or default owner accounts)
+const DEFAULT_ADMIN_EMAILS = ['zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com'];
+const OWNER_EMAILS = new Set(
+  process.env.ADMIN_EMAILS
+    ? process.env.ADMIN_EMAILS.toLowerCase().split(',').map(s => s.trim()).filter(Boolean)
+    : DEFAULT_ADMIN_EMAILS
+);
+
+function getOwnerEmailsSqlClause(alias = 'u') {
+  const emails = Array.from(OWNER_EMAILS);
+  if (emails.length === 0) return { clause: '0 = 1', params: [] };
+  const placeholders = emails.map(() => '?').join(', ');
+  return { clause: `LOWER(${alias}.email) IN (${placeholders})`, params: emails };
+}
 
 function isOwnerUser(user) {
   if (!user) return false;
   const email = String(user.email || '').toLowerCase().trim();
   return OWNER_EMAILS.has(email);
 }
+
+const rateLimitBuckets = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of rateLimitBuckets.entries()) {
+    if (now >= entry.resetAt) rateLimitBuckets.delete(key);
+  }
+}, 5 * 60 * 1000).unref();
+
+function createAiRateLimiter({ windowMs = 60 * 1000, max = 20, message = 'Demasiadas solicitudes. Espera unos segundos e inténtalo de nuevo.' } = {}) {
+  return (req, res, next) => {
+    const now = Date.now();
+    const subject = (req.user && req.user.id)
+      ? `user:${req.user.id}`
+      : `ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
+    const key = `${req.path}:${subject}`;
+    let bucket = rateLimitBuckets.get(key);
+    if (!bucket || now >= bucket.resetAt) {
+      bucket = { count: 0, resetAt: now + windowMs };
+    }
+    bucket.count += 1;
+    rateLimitBuckets.set(key, bucket);
+    if (bucket.count > max) {
+      const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      return res.status(429).json({ error: message });
+    }
+    next();
+  };
+}
+
+const authRateLimit = createAiRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: 'Demasiados intentos de acceso. Espera unos minutos e inténtalo de nuevo.'
+});
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -212,14 +288,17 @@ function isResourceOwner(user, resourceUserId) {
 // --- AUTHENTICATION ENDPOINTS ---
 
 // Register with Email & Password
-app.post('/api/auth/register', async (req, res) => {
-  const { email, password, name } = req.body;
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Correo y contraseña son obligatorios.' });
+app.post('/api/auth/register', authRateLimit, async (req, res) => {
+  const { email, password, name } = req.body || {};
+  const cleanEmail = String(email || '').toLowerCase().trim();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return res.status(400).json({ error: 'Ingresa un correo electrónico válido.' });
+  }
+  if (!password || String(password).length < 8) {
+    return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres.' });
   }
   try {
     const db = await getDb();
-    const cleanEmail = String(email).toLowerCase().trim();
     const existing = await db.get('SELECT * FROM users WHERE email = ?', [cleanEmail]);
     if (existing) {
       if (!existing.password_hash) {
@@ -228,8 +307,8 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(400).json({ error: 'Ya existe una cuenta con este correo electrónico.' });
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
-    const userName = name || cleanEmail.split('@')[0];
+    const passwordHash = await bcrypt.hash(String(password), 10);
+    const userName = String(name || '').trim() || cleanEmail.split('@')[0];
 
     const result = await db.run(
       'INSERT INTO users (email, password_hash, name) VALUES (?, ?, ?)',
@@ -246,8 +325,8 @@ app.post('/api/auth/register', async (req, res) => {
 });
 
 // Login with Email & Password
-app.post('/api/auth/login', async (req, res) => {
-  const { email, password } = req.body;
+app.post('/api/auth/login', authRateLimit, async (req, res) => {
+  const { email, password } = req.body || {};
   if (!email || !password) {
     return res.status(400).json({ error: 'Ingresa tu correo y contraseña.' });
   }
@@ -273,6 +352,49 @@ app.post('/api/auth/login', async (req, res) => {
   } catch (err) {
     return sendServerError(res, 'auth/login', err, 'Error al iniciar sesión.');
   }
+});
+
+// Delete Authenticated User Account and All Owned Data
+app.delete('/api/auth/account', requireAuth, async (req, res) => {
+  try {
+    const db = await getDb();
+    const userId = req.user.id;
+    await withTransaction(db, async () => {
+      await db.run(
+        'DELETE FROM recipes WHERE user_id = ? OR batch_id IN (SELECT id FROM batches WHERE user_id = ?)',
+        [userId, userId]
+      );
+      await db.run('DELETE FROM tube_racks WHERE user_id = ?', [userId]);
+      await db.run('DELETE FROM batches WHERE user_id = ?', [userId]);
+      await db.run('DELETE FROM user_preferences WHERE user_id = ?', [userId]);
+      await db.run('DELETE FROM ai_usage_daily WHERE subject_key = ?', [`user:${userId}`]);
+      await db.run('DELETE FROM users WHERE id = ?', [userId]);
+    });
+    res.json({ success: true, message: 'Cuenta y datos eliminados permanentemente.' });
+  } catch (err) {
+    return sendServerError(res, 'auth/delete-account', err, 'No se pudo eliminar la cuenta.');
+  }
+});
+
+// Legal endpoints (Privacy Policy & Terms of Use)
+app.get('/api/legal/privacy', (req, res) => {
+  res.json({
+    app: 'BeanTag',
+    updated_at: '2026-12-11',
+    summary: 'BeanTag guarda tu cuenta, cafés, recetas y bitácoras de preparación exclusivamente para prestar el servicio.',
+    data_collected: ['Correo y nombre de cuenta', 'Inventario de cafés, preferencias y registros de extracción', 'Consultas de receta y escaneo de etiquetas (no se almacenan imágenes en el servidor)'],
+    user_rights: 'Puedes exportar tus datos o eliminar tu cuenta y todo tu historial de forma permanente en Perfil -> Eliminar cuenta (DELETE /api/auth/account).'
+  });
+});
+
+app.get('/api/legal/terms', (req, res) => {
+  res.json({
+    app: 'BeanTag',
+    updated_at: '2026-12-11',
+    summary: 'Servicio de guía de preparación y bitácora de café para uso personal.',
+    fair_use: 'Las funciones con inteligencia artificial están sujetas a límites diarios por cuenta para garantizar disponibilidad estable.',
+    disclaimer: 'Las recetas son orientativas; ajusta temperatura, molienda y manejo de equipos de calor bajo tu propio criterio.'
+  });
 });
 
 // Helper: Verify Google ID Token and upsert user in SQLite
@@ -512,12 +634,13 @@ app.get('/api/batches', async (req, res) => {
     const db = await getDb();
     let batches;
     if (isOwnerUser(req.user)) {
+      const ownerSql = getOwnerEmailsSqlClause('u');
       batches = await db.all(
         `SELECT b.* FROM batches b 
          LEFT JOIN users u ON b.user_id = u.id 
-         WHERE b.user_id = ? OR b.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+         WHERE b.user_id = ? OR b.user_id IS NULL OR ${ownerSql.clause}
          ORDER BY b.created_at DESC`,
-        [req.user.id]
+        [req.user.id, ...ownerSql.params]
       );
     } else {
       batches = await db.all(
@@ -568,14 +691,20 @@ app.get('/api/batches/:id', async (req, res) => {
     }
     let host_name = null;
     if (batch.user_id) {
-      const ownerRow = await db.get('SELECT name, email FROM users WHERE id = ?', batch.user_id);
+      const ownerRow = await db.get('SELECT name FROM users WHERE id = ?', batch.user_id);
       if (ownerRow) {
-        host_name = ownerRow.name || (ownerRow.email ? String(ownerRow.email).split('@')[0] : null);
+        host_name = ownerRow.name || 'Barista BeanTag';
       }
     }
     const isOwner = await canAccessResource(db, req.user, batch.user_id);
     if (!isOwner) {
-      const { user_id: _omitUserId, ...publicBatch } = batch;
+      const isPublicBatch = batch.is_public === null || batch.is_public === undefined || Number(batch.is_public) !== 0;
+      const providedShareToken = String(req.query?.share || '').trim();
+      const hasValidShareToken = Boolean(batch.share_token && providedShareToken && providedShareToken === String(batch.share_token));
+      if (!isPublicBatch && !hasValidShareToken) {
+        return res.status(404).json({ error: 'Lote no encontrado' });
+      }
+      const { user_id: _omitUserId, share_token: _omitShareToken, ...publicBatch } = batch;
       const publicRecipes = await db.all(
         `SELECT id, batch_id, method, ratio, grind, temperature, brew_time, rating, dose_in_g, dose_out_g, sensory_balance, sensory_body, is_favorite, created_at
          FROM recipes
@@ -653,12 +782,14 @@ app.post('/api/batches', async (req, res) => {
   if (!req.user || !req.user.id) {
     return res.status(401).json({ error: 'Debes iniciar sesión para registrar un café.' });
   }
-  const { id, name, producer, altitude, variety, process, roaster, roaster_notes, dose_weight, total_doses, origin, roast_level, roast_date, freeze_date, sca_score, storage_type, total_weight_g } = req.body;
+  const { id, name, producer, altitude, variety, process, roaster, roaster_notes, dose_weight, total_doses, origin, roast_level, roast_date, freeze_date, sca_score, storage_type, total_weight_g, is_public } = req.body;
   if (!id || !name) {
     return res.status(400).json({ error: 'Faltan campos obligatorios (nombre del café)' });
   }
   const safeProducer = (producer && String(producer).trim()) || (roaster && String(roaster).trim()) || (origin && String(origin).trim()) || 'Especialidad';
   const storageType = storage_type === 'bag' ? 'bag' : 'tubes';
+  const isPublicFlag = (is_public === 0 || is_public === false || is_public === '0' || is_public === 'false') ? 0 : 1;
+  const shareToken = crypto.randomBytes(12).toString('hex');
   const doseWeightNum = parseFloat(dose_weight) || (storageType === 'bag' ? 18.0 : 20.0);
   let totalDosesNum = parseInt(total_doses, 10);
   let totalWeightGNum = parseFloat(total_weight_g);
@@ -691,11 +822,11 @@ app.post('/api/batches', async (req, res) => {
     }
 
     await db.run(
-      `INSERT INTO batches (id, name, producer, altitude, variety, process, roaster, roaster_notes, dose_weight, total_doses, remaining_doses, origin, roast_level, roast_date, freeze_date, total_weight_g, remaining_weight_g, user_id, sca_score, storage_type)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [finalId, name, safeProducer, altitude, variety, process, roaster, roaster_notes, `${doseWeightNum.toFixed(1)}g`, totalDosesNum, totalDosesNum, origin, roast_level, roast_date, freeze_date, totalWeightGNum, totalWeightGNum, userId, scaScoreNum, storageType]
+      `INSERT INTO batches (id, name, producer, altitude, variety, process, roaster, roaster_notes, dose_weight, total_doses, remaining_doses, origin, roast_level, roast_date, freeze_date, total_weight_g, remaining_weight_g, user_id, sca_score, storage_type, is_public, share_token)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [finalId, name, safeProducer, altitude, variety, process, roaster, roaster_notes, `${doseWeightNum.toFixed(1)}g`, totalDosesNum, totalDosesNum, origin, roast_level, roast_date, freeze_date, totalWeightGNum, totalWeightGNum, userId, scaScoreNum, storageType, isPublicFlag, shareToken]
     );
-    res.status(201).json({ success: true, id: finalId });
+    res.status(201).json({ success: true, id: finalId, share_token: shareToken, is_public: isPublicFlag });
   } catch (err) {
     return sendServerError(res, 'batches/create', err, 'Error al crear el lote.');
   }
@@ -1011,6 +1142,7 @@ app.get('/api/recipes', async (req, res) => {
     const db = await getDb();
     let history;
     if (isOwnerUser(req.user)) {
+      const ownerSql = getOwnerEmailsSqlClause('u');
       history = await db.all(`
         SELECT r.*, 
                b.name as batch_name, 
@@ -1028,9 +1160,9 @@ app.get('/api/recipes', async (req, res) => {
         FROM recipes r 
         JOIN batches b ON r.batch_id = b.id
         LEFT JOIN users u ON b.user_id = u.id
-        WHERE b.user_id = ? OR r.user_id = ? OR b.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+        WHERE b.user_id = ? OR r.user_id = ? OR b.user_id IS NULL OR ${ownerSql.clause}
         ORDER BY r.created_at DESC
-      `, [req.user.id, req.user.id]);
+      `, [req.user.id, req.user.id, ...ownerSql.params]);
     } else {
       history = await db.all(`
         SELECT r.*, 
@@ -1350,12 +1482,13 @@ app.get('/api/racks', async (req, res) => {
     const db = await getDb();
     let racks;
     if (isOwnerUser(req.user)) {
+      const ownerSql = getOwnerEmailsSqlClause('u');
       racks = await db.all(
         `SELECT r.* FROM tube_racks r
          LEFT JOIN users u ON r.user_id = u.id
-         WHERE r.user_id = ? OR r.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+         WHERE r.user_id = ? OR r.user_id IS NULL OR ${ownerSql.clause}
          ORDER BY r.order_index ASC, r.created_at ASC`,
-        [req.user.id]
+        [req.user.id, ...ownerSql.params]
       );
     } else {
       racks = await db.all(
@@ -1364,19 +1497,32 @@ app.get('/api/racks', async (req, res) => {
       );
     }
 
-    const racksWithSlots = await Promise.all(racks.map(async (rack) => {
-      await ensureRackSlots(db, rack.id);
-      const slots = await db.all(`
-        SELECT 
-          s.id, s.rack_id, s.position, s.batch_id, s.updated_at,
-          b.name as batch_name, b.roaster, b.origin, b.process, b.variety,
-          b.dose_weight, b.remaining_doses, b.total_doses, b.roast_date, b.freeze_date
-        FROM tube_rack_slots s
-        LEFT JOIN batches b ON s.batch_id = b.id
-        WHERE s.rack_id = ?
-        ORDER BY s.position ASC
-      `, [rack.id]);
-      return { ...rack, slots };
+    if (racks.length === 0) {
+      return res.json([]);
+    }
+
+    const rackIds = racks.map(r => r.id);
+    const placeholders = rackIds.map(() => '?').join(', ');
+    const allSlots = await db.all(`
+      SELECT 
+        s.id, s.rack_id, s.position, s.batch_id, s.updated_at,
+        b.name as batch_name, b.roaster, b.origin, b.process, b.variety,
+        b.dose_weight, b.remaining_doses, b.total_doses, b.roast_date, b.freeze_date
+      FROM tube_rack_slots s
+      LEFT JOIN batches b ON s.batch_id = b.id
+      WHERE s.rack_id IN (${placeholders})
+      ORDER BY s.rack_id ASC, s.position ASC
+    `, rackIds);
+
+    const slotsByRack = new Map();
+    for (const slot of allSlots) {
+      if (!slotsByRack.has(slot.rack_id)) slotsByRack.set(slot.rack_id, []);
+      slotsByRack.get(slot.rack_id).push(slot);
+    }
+
+    const racksWithSlots = racks.map(rack => ({
+      ...rack,
+      slots: slotsByRack.get(rack.id) || []
     }));
 
     res.json(racksWithSlots);
@@ -1832,35 +1978,36 @@ app.get('/api/backup/export', requireAuth, async (req, res) => {
     const db = await getDb();
     let batches, recipes, tube_racks, tube_rack_slots;
     if (isOwnerUser(req.user)) {
+      const ownerSql = getOwnerEmailsSqlClause('u');
       batches = await db.all(
         `SELECT b.* FROM batches b 
          LEFT JOIN users u ON b.user_id = u.id 
-         WHERE b.user_id = ? OR b.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+         WHERE b.user_id = ? OR b.user_id IS NULL OR ${ownerSql.clause}
          ORDER BY b.created_at DESC`,
-        [req.user.id]
+        [req.user.id, ...ownerSql.params]
       );
       recipes = await db.all(
         `SELECT r.* FROM recipes r 
          JOIN batches b ON r.batch_id = b.id 
          LEFT JOIN users u ON b.user_id = u.id 
-         WHERE b.user_id = ? OR b.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+         WHERE b.user_id = ? OR b.user_id IS NULL OR ${ownerSql.clause}
          ORDER BY r.created_at DESC`,
-        [req.user.id]
+        [req.user.id, ...ownerSql.params]
       );
       tube_racks = await db.all(
         `SELECT tr.* FROM tube_racks tr
          LEFT JOIN users u ON tr.user_id = u.id
-         WHERE tr.user_id = ? OR tr.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+         WHERE tr.user_id = ? OR tr.user_id IS NULL OR ${ownerSql.clause}
          ORDER BY tr.order_index ASC`,
-        [req.user.id]
+        [req.user.id, ...ownerSql.params]
       );
       tube_rack_slots = await db.all(
         `SELECT trs.* FROM tube_rack_slots trs
          JOIN tube_racks tr ON trs.rack_id = tr.id
          LEFT JOIN users u ON tr.user_id = u.id
-         WHERE tr.user_id = ? OR tr.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+         WHERE tr.user_id = ? OR tr.user_id IS NULL OR ${ownerSql.clause}
          ORDER BY trs.position ASC`,
-        [req.user.id]
+        [req.user.id, ...ownerSql.params]
       );
     } else {
       batches = await db.all('SELECT * FROM batches WHERE user_id = ?', [req.user.id]);
@@ -1887,6 +2034,7 @@ app.get('/api/backup/export/csv', requireAuth, async (req, res) => {
     const db = await getDb();
     let rows;
     if (isOwnerUser(req.user)) {
+      const ownerSql = getOwnerEmailsSqlClause('u');
       rows = await db.all(`
         SELECT 
           r.id, r.created_at, b.name as batch_name, b.roaster, b.origin, b.variety, b.process,
@@ -1895,9 +2043,9 @@ app.get('/api/backup/export/csv', requireAuth, async (req, res) => {
         FROM recipes r
         JOIN batches b ON r.batch_id = b.id
         LEFT JOIN users u ON b.user_id = u.id
-        WHERE b.user_id = ? OR b.user_id IS NULL OR LOWER(u.email) IN ('zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com')
+        WHERE b.user_id = ? OR b.user_id IS NULL OR ${ownerSql.clause}
         ORDER BY r.created_at DESC
-      `, [req.user.id]);
+      `, [req.user.id, ...ownerSql.params]);
     } else {
       rows = await db.all(`
         SELECT 
@@ -2099,36 +2247,78 @@ app.get('/beantag/manifest.json', sendManifest);
 
 // --- UNIFIED MULTI-PROVIDER AI DISPATCHER (GROQ & GEMINI) ---
 
-const rateLimitBuckets = new Map();
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of rateLimitBuckets.entries()) {
-    if (now >= entry.resetAt) rateLimitBuckets.delete(key);
-  }
-}, 5 * 60 * 1000).unref();
+const DAILY_AI_LIMITS = {
+  auth: { recommend: 15, scan: 6, sommelier: 5, tune: 10, tts: 25 },
+  anon: { recommend: 0, scan: 2, sommelier: 0, tune: 0, tts: 0 }
+};
 
-function createAiRateLimiter({ windowMs = 60 * 1000, max = 20 } = {}) {
-  return (req, res, next) => {
-    const now = Date.now();
-    const subject = (req.user && req.user.id)
-      ? `user:${req.user.id}`
-      : `ip:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
-    const key = `${req.path}:${subject}`;
-    let bucket = rateLimitBuckets.get(key);
-    if (!bucket || now >= bucket.resetAt) {
-      bucket = { count: 0, resetAt: now + windowMs };
-    }
-    bucket.count += 1;
-    rateLimitBuckets.set(key, bucket);
-    if (bucket.count > max) {
-      const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
-      res.setHeader('Retry-After', String(retryAfterSec));
-      return res.status(429).json({
-        error: 'Demasiadas solicitudes de IA. Espera unos segundos e inténtalo de nuevo.'
-      });
-    }
-    next();
+function getAiQuotaSubject(req) {
+  if (req.user && req.user.id) return `user:${req.user.id}`;
+  const rawIp = String(req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+  return `ip:${rawIp || 'unknown'}`;
+}
+
+async function consumeDailyAiQuota(db, req, action, hasClientKey = false) {
+  if (hasClientKey || isOwnerUser(req.user)) {
+    return { allowed: true, bypassed: true, limit: Infinity, remaining: Infinity };
+  }
+  const tier = (req.user && req.user.id) ? DAILY_AI_LIMITS.auth : DAILY_AI_LIMITS.anon;
+  const limit = Number(tier[action] ?? 0);
+  if (limit <= 0) {
+    return { allowed: false, limit: 0, remaining: 0, count: 0 };
+  }
+  const subjectKey = getAiQuotaSubject(req);
+  const usageDate = new Date().toISOString().slice(0, 10);
+  try {
+    return await withTransaction(db, async () => {
+      const existing = await db.get(
+        'SELECT count FROM ai_usage_daily WHERE subject_key = ? AND action = ? AND usage_date = ?',
+        [subjectKey, action, usageDate]
+      );
+      const current = Number(existing?.count || 0);
+      if (current >= limit) {
+        return { allowed: false, limit, remaining: 0, count: current };
+      }
+      await db.run(
+        `INSERT INTO ai_usage_daily (subject_key, action, usage_date, count)
+         VALUES (?, ?, ?, 1)
+         ON CONFLICT(subject_key, action, usage_date)
+         DO UPDATE SET count = count + 1, updated_at = CURRENT_TIMESTAMP`,
+        [subjectKey, action, usageDate]
+      );
+      return {
+        allowed: true,
+        limit,
+        count: current + 1,
+        remaining: Math.max(0, limit - (current + 1))
+      };
+    });
+  } catch (err) {
+    console.warn(`[AI Quota] Failed check for ${action}: ${err.message}`);
+    return { allowed: true, bypassed: true, limit, remaining: limit };
+  }
+}
+
+function sanitizeSommelierBatches(rawBatches) {
+  if (!Array.isArray(rawBatches)) return [];
+  const clip = (val, maxLen = 80) => {
+    if (val === null || val === undefined) return '';
+    return String(val).replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen);
   };
+  return rawBatches.slice(0, 20).map(b => ({
+    id: clip(b?.id, 64),
+    name: clip(b?.name, 80),
+    producer: clip(b?.producer, 80),
+    origin: clip(b?.origin, 80),
+    variety: clip(b?.variety, 80),
+    process: clip(b?.process, 80),
+    altitude: clip(b?.altitude, 40),
+    roast_level: clip(b?.roast_level, 40),
+    roast_date: clip(b?.roast_date, 20),
+    freeze_date: clip(b?.freeze_date, 20),
+    remaining_doses: Number.isFinite(Number(b?.remaining_doses)) ? Number(b.remaining_doses) : 1,
+    roaster_notes: clip(b?.roaster_notes, 120)
+  }));
 }
 
 const aiRateLimit = createAiRateLimiter({ windowMs: 60 * 1000, max: 20 });
@@ -2185,7 +2375,7 @@ function buildRecipeCacheKey(userId, params) {
     ? params.recent_brews.map(r => `${r.method || ''}|${r.grind || ''}|${r.sensory_extraction || ''}|${r.brew_time || ''}`).join(';')
     : '';
   const payload = JSON.stringify([
-    userId || 'anon',
+    recents ? (userId || 'anon') : 'shared',
     params.batch_name || '',
     params.origin || '',
     params.variety || '',
@@ -2259,6 +2449,7 @@ function cleanKeyValue(val) {
 function getAiConfig(req) {
   const clientGroqKey = cleanKeyValue(req.headers['x-groq-key']) || cleanKeyValue(req.body?.groqKey);
   const clientGeminiKey = cleanKeyValue(req.headers['x-gemini-key']) || cleanKeyValue(req.body?.apiKey);
+  const hasClientKey = Boolean(clientGroqKey || clientGeminiKey);
   const groqKey = clientGroqKey || cleanKeyValue(process.env.GROQ_API_KEY);
   const geminiKey = clientGeminiKey || cleanKeyValue(process.env.GEMINI_API_KEY);
 
@@ -2266,8 +2457,11 @@ function getAiConfig(req) {
   const rawProvider = cleanKeyValue(req.headers['x-ai-provider']) || cleanKeyValue(req.body?.provider) || (groqKey ? 'groq' : 'gemini');
   const provider = String(rawProvider || (groqKey ? 'groq' : 'gemini')).toLowerCase().trim();
 
-  // Prevent model bleed between providers (Llama 3.3 70B default on Groq: fast, zero CoT overhead)
-  let rawModel = cleanKeyValue(req.headers['x-ai-model']) || cleanKeyValue(provider === 'groq' ? req.headers['x-groq-model'] : req.headers['x-gemini-model']) || cleanKeyValue(req.body?.model);
+  // Only honor arbitrary client model overrides when using client's own API key (or owner)
+  const allowCustomModel = hasClientKey || isOwnerUser(req.user);
+  let rawModel = allowCustomModel
+    ? (cleanKeyValue(req.headers['x-ai-model']) || cleanKeyValue(provider === 'groq' ? req.headers['x-groq-model'] : req.headers['x-gemini-model']) || cleanKeyValue(req.body?.model))
+    : '';
   let model;
   if (provider === 'groq') {
     if (!rawModel || String(rawModel).toLowerCase().includes('gemini')) {
@@ -2289,6 +2483,7 @@ function getAiConfig(req) {
     provider,
     groqKey,
     geminiKey,
+    hasClientKey,
     model,
     enableThinking
   };
@@ -2455,7 +2650,11 @@ function getGeminiConfig(req) {
 
 // 0a. Gemini AI Connection Diagnostic Probe Endpoint
 app.post('/api/test-gemini', requireAuth, aiRateLimit, async (req, res) => {
-  const apiKey = req.headers['x-gemini-key'] || req.body?.apiKey || process.env.GEMINI_API_KEY;
+  const clientKey = cleanKeyValue(req.headers['x-gemini-key']) || cleanKeyValue(req.body?.apiKey);
+  if (!clientKey && !isOwnerUser(req.user)) {
+    return res.status(403).json({ success: false, error: 'El diagnóstico usa la llave configurada o permisos de administrador.' });
+  }
+  const apiKey = clientKey || process.env.GEMINI_API_KEY;
   const requestedModel = req.headers['x-gemini-model'] || req.body?.model;
 
   if (!apiKey || typeof apiKey !== 'string' || apiKey.trim() === '') {
@@ -2482,7 +2681,10 @@ app.post('/api/test-gemini', requireAuth, aiRateLimit, async (req, res) => {
 
 // 0b. Groq AI Connection Diagnostic Probe Endpoint
 app.post('/api/test-groq', requireAuth, aiRateLimit, async (req, res) => {
-  const { groqKey, model } = getAiConfig(req);
+  const { groqKey, model, hasClientKey } = getAiConfig(req);
+  if (!hasClientKey && !isOwnerUser(req.user)) {
+    return res.status(403).json({ success: false, error: 'El diagnóstico usa tu llave personal o permisos de administrador.' });
+  }
 
   if (!groqKey || typeof groqKey !== 'string' || groqKey.trim() === '') {
     return res.status(400).json({ success: false, error: 'No se ingresó ninguna clave API de Groq.' });
@@ -2632,6 +2834,7 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
     chamber_max_g: parseFloat(body.chamber_max_g) || null,
     bypass_water_g: parseFloat(body.bypass_water_g) || null,
     grinder: grinderType,
+    grinder_mode: body.grinder_mode || null,
     recent_brews: recentBrews
   };
 
@@ -2655,9 +2858,6 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
     offlineRec.is_frozen = isFrozen;
     offlineRec.days_since_roast = daysSinceRoast;
     offlineRec._source = 'barista_fallback';
-    offlineRec.notes = !hasKey
-      ? `${offlineRec.notes} (Modo Barista Offline - Configura tu API Key en Ajustes para activar IA)`
-      : `${offlineRec.notes} (Modo Barista Offline - Inicia sesión para usar IA en la nube)`;
     const normalized = normalizeRecipe(offlineRec, targetMethod, dose, grinderType, normOpts);
     return res.json(normalized);
   }
@@ -2703,10 +2903,30 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
     }
   }
 
+  let existingInflight = !forceRefresh ? inFlightRecipes.get(cacheKey) : null;
+  if (!existingInflight) {
+    try {
+      const db = await getDb();
+      const quota = await consumeDailyAiQuota(db, req, 'recommend', hasClientKey);
+      if (!quota.allowed) {
+        const quotaRec = { ...anchorRec, is_frozen: isFrozen, days_since_roast: daysSinceRoast, cup_style: cupStyle, _source: 'barista_fallback', _quota_exceeded: true };
+        quotaRec.notes = `${quotaRec.notes} (Calculada con motor barista local — límite diario de IA alcanzado)`;
+        res.setHeader('X-Recipe-Cache', 'QUOTA_FALLBACK');
+        const normalized = normalizeRecipe(quotaRec, targetMethod, dose, grinderType, normOpts);
+        if (normalized) {
+          normalized._quota_exceeded = true;
+          normalized.dose_in_g = dose;
+          normalized.cup_style = cupStyle;
+        }
+        return res.json(normalized);
+      }
+    } catch (_) {}
+  }
+
   const prompt = generateAiRecipePrompt(recipeParams, anchorRec);
 
   try {
-    let inflight = !forceRefresh ? inFlightRecipes.get(cacheKey) : null;
+    let inflight = existingInflight;
     if (!inflight) {
       inflight = callAiWithCascade(
         prompt,
@@ -2748,7 +2968,7 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
 
 // 2. AI Recipe Re-calibration Endpoint (Smart Tuning based on Sensory Feedback)
 app.post('/api/ai/tune-recipe', requireAuth, aiRateLimit, async (req, res) => {
-  const { provider, groqKey, geminiKey, model, enableThinking } = getAiConfig(req);
+  const { provider, groqKey, geminiKey, hasClientKey, model, enableThinking } = getAiConfig(req);
   const {
     method,
     dose_in_g,
@@ -2771,9 +2991,20 @@ app.post('/api/ai/tune-recipe', requireAuth, aiRateLimit, async (req, res) => {
   // If no API key is provided, serve offline barista tuning calculation directly
   if (!hasKey) {
     const offlineTune = computeOfflineTuning({ ...req.body, grinder: activeGrinder });
-    offlineTune.notes = `${offlineTune.notes} (Modo Barista Offline - Configura tu API Key en Ajustes)`;
+    offlineTune.notes = `${offlineTune.notes} (Recalibración local del motor barista)`;
     return res.json(offlineTune);
   }
+
+  try {
+    const db = await getDb();
+    const quota = await consumeDailyAiQuota(db, req, 'tune', hasClientKey);
+    if (!quota.allowed) {
+      const quotaTune = computeOfflineTuning({ ...req.body, grinder: activeGrinder });
+      quotaTune._quota_exceeded = true;
+      quotaTune.notes = `${quotaTune.notes} (Recalibración local al alcanzar el límite diario de IA)`;
+      return res.json(quotaTune);
+    }
+  } catch (_) {}
 
   const prompt = {
     system: `Eres Head Barista especialista en calibración sensorial. Responde 100% en español técnico y devuelve EXCLUSIVAMENTE un JSON válido sin comentarios ni nombres/clics de molino.
@@ -2837,12 +3068,23 @@ Calibra molienda en micrones (Sub-extracción: afinar -25 a -45 µm; Sobre-extra
 
 
 // 3. AI Multimodal Coffee Bag / Receipt Scanner (Gemini Multimodal Vision OCR / Groq Vision OCR)
-app.post('/api/ai/scan-bag', requireAuth, aiScanRateLimit, async (req, res) => {
-  const { provider, groqKey, geminiKey, model, enableThinking } = getAiConfig(req);
+app.post('/api/ai/scan-bag', aiScanRateLimit, async (req, res) => {
+  const { provider, groqKey, geminiKey, hasClientKey, model, enableThinking } = getAiConfig(req);
   const hasKey = Boolean(groqKey || geminiKey);
   if (!hasKey) {
-    return res.status(400).json({ error: 'Falta la clave API de Groq en el servidor o en Ajustes' });
+    return res.status(503).json({ error: 'El escáner inteligente no está disponible en este momento. Puedes ingresar los datos manualmente.' });
   }
+
+  try {
+    const db = await getDb();
+    const quota = await consumeDailyAiQuota(db, req, 'scan', hasClientKey);
+    if (!quota.allowed) {
+      return res.status(429).json({
+        error: 'Alcanzaste el límite diario de escaneos con IA. Puedes ingresar los datos manualmente o volver mañana.',
+        quota_exceeded: true
+      });
+    }
+  } catch (_) {}
 
   const { imageBase64, mimeType = 'image/jpeg' } = req.body || {};
   if (!imageBase64 || typeof imageBase64 !== 'string' || imageBase64.trim().length < 20) {
@@ -2924,7 +3166,7 @@ Devuelve OBLIGATORIAMENTE un JSON estructurado con estas claves:
     }
     if (!bagData) {
       if (lastErr) throw lastErr;
-      return res.status(400).json({ error: 'Falta la clave API de IA en el servidor o en Ajustes' });
+      return res.status(503).json({ error: 'No pudimos leer la etiqueta automáticamente. Intenta otra foto o ingrésalo manualmente.' });
     }
     return res.json(bagData);
   } catch (err) {
@@ -2937,37 +3179,65 @@ Devuelve OBLIGATORIAMENTE un JSON estructurado con estas claves:
   }
 });
 
-// 4. AI Inventory Sommelier Endpoint (Recommends Peak Coffee from Freezer Tubes)
+// 4. AI Inventory Sommelier Endpoint (Recommends Peak Coffee from User Inventory)
 app.post('/api/ai/sommelier', requireAuth, aiRateLimit, async (req, res) => {
-  const { provider, groqKey, geminiKey, model, enableThinking } = getAiConfig(req);
-  const { batches, timeOfDay = 'mañana' } = req.body || {};
+  const { provider, groqKey, geminiKey, hasClientKey, model, enableThinking } = getAiConfig(req);
+  const { batches: bodyBatches, timeOfDay = 'mañana' } = req.body || {};
 
-  if (!batches || !Array.isArray(batches) || batches.length === 0) {
-    return res.status(400).json({ error: 'No hay lotes disponibles en el inventario para evaluar' });
+  let safeBatches = [];
+  let db = null;
+  try {
+    db = await getDb();
+    const dbRows = await db.all(
+      `SELECT id, name, producer, origin, variety, process, altitude, roast_level, roast_date, freeze_date, remaining_doses, roaster_notes
+       FROM batches WHERE user_id = ? ORDER BY created_at DESC LIMIT 30`,
+      [req.user.id]
+    );
+    if (Array.isArray(dbRows) && dbRows.length > 0) {
+      safeBatches = dbRows;
+    } else {
+      safeBatches = sanitizeSommelierBatches(bodyBatches);
+    }
+  } catch (_) {
+    safeBatches = sanitizeSommelierBatches(bodyBatches);
+  }
+
+  if (!safeBatches || safeBatches.length === 0) {
+    return res.status(400).json({ error: 'No hay cafés disponibles en tu inventario para evaluar.' });
   }
 
   const hasKey = Boolean(groqKey || geminiKey);
   // If no API key is provided, serve deterministic offline sommelier directly
   if (!hasKey) {
-    const fallbackResult = computeOfflineSommelier(batches, timeOfDay);
+    const fallbackResult = computeOfflineSommelier(safeBatches, timeOfDay);
     if (!fallbackResult) {
       return res.json({
         recommended_batch_id: null,
         headline: 'Sin dosis disponibles',
-        reason: 'Todos los lotes en tu inventario tienen 0 dosis restantes.',
+        reason: 'Todos los cafés en tu inventario tienen 0 dosis restantes.',
         badge: 'Sin dosis',
         suggested_method: 'N/A',
-        flavor_highlight: 'Repón tus dosis para recibir sugerencias',
-        flavor_focus: 'Repón tus dosis para recibir sugerencias',
+        flavor_highlight: 'Agrega o repón un café para recibir sugerencias',
+        flavor_focus: 'Agrega o repón un café para recibir sugerencias',
         _source: 'barista_fallback'
       });
     }
     return res.json(fallbackResult);
   }
 
+  if (db) {
+    const quota = await consumeDailyAiQuota(db, req, 'sommelier', hasClientKey);
+    if (!quota.allowed) {
+      const quotaFallback = computeOfflineSommelier(safeBatches, timeOfDay);
+      if (quotaFallback) {
+        return res.json({ ...quotaFallback, _quota_exceeded: true });
+      }
+    }
+  }
+
   const prompt = `Eres el Sommelier de Café de Especialidad personal de BeanTag.
-El usuario tiene estos lotes de café con dosis congeladas al vacío en su inventario:
-${JSON.stringify(batches.map(b => ({
+El usuario tiene estos cafés disponibles en su inventario:
+${JSON.stringify(safeBatches.map(b => ({
   id: b.id,
   name: b.name,
   producer: b.producer,
@@ -2982,17 +3252,17 @@ ${JSON.stringify(batches.map(b => ({
   roaster_notes: b.roaster_notes
 })), null, 2)}
 
-Momento del día para la preparación: "${timeOfDay}".
+Momento del día para la preparación: "${String(timeOfDay).slice(0, 24)}".
 
 Analiza los días de reposo (degas), notas de cata y perfil aromático.
-Selecciona el mejor lote para preparar ahora mismo y genera un JSON con esta estructura:
+Selecciona el mejor café para preparar ahora mismo y genera un JSON con esta estructura:
 {
-  "recommended_batch_id": "ID del lote elegido",
-  "recommended_batch_name": "Nombre del lote elegido",
+  "recommended_batch_id": "ID del café elegido",
+  "recommended_batch_name": "Nombre del café elegido",
   "badge": "Badge corto llamativo (ej: En Pico de Sabor / Día 14)",
   "headline": "Titular barístico cautivador (máx 8 palabras)",
   "reason": "Explicación del sommelier de por qué es el momento perfecto para este café (máx 35 palabras)",
-  "suggested_method": "V60 (Filtrado) / Espresso / AeroPress",
+  "suggested_method": "V60 (Filtrado) / Espresso / AeroPress / Prensa Francesa",
   "flavor_highlight": "Perfil de sabor destacado en taza"
 }`;
 
@@ -3005,23 +3275,23 @@ Selecciona el mejor lote para preparar ahora mismo y genera un JSON con esta est
     if (sommelierResult) {
       return res.json(sommelierResult);
     }
-    const fallbackResult = computeOfflineSommelier(batches, timeOfDay);
+    const fallbackResult = computeOfflineSommelier(safeBatches, timeOfDay);
     if (!fallbackResult) {
       return res.json({
         recommended_batch_id: null,
         headline: 'Sin dosis disponibles',
-        reason: 'Todos los lotes en tu inventario tienen 0 dosis restantes.',
+        reason: 'Todos los cafés en tu inventario tienen 0 dosis restantes.',
         badge: 'Sin dosis',
         suggested_method: 'N/A',
-        flavor_highlight: 'Repón tus dosis para recibir sugerencias',
-        flavor_focus: 'Repón tus dosis para recibir sugerencias',
+        flavor_highlight: 'Agrega o repón un café para recibir sugerencias',
+        flavor_focus: 'Agrega o repón un café para recibir sugerencias',
         _source: 'barista_fallback'
       });
     }
     return res.json(fallbackResult);
   } catch (err) {
     console.warn(`[AI Sommelier Fallback] Error with ${provider} (${model}): ${err.message}. Serving deterministic sommelier fallback.`);
-    const fallbackResult = computeOfflineSommelier(batches, timeOfDay);
+    const fallbackResult = computeOfflineSommelier(safeBatches, timeOfDay);
     if (!fallbackResult) {
       return res.json({
         recommended_batch_id: null,
@@ -3049,10 +3319,19 @@ app.post('/api/ai/tts', requireAuth, aiTtsRateLimit, async (req, res) => {
     return res.status(400).json({ error: 'El texto para voz debe tener entre 2 y 320 caracteres.' });
   }
 
-  const geminiKey = (req.headers['x-gemini-key'] || process.env.GEMINI_API_KEY || '').trim();
+  const clientGeminiTtsKey = cleanKeyValue(req.headers['x-gemini-key']);
+  const geminiKey = clientGeminiTtsKey || cleanKeyValue(process.env.GEMINI_API_KEY);
   if (!geminiKey) {
     return res.status(503).json({ fallback: true, error: 'TTS neural no disponible en el servidor.' });
   }
+
+  try {
+    const db = await getDb();
+    const quota = await consumeDailyAiQuota(db, req, 'tts', Boolean(clientGeminiTtsKey));
+    if (!quota.allowed) {
+      return res.status(503).json({ fallback: true, error: 'Límite diario de voz neural alcanzado; usando voz del dispositivo.' });
+    }
+  } catch (_) {}
 
   const cacheKey = `${voice}::${text}`;
   const cached = ttsCache.get(cacheKey);
@@ -3082,10 +3361,62 @@ app.post('/api/ai/tts', requireAuth, aiTtsRateLimit, async (req, res) => {
   }
 });
 
-// Serve React front for fallback routing
-app.get('*', (req, res) => {
+function escapeHtmlAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// Serve React front for fallback routing with dynamic OpenGraph metadata on shared batches
+app.get('*', async (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  const indexPath = path.join(__dirname, 'public', 'index.html');
+  const batchId = req.query && req.query.batch ? String(req.query.batch).trim() : '';
+  if (!batchId || !fs.existsSync(indexPath)) {
+    return res.sendFile(indexPath);
+  }
+  try {
+    const db = await getDb();
+    const batch = await db.get(
+      'SELECT id, name, origin, roaster, roaster_notes, process, is_public, share_token FROM batches WHERE id = ?',
+      [batchId]
+    );
+    const isPublicBatch = batch && (batch.is_public === null || batch.is_public === undefined || Number(batch.is_public) !== 0);
+    const providedShare = String(req.query?.share || '').trim();
+    const canShareOg = batch && (isPublicBatch || (batch.share_token && providedShare && providedShare === String(batch.share_token)));
+    if (!canShareOg) {
+      return res.sendFile(indexPath);
+    }
+
+    const recipe = await db.get(
+      'SELECT method, ratio, temperature, dose_in_g FROM recipes WHERE batch_id = ? ORDER BY is_favorite DESC, created_at DESC LIMIT 1',
+      [batch.id]
+    );
+    const titleParts = [batch.name, recipe?.method ? `· ${recipe.method}` : ''].filter(Boolean).join(' ');
+    const ogTitle = escapeHtmlAttr(`${titleParts} — Receta en BeanTag`);
+    const descPieces = [];
+    if (batch.origin) descPieces.push(batch.origin);
+    if (batch.roaster) descPieces.push(batch.roaster);
+    if (recipe?.ratio) descPieces.push(`Ratio ${recipe.ratio}`);
+    if (recipe?.temperature) descPieces.push(`${recipe.temperature}°C`);
+    if (batch.roaster_notes) descPieces.push(`Notas: ${batch.roaster_notes}`);
+    const ogDesc = escapeHtmlAttr(descPieces.join(' · ') || 'Prepara este café con guía paso a paso y cronómetro en BeanTag.');
+
+    let html = fs.readFileSync(indexPath, 'utf8');
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${ogTitle}</title>`);
+    html = html.replace(/(<meta\s+property="og:title"\s+content=")[^"]*(")/i, `$1${ogTitle}$2`);
+    html = html.replace(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/i, `$1${ogTitle}$2`);
+    html = html.replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/i, `$1${ogDesc}$2`);
+    html = html.replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/i, `$1${ogDesc}$2`);
+    html = html.replace(/(<meta\s+name="description"\s+content=")[^"]*(")/i, `$1${ogDesc}$2`);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(html);
+  } catch (_) {
+    return res.sendFile(indexPath);
+  }
 });
 
 // Initialize DB and start listening

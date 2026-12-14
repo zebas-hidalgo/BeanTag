@@ -181,6 +181,11 @@ global.document = {
   },
   addEventListener: () => {},
   removeEventListener: () => {},
+  head: {
+    appendChild: (c) => c,
+    removeChild: () => {}
+  },
+  getElementsByTagName: () => [],
   fonts: {
     load: async () => true,
     ready: Promise.resolve()

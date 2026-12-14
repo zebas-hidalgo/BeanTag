@@ -5,6 +5,7 @@ import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
 import { apiUrl, apiFetchJson } from '../utils/api';
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
+import { isExpertMode } from '../utils/userProfile';
 
 const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
 
@@ -212,7 +213,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
   const [remainingDoses, setRemainingDoses] = useState(initRemainingTubes);
   const [remainingDosesInput, setRemainingDosesInput] = useState(String(initRemainingTubes));
   const [doseWeight, setDoseWeight] = useState(batchToEdit ? batchToEdit.dose_weight || '20.0g' : '20.0g');
-  const [storageType, setStorageType] = useState(batchToEdit ? (batchToEdit.storage_type || 'tubes') : 'tubes');
+  const [storageType, setStorageType] = useState(batchToEdit ? (batchToEdit.storage_type || 'tubes') : 'bag');
   const [bagWeight, setBagWeight] = useState(batchToEdit ? (batchToEdit.total_weight_g || 250) : 250);
   const [remainingBagWeight, setRemainingBagWeight] = useState(
     batchToEdit ? (batchToEdit.remaining_weight_g !== null && batchToEdit.remaining_weight_g !== undefined ? batchToEdit.remaining_weight_g : batchToEdit.total_weight_g || 250) : 250
@@ -740,7 +741,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                           <Scale size={12} />
                           <span>Usar Timemore Dot ({Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'}g)</span>
                         </button>
-                      ) : (
+                      ) : isExpertMode() ? (
                         <button
                           type="button"
                           className="btn-candy"
@@ -751,7 +752,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                           <Scale size={12} />
                           <span>{scale.connecting ? 'Conectando…' : 'Conectar Timemore Dot'}</span>
                         </button>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
@@ -1063,7 +1064,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
 
         <button type="submit" disabled={isSubmitting} className="btn-candy primary" style={{ width: '100%', minHeight: '48px', marginTop: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '15px', fontWeight: 'bold', opacity: isSubmitting ? 0.7 : 1 }}>
           <Save size={20} strokeWidth={2.5} />
-          {isSubmitting ? 'Guardando...' : (batchToEdit ? 'Guardar Cambios' : 'Crear Lote y Obtener Link')}
+          {isSubmitting ? 'Guardando...' : (batchToEdit ? 'Guardar Cambios' : 'Guardar café')}
         </button>
       </form>
 

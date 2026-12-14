@@ -9,11 +9,18 @@ import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe } from '../utils/
 import AiBrewLoader from './AiBrewLoader';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 import { compressImageForOcr } from '../utils/imageCompressor';
-import { GRINDERS, getGrinderConfig } from '../utils/grinders';
+import { GRINDERS, EVERYDAY_GRIND_MODES, getGrinderConfig, describeGrindTexture } from '../utils/grinders';
+import {
+  getUserBrewProfile,
+  gramsToSpoonsLabel,
+  waterToCupsLabel,
+  tempToEverydayCue
+} from '../utils/userProfile';
 import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { computeSensoryCorrection } from '../utils/sensoryTuner';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
 import { MethodIcon } from './icons/CoffeeIcons';
+import TagoCompanion from './TagoCompanion';
 import StickerShareModal from './StickerShareModal';
 import {
   DEFAULT_CARD_STYLE,
@@ -48,17 +55,59 @@ function mapGrinderIdToFamousKey(grinderId) {
 
 const METHODS = [
   {
+    id: 'Cafetera de Goteo',
+    label: 'Goteo',
+    baseRatio: 16.5,
+    chamberMax: 1200,
+    popular: true,
+    prep: 'Coloca un filtro de papel en la canasta, agrega el café y llena el depósito con agua.'
+  },
+  {
+    id: 'Moka Italiana',
+    label: 'Moka',
+    baseRatio: 9,
+    chamberMax: 300,
+    popular: true,
+    prep: 'Llena la base con agua caliente justo debajo de la válvula, llena el embudo al ras sin presionar y ponla a fuego bajo.'
+  },
+  {
+    id: 'Prensa Francesa',
+    label: 'Prensa',
+    baseRatio: 15.5,
+    chamberMax: 1000,
+    popular: true,
+    prep: 'Precalienta la jarra con un poco de agua caliente y agrega el café en el fondo.'
+  },
+  {
     id: 'V60 (Filtrado)',
     label: 'V60',
     baseRatio: 16.5,
     chamberMax: 800,
+    popular: true,
     prep: 'Enjuagar filtro cónico con agua caliente, precalentar servidor y tarar en 0.0g.'
+  },
+  {
+    id: 'AeroPress',
+    label: 'AeroPress',
+    baseRatio: 15.5,
+    chamberMax: 250,
+    popular: true,
+    prep: 'Filtro enjuagado, paleta/cuchara para agitar y émbolo listo para sello de vacío.'
+  },
+  {
+    id: 'Espresso',
+    label: 'Espresso',
+    baseRatio: 2,
+    chamberMax: 72,
+    popular: true,
+    prep: 'Distribución uniforme (WDT), tamp nivelado, purgar grupo y precalentar taza.'
   },
   {
     id: 'Hario Switch',
     label: 'Switch',
     baseRatio: 16,
     chamberMax: 350,
+    popular: false,
     prep: 'Enjuagar filtro con válvula abierta, cerrarla antes del vertido de inmersión y tarar.'
   },
   {
@@ -66,6 +115,7 @@ const METHODS = [
     label: 'Kalita',
     baseRatio: 16.5,
     chamberMax: 500,
+    popular: false,
     prep: 'Enjuagar filtro ondulado suavemente manteniendo las crestas y nivelar la cama seca.'
   },
   {
@@ -73,6 +123,7 @@ const METHODS = [
     label: 'Origami',
     baseRatio: 16.5,
     chamberMax: 500,
+    popular: false,
     prep: 'Asentar filtro cónico o wave en las 20 estrías y precalentar por completo.'
   },
   {
@@ -80,6 +131,7 @@ const METHODS = [
     label: 'Pulsar Mini',
     baseRatio: 16.5,
     chamberMax: 400,
+    popular: false,
     prep: 'Enjuagar filtro, cerrar válvula al 100%, colocar café y tener el dispersor listo.'
   },
   {
@@ -87,35 +139,16 @@ const METHODS = [
     label: 'AeroPress Go',
     baseRatio: 15,
     chamberMax: 210,
+    popular: false,
     prep: 'Posición estándar o invertida, filtro enjuagado en tapa compacta, paleta y émbolo listos.'
-  },
-  {
-    id: 'AeroPress',
-    label: 'AeroPress',
-    baseRatio: 15.5,
-    chamberMax: 250,
-    prep: 'Filtro enjuagado, paleta/cuchara para agitar y émbolo listo para sello de vacío.'
   },
   {
     id: 'Chemex',
     label: 'Chemex',
     baseRatio: 16.5,
     chamberMax: 1000,
+    popular: false,
     prep: 'Enjuagar abundantemente el filtro grueso (3 capas hacia el pico) y descartar agua.'
-  },
-  {
-    id: 'Prensa Francesa',
-    label: 'Prensa',
-    baseRatio: 15.5,
-    chamberMax: 1000,
-    prep: 'Precalentar jarra, moler grueso y tener 2 cucharas listas para romper costra y desespumar.'
-  },
-  {
-    id: 'Espresso',
-    label: 'Espresso',
-    baseRatio: 2,
-    chamberMax: 72,
-    prep: 'Distribución uniforme (WDT), tamp nivelado, purgar grupo y precalentar taza.'
   }
 ];
 
@@ -137,6 +170,8 @@ const QUICK_TASTE_PRESETS = [
 export default function QuickBrewView({
   showToast,
   currentUser,
+  expertMode = false,
+  onOpenOnboarding,
   onRequireAuth,
   onRefreshBatches,
   onOpenBatch
@@ -147,6 +182,7 @@ export default function QuickBrewView({
   const resultRef = useRef(null);
   const scale = useSharedTimemoreScale();
   const initialDraft = useMemo(() => readQuickBrewDraft(), []);
+  const initialProfile = useMemo(() => getUserBrewProfile(), []);
 
   const [scanning, setScanning] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
@@ -163,7 +199,10 @@ export default function QuickBrewView({
     sca_score: ''
   });
 
-  const [method, setMethod] = useState(() => initialDraft?.method || 'V60 (Filtrado)');
+  const [method, setMethod] = useState(() => initialDraft?.method || initialProfile.method || (expertMode ? 'V60 (Filtrado)' : 'Prensa Francesa'));
+  const [showAllMethods, setShowAllMethods] = useState(false);
+  const [tagoTipIdx, setTagoTipIdx] = useState(-1);
+  const [grinderMode, setGrinderMode] = useState(() => initialDraft?.grinderMode || initialProfile.grinderMode || 'specialty');
   const [grinder, setGrinder] = useState(() => initialDraft?.grinder || localStorage.getItem('default-grinder') || 'jmax');
 
   // Output mode: 'cups' (200ml each) vs 'manual' (free water + optional dose)
@@ -174,28 +213,32 @@ export default function QuickBrewView({
 
   const activeMethodObj = useMemo(() => METHODS.find(m => m.id === method) || METHODS[0], [method]);
   const isEspresso = method === 'Espresso';
-  const maxCups = isEspresso ? 2 : 4;
+  const isMoka = method === 'Moka Italiana';
+  const maxCups = isEspresso ? 2 : (isMoka ? 3 : 4);
   const safeCups = Math.min(cups, maxCups);
 
   const targetWaterMl = useMemo(() => {
-    if (outputMode === 'manual') return Math.max(isEspresso ? 20 : 100, manualWaterMl);
-    return isEspresso ? safeCups * 36 : safeCups * CUP_ML;
-  }, [outputMode, manualWaterMl, isEspresso, safeCups]);
+    if (outputMode === 'manual') return Math.max(isEspresso ? 18 : 100, manualWaterMl);
+    if (isEspresso) return safeCups * 18;
+    if (isMoka) return safeCups * 120;
+    return safeCups * CUP_ML;
+  }, [outputMode, manualWaterMl, isEspresso, isMoka, safeCups]);
 
   const needsBypass = !isEspresso && targetWaterMl > activeMethodObj.chamberMax;
   const bypassWaterG = needsBypass ? Math.max(0, targetWaterMl - activeMethodObj.chamberMax) : 0;
 
   const computedDoseG = useMemo(() => {
     if (isEspresso) return Math.round((targetWaterMl / 2) * 2) / 2;
+    if (isMoka) return Math.max(10, Math.round((targetWaterMl / 9.0) * 2) / 2);
     return Math.max(5, Math.round((targetWaterMl / 17.0) * 2) / 2);
-  }, [isEspresso, targetWaterMl]);
+  }, [isEspresso, isMoka, targetWaterMl]);
   const doseInG = doseOverride !== null ? doseOverride : computedDoseG;
 
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiRecipe, setAiRecipe] = useState(() => initialDraft?.aiRecipe || null);
   const [recipeSpecKey, setRecipeSpecKey] = useState(() => initialDraft?.recipeSpecKey || '');
-  const [cupStyle, setCupStyle] = useState(() => initialDraft?.cupStyle || 'balanced'); // 'clarity' | 'balanced' | 'body'
+  const [cupStyle, setCupStyle] = useState(() => initialDraft?.cupStyle || initialProfile.cupStyle || 'balanced'); // 'clarity' | 'balanced' | 'body'
   const [brewMode, setBrewMode] = useState(() => initialDraft?.brewMode || 'hot'); // 'hot' | 'iced'
   const [brewOpen, setBrewOpen] = useState(false);
   const aiAbortRef = useRef(null);
@@ -204,7 +247,36 @@ export default function QuickBrewView({
     if (aiAbortRef.current) aiAbortRef.current.abort();
   }, []);
 
-  const currentSpecKey = `${method}|${grinder}|${targetWaterMl}|${doseOverride === null ? 'auto' : doseInG}|${cupStyle}|${isEspresso ? 'hot' : brewMode}`;
+  useEffect(() => {
+    setTagoTipIdx(-1);
+  }, [method, grinderMode]);
+
+  useEffect(() => {
+    const syncDefaults = () => {
+      const p = getUserBrewProfile();
+      if (p.method) {
+        setMethod(p.method);
+        setDoseOverride(null);
+        if (p.method === 'Moka Italiana') {
+          setCups((c) => Math.min(3, c));
+          setManualWaterMl(180);
+        } else if (p.method === 'Espresso') {
+          setCups((c) => Math.min(2, c));
+          setManualWaterMl(36);
+        }
+      }
+      if (p.grinderMode) setGrinderMode(p.grinderMode);
+      try {
+        const savedG = localStorage.getItem('default-grinder');
+        if (savedG) setGrinder(savedG);
+      } catch (_) {}
+      if (p.cupStyle) setCupStyle(p.cupStyle);
+    };
+    window.addEventListener('beantag-profile-changed', syncDefaults);
+    return () => window.removeEventListener('beantag-profile-changed', syncDefaults);
+  }, []);
+
+  const currentSpecKey = `${method}|${grinderMode}|${grinder}|${targetWaterMl}|${doseOverride === null ? 'auto' : doseInG}|${cupStyle}|${isEspresso ? 'hot' : brewMode}`;
   const isRecipeStale = Boolean(aiRecipe && recipeSpecKey && recipeSpecKey !== currentSpecKey);
 
   // Save to inventory / Bitácora & quick post-cup sensory tuner state
@@ -221,6 +293,7 @@ export default function QuickBrewView({
       sessionStorage.setItem(QUICK_BREW_DRAFT_KEY, JSON.stringify({
         bean,
         method,
+        grinderMode,
         grinder,
         outputMode,
         cups,
@@ -234,7 +307,7 @@ export default function QuickBrewView({
     } catch {
       // Ignore storage quota errors
     }
-  }, [bean, method, grinder, outputMode, cups, manualWaterMl, doseOverride, cupStyle, brewMode, aiRecipe, recipeSpecKey]);
+  }, [bean, method, grinderMode, grinder, outputMode, cups, manualWaterMl, doseOverride, cupStyle, brewMode, aiRecipe, recipeSpecKey]);
 
   const handleClearDraft = () => {
     try { sessionStorage.removeItem(QUICK_BREW_DRAFT_KEY); } catch {}
@@ -251,12 +324,14 @@ export default function QuickBrewView({
       roaster_notes: '',
       sca_score: ''
     });
-    setMethod('V60 (Filtrado)');
+    const p = getUserBrewProfile();
+    setMethod(p.method || (expertMode ? 'V60 (Filtrado)' : 'Prensa Francesa'));
+    setGrinderMode(p.grinderMode || 'specialty');
     setOutputMode('cups');
     setCups(1);
     setManualWaterMl(250);
     setDoseOverride(null);
-    setCupStyle('balanced');
+    setCupStyle(p.cupStyle || 'balanced');
     setBrewMode('hot');
     setAiRecipe(null);
     setRecipeSpecKey('');
@@ -270,7 +345,7 @@ export default function QuickBrewView({
 
   const postQuickRecipe = async ({ saveToCava = false, recipeOverride = null } = {}) => {
     if (!currentUser) {
-      if (showToast) showToast('Inicia sesión para guardar en Bitácora o Mis Cafés.', { type: 'info' });
+      if (showToast) showToast('Inicia sesión para guardar en tu Historial o Mis cafés.', { type: 'info' });
       if (onRequireAuth) onRequireAuth();
       return null;
     }
@@ -315,10 +390,10 @@ export default function QuickBrewView({
     try {
       const data = await postQuickRecipe({ saveToCava: false });
       if (data && showToast) {
-        showToast('Receta rápida guardada en tu Bitácora.', { type: 'success' });
+        showToast('Receta rápida guardada en tu Historial.', { type: 'success' });
       }
     } catch (err) {
-      if (showToast) showToast(err.message || 'Error al guardar en Bitácora.', { type: 'error' });
+      if (showToast) showToast(err.message || 'Error al guardar en el Historial.', { type: 'error' });
     } finally {
       setSavingHistory(false);
     }
@@ -334,7 +409,7 @@ export default function QuickBrewView({
       const data = await postQuickRecipe({ saveToCava: true });
       if (data && showToast) {
         const cleanName = (bean.name || '').trim() || 'Café de Especialidad';
-        showToast(`"${cleanName}" y su receta IA guardados en Mis Cafés y Bitácora.`, { type: 'success' });
+        showToast(`"${cleanName}" y su receta IA guardados en Mis cafés e Historial.`, { type: 'success' });
       }
     } catch (err) {
       if (showToast) showToast(err.message || 'Error al guardar el café.', { type: 'error' });
@@ -348,7 +423,24 @@ export default function QuickBrewView({
     setQuickTasteId(preset.id);
     const currentDial = aiRecipe.active_grinder_dial?.dial || aiRecipe.grind || '';
     const currentTemp = parseFloat(String(aiRecipe.temperature || 93).replace(/[^0-9.]/g, '')) || 93;
-    const correction = computeSensoryCorrection(grinder, currentDial, currentTemp, preset.feedback);
+    if (grinderMode === 'preground') {
+      const pId = preset.id;
+      const newTemp = pId === 'sour' ? Math.min(98, Math.round(currentTemp + 2)) : (pId === 'bitter' ? Math.max(85, Math.round(currentTemp - 2)) : currentTemp);
+      const tips = {
+        sour: 'Café pre-molido: sube ligeramente la temperatura (+2°C) y deja reposar 20 segundos extra antes de servir.',
+        bitter: 'Café pre-molido: baja un poco la temperatura (−2°C) o retira antes de los últimos segundos de extracción.',
+        thin: 'Para más cuerpo con el mismo café molido: agrega media cucharadita extra o usa 10% menos de agua.',
+        balanced: '¡Excelente taza! Tu configuración actual quedó en el punto óptimo.'
+      };
+      setTunerPreview({
+        diagnosis: pId,
+        newGrindText: 'Café ya molido',
+        newTemp,
+        explanation: tips[pId] || tips.balanced
+      });
+      return;
+    }
+    const correction = computeSensoryCorrection(grinder, currentDial, currentTemp, preset.feedback, { method });
     setTunerPreview(correction);
   };
 
@@ -389,15 +481,15 @@ export default function QuickBrewView({
             temperature: tunedData.temperature || syntheticRecipe?.temperature
           }
         });
-        if (showToast) showToast('Extracción guardada en tu Bitácora y receta recalibrada.', { type: 'success' });
+        if (showToast) showToast('Extracción guardada en tu Historial y receta recalibrada.', { type: 'success' });
         return res;
       } catch (err) {
-        if (showToast) showToast(err.message || 'Ajuste aplicado (no se pudo guardar en Bitácora).', { type: 'info' });
+        if (showToast) showToast(err.message || 'Ajuste aplicado (no se pudo guardar en tu Historial).', { type: 'info' });
         return null;
       }
     }
     if (showToast) showToast('Ajuste del cronómetro aplicado a tu receta rápida.', { type: 'success' });
-    return { success: true };
+    return { success: true, guestLocal: true, deducted: false };
   };
 
   // Share card state
@@ -482,7 +574,7 @@ export default function QuickBrewView({
       roast: bean.roast_level || 'Medio',
       process: bean.process || '',
       method,
-      grinder,
+      grinder: grinderMode === 'specialty' ? grinder : grinderMode,
       dose: doseOverride === null ? 0 : doseInG,
       water: targetWaterMl,
       cupStyle,
@@ -548,7 +640,8 @@ export default function QuickBrewView({
           cup_style: cupStyle,
           brew_mode: effectiveMode,
           water_profile_id: waterProfileId,
-          grinder,
+          grinder: grinderMode === 'specialty' ? grinder : grinderMode,
+          grinder_mode: grinderMode,
           force_refresh: Boolean(forceRefresh)
         }
       });
@@ -711,18 +804,133 @@ export default function QuickBrewView({
   const activeGrinderMeta = getGrinderConfig(grinder) || GRINDERS[0];
   const cleanMicrons = formatMicronsClean(aiRecipe?.grind_microns);
 
+  const visibleMethods = useMemo(() => {
+    if (expertMode || showAllMethods) return METHODS;
+    return METHODS.filter((m) => m.popular || m.id === method);
+  }, [expertMode, showAllMethods, method]);
+
+  const everydayGrindTexture = useMemo(() => describeGrindTexture(aiRecipe?.grind_microns), [aiRecipe?.grind_microns]);
+
+  const tagoTips = useMemo(() => {
+    const thirdTip = grinderMode === 'specialty'
+      ? (isEspresso
+        ? 'Si el shot sale muy rápido o ácido, cierra 1–2 clicks en tu molino.'
+        : 'Si tu taza quedó ácida, cierra 2 clicks; si quedó amarga, abre 2 clicks.')
+      : 'Si quedó muy intensa o amarga, agrega un chorrito de agua caliente al servir.';
+
+    if (isMoka) {
+      return [
+        'Llena la base con agua ya caliente justo debajo de la válvula para evitar sabor quemado.',
+        'Llena el filtro al ras sin aplastar el café y cocina siempre a fuego bajo.',
+        'Retira la Moka del fuego apenas empiece a burbujear y enfría la base.'
+      ];
+    }
+    if (method === 'Prensa Francesa') {
+      return [
+        'Usa molienda gruesa (como sal de mar) para lograr una taza dulce y con poco sedimento.',
+        'Deja reposar 4 minutos, rompe suavemente la costra superior y baja el émbolo despacio.',
+        thirdTip
+      ];
+    }
+    if (isEspresso) {
+      return [
+        'Precalienta la taza y el portafiltro para mantener estabilidad térmica en la extracción.',
+        'Busca un balance clásico 1:2 (ej. 18 g de café para 36 g en taza) en 25–30 segundos.',
+        thirdTip
+      ];
+    }
+    if (method === 'Cafetera de Goteo') {
+      return [
+        'Usa agua limpia y mide cucharadas o gramos de forma constante cada mañana.',
+        'Sirve tu café pronto en vez de dejarlo mucho tiempo sobre la placa caliente.',
+        thirdTip
+      ];
+    }
+    return [
+      'Un primer vertido suave humedece parejo todo el café y despierta los aromas.',
+      'Vierte despacio en círculos sin subir demasiado por las paredes del filtro.',
+      thirdTip
+    ];
+  }, [method, isMoka, isEspresso, grinderMode]);
+
   return (
     <div className="soft-fade-in" style={{ paddingBottom: '24px' }}>
-      {/* Editorial Top Header (first-level tab — no redundant Back button) */}
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
-        <h2 className="bt-page-title" style={{ margin: 0, fontVariationSettings: '"opsz" 72' }}>Preparación Rápida</h2>
-        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', padding: '3px 9px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)' }}>
-          {outputMode === 'cups' ? `Ref. ${CUP_ML} ml/taza` : 'Modo manual'}
-        </span>
+      {/* Editorial Top Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
+        <h2 className="bt-page-title" style={{ margin: 0, fontVariationSettings: '"opsz" 72' }}>Preparar Café</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {!expertMode && typeof onOpenOnboarding === 'function' && (
+            <button
+              type="button"
+              onClick={onOpenOnboarding}
+              style={{
+                minHeight: '44px',
+                padding: '0 12px',
+                borderRadius: 'var(--r-pill)',
+                border: '1px solid var(--line)',
+                background: 'var(--fill)',
+                color: 'var(--ink-2)',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Cambiar perfil
+            </button>
+          )}
+          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', padding: '4px 10px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)' }}>
+            {outputMode === 'cups' ? (isEspresso ? 'Ref. 18g/shot' : (isMoka ? 'Ref. 120 ml/taza' : `Ref. ${CUP_ML} ml/taza`)) : 'Modo manual'}
+          </span>
+        </div>
       </div>
-      <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: 'var(--ink-muted)' }}>
-        Escanea una bolsa o elige equipo y volumen para calibrar una receta con IA.
+      <p style={{ margin: '0 0 12px 0', fontSize: '13.5px', color: 'var(--ink-muted)' }}>
+        {expertMode
+          ? 'Escanea una bolsa o elige equipo y volumen para calibrar una receta con IA.'
+          : 'Elige tu cafetera, tu molino y cuántas tazas quieres para guiarte paso a paso.'}
       </p>
+
+      {/* Mascota Tago en portada de Preparar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '12px 14px',
+          marginBottom: '14px',
+          borderRadius: 'var(--r-tile)',
+          background: 'var(--accent-bg)',
+          border: '1px solid var(--accent-line)'
+        }}
+      >
+        <TagoCompanion
+          mood={aiLoading ? 'thinking' : (aiRecipe || tagoTipIdx >= 0 ? 'happy' : 'idle')}
+          size={88}
+          label="Tago, tu guía de café"
+          onClick={() => setTagoTipIdx((idx) => (idx + 1) % tagoTips.length)}
+        />
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--accent-text)', marginBottom: '2px' }}>
+            {aiLoading
+              ? `Tago está calibrando ${activeMethodObj.label}…`
+              : (aiRecipe
+                ? `¡Receta lista para ${activeMethodObj.label}!`
+                : (tagoTipIdx >= 0
+                  ? `Tip de Tago · ${activeMethodObj.label}`
+                  : 'Hola, soy Tago'))}
+          </div>
+          <div style={{ fontSize: '12.5px', color: 'var(--ink-2)', lineHeight: 1.38 }}>
+            {aiLoading
+              ? 'Calculando temperatura, agua y clicks exactos para tu extracción.'
+              : (aiRecipe
+                ? 'Toca Empezar preparación abajo y te acompaño segundo a segundo.'
+                : (tagoTipIdx >= 0
+                  ? `${tagoTips[tagoTipIdx]} (Toca a Tago para otro tip)`
+                  : (grinderMode === 'specialty'
+                    ? `Listo para ajustar ${activeMethodObj.label} en ${activeGrinderMeta.name}. Tócame si quieres un tip.`
+                    : `Elige tu receta para ${activeMethodObj.label} abajo y te guío paso a paso.`)))}
+          </div>
+        </div>
+      </div>
 
       {/* 1. Foto de Tarjeta / Datos del Café */}
       <section className="bt-section" style={{ marginBottom: '14px' }}>
@@ -861,7 +1069,7 @@ export default function QuickBrewView({
       <section className="bt-section" style={{ marginBottom: '14px' }}>
         <div className="bt-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
           <h3 className="bt-section-title" style={{ margin: 0 }}>2. Equipo y Volumen</h3>
-          {scale.connected ? (
+          {expertMode && (scale.connected ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               <button
                 type="button"
@@ -932,13 +1140,32 @@ export default function QuickBrewView({
               <Scale size={13} />
               <span>{scale.connecting ? 'Conectando…' : 'Timemore Dot'}</span>
             </button>
-          ) : null}
+          ) : null)}
         </div>
 
         {/* Método */}
-        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}>Método</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Método</span>
+          {!expertMode && (
+            <button
+              type="button"
+              onClick={() => setShowAllMethods((v) => !v)}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: '4px 6px',
+                fontSize: '12px',
+                fontWeight: 600,
+                color: 'var(--accent-text)',
+                cursor: 'pointer'
+              }}
+            >
+              {showAllMethods ? 'Menos métodos' : 'Más métodos'}
+            </button>
+          )}
+        </div>
         <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '8px', scrollbarWidth: 'none' }}>
-          {METHODS.map((m) => {
+          {visibleMethods.map((m) => {
             const active = method === m.id;
             return (
               <button
@@ -950,6 +1177,9 @@ export default function QuickBrewView({
                   if (m.id === 'Espresso') {
                     setCups(c => Math.min(2, c));
                     setManualWaterMl(36);
+                  } else if (m.id === 'Moka Italiana') {
+                    setCups(c => Math.min(3, c));
+                    setManualWaterMl(180);
                   } else if (manualWaterMl < 100) {
                     setManualWaterMl(200);
                   }
@@ -977,18 +1207,47 @@ export default function QuickBrewView({
           })}
         </div>
 
-        {/* Molino */}
-        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', margin: '8px 0 6px' }}>Molino</div>
-        <select
-          className="candy-input"
-          value={grinder}
-          onChange={(e) => setGrinder(e.target.value)}
-          style={{ margin: '0 0 12px 0', minHeight: '44px', fontSize: '16px', width: '100%' }}
-        >
-          {GRINDERS.map((g) => (
-            <option key={g.id} value={g.id}>{g.name} ({g.stepDesc})</option>
-          ))}
-        </select>
+        {/* Molino / Tipo de café */}
+        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', margin: '8px 0 6px' }}>Molienda / Molino</div>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: grinderMode === 'specialty' ? '8px' : '12px' }}>
+          {[{ id: 'specialty', label: 'Molino por clicks' }, ...EVERYDAY_GRIND_MODES].map((gm) => {
+            const active = grinderMode === gm.id;
+            return (
+              <button
+                key={gm.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setGrinderMode(gm.id)}
+                style={{
+                  minHeight: '44px',
+                  padding: '6px 12px',
+                  borderRadius: 'var(--r-pill)',
+                  border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                  background: active ? 'var(--accent-bg)' : 'var(--fill)',
+                  color: active ? 'var(--accent-text)' : 'var(--ink-2)',
+                  fontSize: '12px',
+                  fontWeight: active ? 700 : 500,
+                  cursor: 'pointer'
+                }}
+              >
+                {gm.label}
+              </button>
+            );
+          })}
+        </div>
+        {grinderMode === 'specialty' && (
+          <select
+            className="candy-input"
+            aria-label="Seleccionar molino"
+            value={grinder}
+            onChange={(e) => setGrinder(e.target.value)}
+            style={{ margin: '0 0 12px 0', minHeight: '44px', fontSize: '16px', width: '100%' }}
+          >
+            {GRINDERS.map((g) => (
+              <option key={g.id} value={g.id}>{expertMode ? `${g.name} (${g.stepDesc})` : g.name}</option>
+            ))}
+          </select>
+        )}
 
         {/* Selector Por Tazas vs Manual */}
         <div className="bt-seg" role="radiogroup" aria-label="Modo de volumen" style={{ marginBottom: '12px' }}>
@@ -1037,9 +1296,9 @@ export default function QuickBrewView({
                     lineHeight: 1.25
                   }}
                 >
-                  <span>{n} {isEspresso ? (n === 1 ? 'shot' : 'shots') : (n === 1 ? 'taza' : 'tazas')}</span>
+                  <span>{isEspresso ? (n === 1 ? '1 shot (Simple)' : '2 shots (Doble)') : `${n} ${n === 1 ? 'taza' : 'tazas'}`}</span>
                   <small style={{ fontSize: '11.5px', opacity: 0.78, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
-                    {isEspresso ? `${n * 36}g` : `${n * CUP_ML} ml`}
+                    {isEspresso ? `${n * 18}g` : (isMoka ? `${n * 120} ml` : `${n * CUP_ML} ml`)}
                   </small>
                 </button>
               );
@@ -1182,7 +1441,7 @@ export default function QuickBrewView({
             <div style={{ display: 'inline-flex', gap: '5px' }} role="radiogroup" aria-label="Modo de extracción caliente o con hielo">
               {[
                 { id: 'hot', label: 'Caliente' },
-                { id: 'iced', label: 'Flash Brew (Hielo)' }
+                { id: 'iced', label: expertMode ? 'Flash Brew (Hielo)' : 'Con hielo' }
               ].map((opt) => {
                 const active = brewMode === opt.id;
                 return (
@@ -1293,39 +1552,42 @@ export default function QuickBrewView({
         <section ref={resultRef} className="bt-editorial-sheet soft-fade-in" style={{ opacity: aiLoading ? 0.55 : 1, transition: 'opacity 180ms ease' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
             <h3 className="bt-section-title" style={{ margin: 0 }}>Receta Recomendada</h3>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-              {(aiRecipe._localCache || aiRecipe._cache === 'HIT') && (
-                <button
-                  type="button"
-                  disabled={aiLoading}
-                  onClick={() => handleGenerateRecipe(true)}
-                  style={{
-                    fontSize: '11px',
-                    fontFamily: 'var(--font-mono)',
-                    padding: '3px 9px',
-                    borderRadius: 'var(--r-pill)',
-                    background: 'var(--fill)',
-                    color: 'var(--ink-2)',
-                    border: '1px solid var(--line)',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  En caché · Recalcular
-                </button>
-              )}
-              <span style={{
-                fontSize: '11px',
-                fontFamily: 'var(--font-mono)',
-                padding: '3px 9px',
-                borderRadius: 'var(--r-pill)',
-                background: aiRecipe._source === 'barista_fallback' ? 'var(--warn-bg)' : 'var(--accent-bg)',
-                color: aiRecipe._source === 'barista_fallback' ? 'var(--warn-text)' : 'var(--accent-text)',
-                fontWeight: 700
-              }}>
-                {aiRecipe._source === 'barista_fallback' ? 'Motor Barista Local' : (aiRecipe._model || 'Barista IA')}
-              </span>
-            </div>
+            {expertMode && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                {(aiRecipe._localCache || aiRecipe._cache === 'HIT') && (
+                  <button
+                    type="button"
+                    disabled={aiLoading}
+                    onClick={() => handleGenerateRecipe(true)}
+                    style={{
+                      minHeight: '44px',
+                      fontSize: '11px',
+                      fontFamily: 'var(--font-mono)',
+                      padding: '3px 12px',
+                      borderRadius: 'var(--r-pill)',
+                      background: 'var(--fill)',
+                      color: 'var(--ink-2)',
+                      border: '1px solid var(--line)',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    En caché · Recalcular
+                  </button>
+                )}
+                <span style={{
+                  fontSize: '11px',
+                  fontFamily: 'var(--font-mono)',
+                  padding: '3px 9px',
+                  borderRadius: 'var(--r-pill)',
+                  background: aiRecipe._source === 'barista_fallback' ? 'var(--warn-bg)' : 'var(--accent-bg)',
+                  color: aiRecipe._source === 'barista_fallback' ? 'var(--warn-text)' : 'var(--accent-text)',
+                  fontWeight: 700
+                }}>
+                  {aiRecipe._source === 'barista_fallback' ? 'Motor Barista Local' : (aiRecipe._model || 'Barista IA')}
+                </span>
+              </div>
+            )}
           </div>
 
           {isRecipeStale && (
@@ -1371,18 +1633,18 @@ export default function QuickBrewView({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
             <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
               <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>Dosis café</div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--accent-text)', fontVariantNumeric: 'tabular-nums' }}>
-                {syntheticRecipe.dose_in_g}g
+              <div style={{ fontFamily: (expertMode || isEspresso) ? 'var(--font-mono)' : 'var(--font-body)', fontSize: (expertMode || isEspresso) ? '18px' : '15px', fontWeight: 700, color: 'var(--accent-text)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.25 }}>
+                {(expertMode || isEspresso) ? `${syntheticRecipe.dose_in_g}g` : (gramsToSpoonsLabel(syntheticRecipe.dose_in_g) || `${syntheticRecipe.dose_in_g}g`)}
               </div>
             </div>
             <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
               <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>
                 {syntheticRecipe.brew_mode === 'iced' && syntheticRecipe.ice_g
                   ? `${syntheticRecipe.ice_g}g hielo + ${syntheticRecipe.hot_water_g}g agua`
-                  : `Agua · Ratio ${syntheticRecipe.ratio}`}
+                  : (expertMode ? `Agua · Ratio ${syntheticRecipe.ratio}` : (isEspresso ? 'Extracción (yield)' : 'Agua total'))}
               </div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
-                {syntheticRecipe.water_total_g}g
+              <div style={{ fontFamily: (expertMode || isEspresso) ? 'var(--font-mono)' : 'var(--font-body)', fontSize: (expertMode || isEspresso) ? '18px' : '15px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.25 }}>
+                {(expertMode || isEspresso) ? `${syntheticRecipe.water_total_g}g` : waterToCupsLabel(syntheticRecipe.water_total_g)}
               </div>
             </div>
             <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
@@ -1390,6 +1652,11 @@ export default function QuickBrewView({
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
                 {syntheticRecipe.temperature}°C
               </div>
+              {!expertMode && (
+                <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px', lineHeight: 1.3 }}>
+                  {tempToEverydayCue(syntheticRecipe.temperature)}
+                </div>
+              )}
             </div>
             <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
               <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>Tiempo objetivo</div>
@@ -1399,23 +1666,46 @@ export default function QuickBrewView({
             </div>
           </div>
 
-          {/* Bloque de Molino (muestra el molino real con que se calculó el dial) */}
+          {/* Bloque de Molino (Clicks para Pro, textura visual o pre-molido para cotidiano) */}
           <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>
-                {aiRecipe.active_grinder_dial?.grinder_name || activeGrinderMeta.name}
-              </span>
-              {cleanMicrons && (
-                <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--ink-muted)' }}>{cleanMicrons}</span>
-              )}
-            </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, color: 'var(--accent-text)', marginTop: '2px' }}>
-              {aiRecipe.active_grinder_dial?.dial || syntheticRecipe.grind}
-            </div>
+            {grinderMode === 'preground' ? (
+              <>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Café ya molido</div>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--ink)', marginTop: '2px' }}>
+                  No necesitas ajustar molino · Ideal textura {everydayGrindTexture.label.toLowerCase()} ({everydayGrindTexture.visual})
+                </div>
+              </>
+            ) : grinderMode === 'visual' ? (
+              <>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Molienda recomendada (referencia visual)</div>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--accent-text)', marginTop: '2px' }}>
+                  {everydayGrindTexture.label} · {everydayGrindTexture.visual}
+                </div>
+              </>
+            ) : (
+              <>
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>
+                    {aiRecipe.active_grinder_dial?.grinder_name || activeGrinderMeta.name}
+                  </span>
+                  {expertMode && cleanMicrons && (
+                    <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--ink-muted)' }}>{cleanMicrons}</span>
+                  )}
+                </div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, color: 'var(--accent-text)', marginTop: '2px' }}>
+                  {aiRecipe.active_grinder_dial?.dial || syntheticRecipe.grind}
+                </div>
+                {!expertMode && (
+                  <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '3px' }}>
+                    Textura: {everydayGrindTexture.label} ({everydayGrindTexture.visual})
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
-          {/* Estrategia del Barista IA + Perfil de Agua */}
-          {(aiRecipe.notes || aiRecipe.water_profile) && (
+          {/* Estrategia del Barista IA + Perfil de Agua (solo Modo Barista Experto) */}
+          {expertMode && (aiRecipe.notes || aiRecipe.water_profile) && (
             <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {aiRecipe.notes && (
                 <div style={{ fontSize: '12.5px', color: 'var(--ink-2)', lineHeight: 1.45 }}>
@@ -1423,7 +1713,7 @@ export default function QuickBrewView({
                   {aiRecipe.notes}
                 </div>
               )}
-              {aiRecipe.water_profile && (
+              {expertMode && aiRecipe.water_profile && (
                 <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', lineHeight: 1.35 }}>
                   <strong style={{ color: 'var(--ink-2)', fontWeight: 600 }}>Agua: </strong>
                   {aiRecipe.water_profile}
@@ -1513,29 +1803,18 @@ export default function QuickBrewView({
             </div>
           )}
 
-          {/* Acciones principales ANTES del ajuste post-taza */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-            <button
-              type="button"
-              onClick={() => renderExportCard(shareTemplate, stickerTransparent, stickerOrientation, shareIncludeRecipe)}
-              className="barista-btn-secondary"
-              style={{ minHeight: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: 0, fontSize: '13px' }}
-            >
-              <Share2 size={16} />
-              <span>Exportar tarjeta</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setBrewOpen(true)}
-              className="barista-btn-primary"
-              style={{ minHeight: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '13px' }}
-            >
-              <Play size={16} fill="currentColor" />
-              <span>Cronómetro guiado</span>
-            </button>
-          </div>
+          {/* Acción principal clara + secundarias */}
+          <button
+            type="button"
+            onClick={() => setBrewOpen(true)}
+            className="barista-btn-primary"
+            style={{ width: '100%', minHeight: '48px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '14.5px', fontWeight: 700 }}
+          >
+            <Play size={17} fill="currentColor" aria-hidden="true" />
+            <span>Empezar preparación</span>
+          </button>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
             <button
               type="button"
               onClick={handleSaveToBitacora}
@@ -1546,26 +1825,15 @@ export default function QuickBrewView({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '6px',
+                gap: '5px',
                 margin: 0,
-                fontSize: '12.5px',
+                padding: '0 8px',
+                fontSize: '12px',
                 fontWeight: 600
               }}
             >
-              {savingHistory ? (
-                <Loader2 size={14} className="spin" />
-              ) : savedRecipeId ? (
-                <Check size={14} />
-              ) : (
-                <CheckCircle2 size={14} />
-              )}
-              <span>
-                {savingHistory
-                  ? 'Guardando...'
-                  : savedRecipeId
-                    ? 'En Bitácora'
-                    : 'Guardar en Bitácora'}
-              </span>
+              {savingHistory ? <Loader2 size={14} className="spin" /> : savedRecipeId ? <Check size={14} /> : <CheckCircle2 size={14} />}
+              <span>{savingHistory ? 'Guardando' : savedRecipeId ? 'Guardada' : 'Historial'}</span>
             </button>
 
             <button
@@ -1578,26 +1846,35 @@ export default function QuickBrewView({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '6px',
+                gap: '5px',
                 margin: 0,
-                fontSize: '12.5px',
+                padding: '0 8px',
+                fontSize: '12px',
                 fontWeight: 600
               }}
             >
-              {savingBatch ? (
-                <Loader2 size={14} className="spin" />
-              ) : savedToCava ? (
-                <Check size={14} />
-              ) : (
-                <BookmarkPlus size={14} />
-              )}
-              <span>
-                {savingBatch
-                  ? 'Guardando...'
-                  : savedToCava
-                    ? 'Ver en Mis Cafés'
-                    : 'Guardar café + receta'}
-              </span>
+              {savingBatch ? <Loader2 size={14} className="spin" /> : savedToCava ? <Check size={14} /> : <BookmarkPlus size={14} />}
+              <span>{savingBatch ? 'Guardando' : savedToCava ? 'En cafés' : 'Mis cafés'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => renderExportCard(shareTemplate, stickerTransparent, stickerOrientation, shareIncludeRecipe)}
+              className="barista-btn-secondary"
+              style={{
+                minHeight: '44px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '5px',
+                margin: 0,
+                padding: '0 8px',
+                fontSize: '12px',
+                fontWeight: 600
+              }}
+            >
+              <Share2 size={14} />
+              <span>Tarjeta</span>
             </button>
           </div>
 
@@ -1726,6 +2003,7 @@ export default function QuickBrewView({
             onClose={() => setBrewOpen(false)}
             recipe={syntheticRecipe}
             batch={syntheticBatch}
+            expertMode={expertMode}
             onSaveTunedRecipe={handleSaveTunedFromGuide}
           />
         </Suspense>

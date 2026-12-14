@@ -1,5 +1,5 @@
 export const THEME_OPTIONS = [
-  { id: 'auto', label: 'Automático', desc: 'Según el sistema', swatch: 'linear-gradient(135deg, #FAF9F7 50%, #1C1815 50%)', accent: '#8E5226', mode: 'auto' },
+  { id: 'auto', label: 'Automático 2027', desc: 'Mineral & Kissa Aqua', swatch: 'linear-gradient(135deg, #F1F5F5 50%, #0A1315 50%)', accent: '#0E747A', mode: 'auto', badge: '2027' },
   { id: 'aqua', label: 'Aqua 27', desc: 'Pantone 2027 · Mineral', swatch: '#85CED1', accent: '#0F6B70', mode: 'light', badge: '2027' },
   { id: 'light', label: 'Crema', desc: 'Claro cálido', swatch: '#FAF9F7', accent: '#8E5226', mode: 'light' },
   { id: 'terracotta', label: 'Terracota', desc: 'Arcilla artesanal', swatch: '#FAF4EE', accent: '#B84A2E', mode: 'light' },

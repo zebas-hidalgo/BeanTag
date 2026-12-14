@@ -1,10 +1,12 @@
-import React, { useState, lazy, Suspense } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
-import { Plus, Zap, Play, Snowflake, CheckCircle2, Mountain, X, MoreHorizontal, MapPin, Flag, ClipboardList, Coffee, Flame, Search as SearchIcon, Package, Share2, AlertTriangle, FlaskConical } from 'lucide-react';
+import { Plus, Zap, Play, Snowflake, CheckCircle2, Mountain, X, MoreHorizontal, MapPin, Flag, ClipboardList, Coffee, Flame, Search as SearchIcon, Package, Share2, AlertTriangle, FlaskConical, Sparkles } from 'lucide-react';
 import { getRoast, roastStyle } from '../utils/roast';
 import { getScaIcon, getScaColorForNote, stripEmojis, cleanNotesString } from '../utils/scaIcons';
 import { groupRackSlots, formatRackPositions } from '../utils/rackLocation';
 import { MethodIcon } from './icons/CoffeeIcons';
+import TagoCompanion from './TagoCompanion';
+import { readCachedStreakStats } from '../utils/brewStreak';
 
 const TubeRacksView = lazy(() => import('./TubeRacksView'));
 const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
@@ -26,7 +28,40 @@ function extractCardNotes(rawNotes, max = 3) {
     .slice(0, max);
 }
 
-export default function Inventory({ batches, currentUser, onRequireAuth, onSelectBatch, onCreateTrigger, onSubtractDose, onRefreshBatches, showToast }) {
+function pickCupOfToday(batches) {
+  if (!Array.isArray(batches) || batches.length === 0) return null;
+  const hour = new Date().getHours();
+  const isMorning = hour >= 5 && hour < 13;
+  const scored = batches.map((b) => {
+    let score = 0;
+    const roast = String(b.roast_level || '').toLowerCase();
+    const proc = String(b.process || '').toLowerCase();
+    const notes = String(b.roaster_notes || '').toLowerCase();
+    const doses = Number(b.remaining_doses) || 0;
+    const remG = parseFloat(b.remaining_weight_g || 0) || 0;
+    if (isMorning) {
+      if (roast.includes('claro') || roast.includes('medio')) score += 3;
+      if (proc.includes('lavado') || /floral|cítric|frut|jazm/i.test(notes)) score += 2;
+    } else {
+      if (roast.includes('medio') || roast.includes('oscuro')) score += 3;
+      if (/chocolat|caramel|nuez|dulce|miel/i.test(notes)) score += 2;
+    }
+    if (b.storage_type === 'bag' ? (remG > 0 && remG <= 60) : (doses > 0 && doses <= 2)) score += 2;
+    if (b.official_recipe) score += 1;
+    return { batch: b, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const chosen = scored[0]?.batch;
+  if (!chosen) return null;
+  return {
+    batch: chosen,
+    reason: isMorning
+      ? 'Recomendado para hoy por su perfil fresco y aromático.'
+      : 'Recomendado para esta tarde por su dulzor y balance en taza.'
+  };
+}
+
+export default function Inventory({ batches, currentUser, expertMode = false, onRequireAuth, onSelectBatch, onCreateTrigger, onSubtractDose, onRefreshBatches, showToast }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [rackAssignBatch, setRackAssignBatch] = useState(null);
   const [inventorySubView, setInventorySubView] = useState(() => {
@@ -90,34 +125,48 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
     return fields.some(f => f && String(f).toLowerCase().includes(q));
   });
 
+  const showRacksTab = expertMode || tubeBatches.length > 0;
+  const activeSubView = showRacksTab ? inventorySubView : 'batches';
+  const showSearchControl = safeBatches.length >= 6 || showFilters || Boolean(searchQuery) || filterMode !== 'all';
+  const cupOfToday = (!showFinished && !searchQuery && currentUser) ? pickCupOfToday(availableBatches) : null;
+  const [cachedStreak, setCachedStreak] = useState(() => readCachedStreakStats());
+
+  useEffect(() => {
+    const refreshStreak = () => setCachedStreak(readCachedStreakStats());
+    window.addEventListener('beantag-streak-updated', refreshStreak);
+    return () => window.removeEventListener('beantag-streak-updated', refreshStreak);
+  }, []);
+
   return (
     <div style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'hidden', paddingBottom: currentUser ? '72px' : '16px' }}>
       
-      {/* Selector segmentado: Lotes vs Portatubos */}
-      <div className="bt-seg" role="tablist" aria-label="Vista de inventario" style={{ marginBottom: '14px' }}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inventorySubView === 'batches'}
-          className={`bt-seg-btn${inventorySubView === 'batches' ? ' is-active' : ''}`}
-          onClick={() => handleSubViewChange('batches')}
-        >
-          <Package size={16} aria-hidden="true" />
-          <span>Lotes ({availableBatches.length})</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={inventorySubView === 'racks'}
-          className={`bt-seg-btn${inventorySubView === 'racks' ? ' is-active' : ''}`}
-          onClick={() => handleSubViewChange('racks')}
-        >
-          <Coffee size={16} aria-hidden="true" />
-          <span>Portatubos</span>
-        </button>
-      </div>
+      {/* Selector segmentado: Lotes vs Portatubos (solo Pro o si hay lotes en tubos) */}
+      {showRacksTab && (
+        <div className="bt-seg" role="tablist" aria-label="Vista de inventario" style={{ marginBottom: '14px' }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubView === 'batches'}
+            className={`bt-seg-btn${activeSubView === 'batches' ? ' is-active' : ''}`}
+            onClick={() => handleSubViewChange('batches')}
+          >
+            <Package size={16} aria-hidden="true" />
+            <span>Mis cafés ({availableBatches.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubView === 'racks'}
+            className={`bt-seg-btn${activeSubView === 'racks' ? ' is-active' : ''}`}
+            onClick={() => handleSubViewChange('racks')}
+          >
+            <Coffee size={16} aria-hidden="true" />
+            <span>Portatubos</span>
+          </button>
+        </div>
+      )}
 
-      {inventorySubView === 'racks' ? (
+      {activeSubView === 'racks' ? (
         <Suspense fallback={<div style={{ minHeight: '260px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div className="barista-spinner" /></div>}>
           <TubeRacksView
             batches={safeBatches}
@@ -130,32 +179,96 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
         </Suspense>
       ) : (
         <>
-          {/* Progressive Disclosure: Compact Search & Filter Bar Toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: showFilters || searchQuery || filterMode !== 'all' ? '10px' : '12px' }}>
-            <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', letterSpacing: '0.04em', textTransform: 'uppercase', fontFamily: 'var(--font-data)' }}>
-              {filterMode === 'finished' ? `Agotados (${finishedBatches.length})` : `Tu cava (${filteredBatches.length})`}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowFilters(v => !v)}
+          {/* Tarjeta Sommelier "Tu taza de hoy" */}
+          {cupOfToday && (
+            <section
+              aria-label="Recomendación del día"
               style={{
-                display: 'inline-flex',
+                padding: '14px 16px',
+                borderRadius: 'var(--r-tile)',
+                background: 'var(--accent-bg)',
+                border: '1px solid var(--accent-line)',
+                marginBottom: '14px',
+                display: 'flex',
                 alignItems: 'center',
-                gap: '6px',
-                minHeight: '44px',
-                padding: '0 14px',
-                borderRadius: 'var(--r-pill)',
-                border: '1px solid var(--line)',
-                background: (showFilters || searchQuery || filterMode !== 'all') ? 'var(--fill-strong)' : 'var(--surface)',
-                color: 'var(--ink)',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer'
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap'
               }}
             >
-              <SearchIcon size={13} aria-hidden="true" />
-              <span>{showFilters ? 'Ocultar filtros' : 'Buscar y filtrar'}</span>
-            </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: '180px', flex: '1 1 200px' }}>
+                <TagoCompanion mood="idle" size={74} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '2px' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 700, color: 'var(--accent-text)' }}>
+                      <Sparkles size={13} aria-hidden="true" />
+                      <span>Tu taza de hoy</span>
+                    </span>
+                    {cachedStreak?.totalBrews > 0 && (
+                      <span style={{
+                        fontSize: '11px',
+                        fontFamily: 'var(--font-mono)',
+                        fontVariantNumeric: 'tabular-nums',
+                        padding: '2px 7px',
+                        borderRadius: 'var(--r-pill)',
+                        background: 'var(--surface)',
+                        color: 'var(--ink-2)',
+                        fontWeight: 700
+                      }}>
+                        {cachedStreak.currentStreakDays > 0
+                          ? `${cachedStreak.currentStreakDays}d ritmo`
+                          : `${cachedStreak.weekActiveCount}/7 sem`}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '16px', fontWeight: 700, color: 'var(--ink)', lineHeight: 1.25 }}>
+                    {cupOfToday.batch.name}
+                  </div>
+                  <div style={{ fontSize: '12.5px', color: 'var(--ink-2)', marginTop: '2px', lineHeight: 1.35 }}>
+                    {cupOfToday.reason}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="barista-btn-primary"
+                onClick={() => onSelectBatch(cupOfToday.batch.id)}
+                style={{ minHeight: '44px', padding: '0 16px', fontSize: '12.5px', margin: 0, flexShrink: 0 }}
+              >
+                <Play size={14} fill="currentColor" aria-hidden="true" />
+                <span>Preparar este café</span>
+              </button>
+            </section>
+          )}
+
+          {/* Header / Search Toggle */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: (showSearchControl && (showFilters || searchQuery || filterMode !== 'all')) ? '10px' : '12px' }}>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ink-muted)' }}>
+              {filterMode === 'finished' ? `Agotados (${finishedBatches.length})` : `Mis cafés (${filteredBatches.length})`}
+            </span>
+            {showSearchControl && (
+              <button
+                type="button"
+                onClick={() => setShowFilters(v => !v)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  minHeight: '44px',
+                  padding: '0 14px',
+                  borderRadius: 'var(--r-pill)',
+                  border: '1px solid var(--line)',
+                  background: (showFilters || searchQuery || filterMode !== 'all') ? 'var(--fill-strong)' : 'var(--surface)',
+                  color: 'var(--ink)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                <SearchIcon size={13} aria-hidden="true" />
+                <span>{showFilters ? 'Ocultar filtros' : 'Buscar y filtrar'}</span>
+              </button>
+            )}
           </div>
 
           {(showFilters || searchQuery || filterMode !== 'all') && (
@@ -309,28 +422,28 @@ export default function Inventory({ batches, currentUser, onRequireAuth, onSelec
             </div>
           ) : filteredBatches.length === 0 ? (
             <div className="candy-card static" style={{ textAlign: 'center', padding: '40px 20px', borderStyle: 'dashed', backgroundColor: 'var(--bg-card)', borderRadius: 'var(--r-tile)' }}>
-              <div style={{ fontSize: '38px', marginBottom: '10px', color: 'var(--color-text-muted)' }}>
-                {showFinished ? <Flag size={32} /> : <Snowflake size={32} />}
+              <div style={{ marginBottom: '12px', color: 'var(--color-text-muted)', display: 'flex', justifyContent: 'center' }}>
+                {showFinished ? <Flag size={32} /> : <TagoCompanion mood="sleepy" size={100} />}
               </div>
-              <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '15px', textTransform: 'uppercase', margin: '0 0 6px 0', color: 'var(--color-text)' }}>
+              <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '17px', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--color-text)' }}>
                 {!currentUser
-                  ? 'Inicia sesión para ver tu cava'
-                  : (showFinished ? 'Sin cafés agotados' : 'No hay cafés en tu inventario')}
+                  ? 'Guarda tus cafés favoritos'
+                  : (showFinished ? 'Sin cafés agotados' : 'Aún no agregas ningún café')}
               </h3>
-              <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 0 18px 0', lineHeight: 1.4 }}>
+              <p style={{ fontSize: '13px', color: 'var(--color-text-muted)', margin: '0 0 18px 0', lineHeight: 1.45 }}>
                 {!currentUser
-                  ? 'Tus cafés, bolsas, tubos y recetas están vinculados de forma privada a tu cuenta.'
-                  : (!showFinished ? 'Registra tu primer lote en tubos o bolsa para empezar a preparar.' : 'Los lotes cuyas dosis o gramos lleguen a 0 se moverán aquí.')}
+                  ? 'Crea tu cuenta gratis para llevar el control de tus bolsas, recetas preferidas e historial.'
+                  : (!showFinished ? 'Escanea tu primera bolsa o escríbela en segundos para obtener recetas a tu gusto.' : 'Los cafés que termines aparecerán aquí para repetir cuando compres otra bolsa.')}
               </p>
               {!showFinished && (
                 <button
                   type="button"
                   className="btn-candy primary"
                   onClick={!currentUser && onRequireAuth ? onRequireAuth : onCreateTrigger}
-                  style={{ margin: '0 auto', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', fontSize: '12px' }}
+                  style={{ margin: '0 auto', display: 'inline-flex', alignItems: 'center', gap: '8px', minHeight: '44px', padding: '10px 20px', fontSize: '13px' }}
                 >
                   <Plus size={16} strokeWidth={2.5} />
-                  {!currentUser ? 'Iniciar Sesión / Crear Cuenta' : 'Registrar Primer Lote'}
+                  {!currentUser ? 'Iniciar sesión o crear cuenta' : 'Agregar primer café'}
                 </button>
               )}
             </div>

@@ -41,6 +41,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
     window.Capacitor.isNativePlatform()
   );
 
+  const isLocalOrigin = Boolean(
+    typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  );
+
   const initGoogleAuth = (cId) => {
     if (!cId) return;
     if (window.google && window.google.accounts && window.google.accounts.id) {
@@ -83,7 +88,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
     setErrorMsg('');
     setIsGoogleOnlyError(false);
 
-    if (isNativeApp) return; // WKWebView blocks Google OAuth popups; use direct Gmail + password form
+    if (isNativeApp || isLocalOrigin) return; // WKWebView / localhost origins block GSI; use email + password form
 
     const defaultCId = '167578250344-6e3dbkah789lpad56abbijv4j6vcb9jt.apps.googleusercontent.com';
 
@@ -152,6 +157,10 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
     e.preventDefault();
     if (!email || !password) {
       setErrorMsg('Ingresa tu correo y contraseña.');
+      return;
+    }
+    if (mode === 'register' && password.length < 8) {
+      setErrorMsg('La contraseña debe tener al menos 8 caracteres.');
       return;
     }
 
@@ -231,7 +240,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
                 Acceso a BeanTag
               </h3>
               <p style={{ fontSize: '12px', margin: '2px 0 0 0', color: 'var(--color-text-muted)' }}>
-                Sincroniza tus dosis de café congelado y bitácoras
+                Guarda tus cafés, recetas y favoritos en cualquier dispositivo
               </p>
             </div>
           </div>
@@ -273,11 +282,15 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
           </div>
         )}
 
-        {/* HERO: Google Sign-In Container (Web browsers) or Direct Gmail Notice (iOS Native App) */}
+        {/* HERO: Google Sign-In Container (Web browsers) or Direct Gmail Notice (iOS Native App / Localhost) */}
         {isNativeApp ? (
           <div style={{ background: 'var(--color-bg)', border: '1px solid var(--line, var(--color-border))', borderRadius: 'var(--r-tile)', padding: '12px 14px', marginBottom: '16px', fontSize: '12px', color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
             <strong style={{ color: 'var(--color-text)', display: 'block', marginBottom: '4px' }}>Acceso directo en iOS App</strong>
             Ingresa con tu <strong>correo Gmail</strong> y contraseña abajo. Si antes entrabas con el botón de Google, la contraseña que escribas se vinculará automáticamente en este primer ingreso.
+          </div>
+        ) : isLocalOrigin ? (
+          <div style={{ background: 'var(--color-bg)', border: '1px solid var(--line, var(--color-border))', borderRadius: 'var(--r-tile)', padding: '12px 14px', marginBottom: '16px', fontSize: '12px', color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
+            Vista local: usa correo y contraseña abajo (Google Sign-In está activo en producción).
           </div>
         ) : (
           <>
@@ -344,11 +357,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
         <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {mode === 'register' && (
             <div className="form-group" style={{ margin: 0 }}>
-              <label htmlFor="bt-authmodal-1" style={{ fontSize: '12px' }}>Nombre Barista</label>
+              <label htmlFor="bt-authmodal-1" style={{ fontSize: '12px' }}>Tu nombre</label>
               <div style={{ position: 'relative' }}>
                 <User size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
-                <input id="bt-authmodal-1" aria-label="Tu Nombre"
-                  type="text" className="candy-input" placeholder="Tu Nombre"
+                <input id="bt-authmodal-1" aria-label="Tu nombre"
+                  type="text" className="candy-input" placeholder="¿Cómo te llamas?"
                   style={{ paddingLeft: '36px' }} value={name} onChange={(e) => setName(e.target.value)}
                 />
               </div>
@@ -356,11 +369,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
           )}
 
           <div className="form-group" style={{ margin: 0 }}>
-            <label htmlFor="bt-authmodal-2" style={{ fontSize: '12px' }}>Correo Electrónico</label>
+            <label htmlFor="bt-authmodal-2" style={{ fontSize: '12px' }}>Correo electrónico</label>
             <div style={{ position: 'relative' }}>
               <Mail size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
               <input id="bt-authmodal-2"
-                type="email" aria-label="Correo Electrónico" autoComplete="email" className="candy-input" placeholder="barista@ejemplo.com" required
+                type="email" aria-label="Correo electrónico" autoComplete="email" className="candy-input" placeholder="tu@correo.com" required
                 style={{ paddingLeft: '36px' }} value={email} onChange={(e) => setEmail(e.target.value)}
               />
             </div>
@@ -371,10 +384,15 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
             <div style={{ position: 'relative' }}>
               <Lock size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
               <input id="bt-authmodal-3"
-                type="password" aria-label="Contraseña" autoComplete="current-password" className="candy-input" placeholder="••••••••" required
+                type="password" aria-label="Contraseña" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} minLength={mode === 'register' ? 8 : undefined} className="candy-input" placeholder="Mínimo 8 caracteres" required
                 style={{ paddingLeft: '36px' }} value={password} onChange={(e) => setPassword(e.target.value)}
               />
             </div>
+            {mode === 'register' && (
+              <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
+                Usa al menos 8 caracteres.
+              </div>
+            )}
           </div>
 
           <button
@@ -384,6 +402,10 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
             {mode === 'login' ? <LogIn size={16} /> : <UserPlus size={16} />}
             <span>{loading ? 'Procesando...' : (mode === 'login' ? 'Entrar con Correo' : 'Registrar Cuenta Gratis')}</span>
           </button>
+
+          <p style={{ margin: '6px 0 0 0', fontSize: '11.5px', color: 'var(--color-text-muted)', textAlign: 'center', lineHeight: 1.4 }}>
+            Tus cafés y recetas son privados. Puedes exportar o eliminar tu cuenta cuando quieras desde Ajustes.
+          </p>
         </form>
 
       </div>

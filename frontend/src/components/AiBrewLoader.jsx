@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, X, RefreshCw, Trophy, AlertCircle } from 'lucide-react';
+import { X, RefreshCw, Trophy, AlertCircle } from 'lucide-react';
+import TagoCompanion from './TagoCompanion';
 
 function getLoadingStageText(elapsedSec, methodLabel) {
   if (elapsedSec < 3) return 'Analizando tueste, reposo y perfil de agua…';
@@ -52,8 +53,8 @@ export default function AiBrewLoader({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-            <Loader2 size={16} className="spin" style={{ color: 'var(--accent)', flexShrink: 0 }} aria-hidden="true" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <TagoCompanion mood="thinking" size={32} />
             <span style={{ fontSize: '13px', fontWeight: '600', color: 'var(--ink)' }}>
               {getLoadingStageText(elapsedSec, method)}
             </span>

@@ -19,6 +19,9 @@ async function getDb() {
     await dbInstance.run('PRAGMA journal_mode = WAL;');
     await dbInstance.run('PRAGMA busy_timeout = 5000;');
     await dbInstance.run('PRAGMA foreign_keys = ON;');
+    await dbInstance.run('PRAGMA synchronous = NORMAL;');
+    await dbInstance.run('PRAGMA cache_size = -64000;');
+    await dbInstance.run('PRAGMA temp_store = MEMORY;');
   }
   return dbInstance;
 }
@@ -187,6 +190,39 @@ async function initDb() {
     await db.exec('CREATE INDEX IF NOT EXISTS idx_recipes_user_created ON recipes(user_id, created_at DESC);');
     await db.exec('CREATE INDEX IF NOT EXISTS idx_recipes_batch_fav ON recipes(batch_id, is_favorite DESC, created_at DESC);');
     await db.exec('PRAGMA user_version = 1;');
+  }
+
+  if (currentVersion < 2) {
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS ai_usage_daily (
+        subject_key TEXT NOT NULL,
+        action TEXT NOT NULL,
+        usage_date TEXT NOT NULL,
+        count INTEGER NOT NULL DEFAULT 0,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (subject_key, action, usage_date)
+      )
+    `);
+
+    const prefCols = await db.all('PRAGMA table_info(user_preferences)');
+    const prefNames = new Set((prefCols || []).map(c => c.name));
+    if (!prefNames.has('expert_mode')) {
+      await db.exec('ALTER TABLE user_preferences ADD COLUMN expert_mode INTEGER DEFAULT 0;');
+    }
+    if (!prefNames.has('brew_profile')) {
+      await db.exec('ALTER TABLE user_preferences ADD COLUMN brew_profile TEXT;');
+    }
+
+    const batchCols = await db.all('PRAGMA table_info(batches)');
+    const batchNames = new Set((batchCols || []).map(c => c.name));
+    if (!batchNames.has('is_public')) {
+      await db.exec('ALTER TABLE batches ADD COLUMN is_public INTEGER DEFAULT 1;');
+    }
+    if (!batchNames.has('share_token')) {
+      await db.exec('ALTER TABLE batches ADD COLUMN share_token TEXT;');
+    }
+    await db.exec('CREATE INDEX IF NOT EXISTS idx_batches_share_token ON batches(share_token);');
+    await db.exec('PRAGMA user_version = 2;');
   }
 
   return db;

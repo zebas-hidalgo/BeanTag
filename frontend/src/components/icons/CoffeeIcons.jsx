@@ -196,6 +196,19 @@ export function MokaIcon({ size = 16, className = '', style }) {
   );
 }
 
+/** Drip Coffee Maker (classic kitchen filter carafe) */
+export function DripIcon({ size = 16, className = '', style }) {
+  return (
+    <svg {...baseProps(size, className, style)}>
+      <path d="M6 4h12v4H6z" />
+      <path d="M12 8v3" />
+      <path d="M7 11h9l1 8H6l1-8z" />
+      <path d="M16 12.5h2.5v3.5H16.5" />
+      <path d="M5 20h14" />
+    </svg>
+  );
+}
+
 /**
  * Dynamic Brew Method Icon resolver
  */
@@ -208,6 +221,7 @@ export function MethodIcon({ method, size = 16, className = '', style }) {
   if (m.includes('aeropress')) return <AeroPressIcon size={size} className={className} style={style} />;
   if (m.includes('chemex')) return <ChemexIcon size={size} className={className} style={style} />;
   if (m.includes('moka')) return <MokaIcon size={size} className={className} style={style} />;
+  if (m.includes('goteo') || m.includes('drip')) return <DripIcon size={size} className={className} style={style} />;
   if (m.includes('espresso')) return <EspressoIcon size={size} className={className} style={style} />;
   if (m.includes('prensa') || m.includes('french')) return <FrenchPressIcon size={size} className={className} style={style} />;
   return <V60Icon size={size} className={className} style={style} />;

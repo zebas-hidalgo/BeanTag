@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
-import { Moon, Sun, Download, Upload, Nfc, FileSpreadsheet, Activity, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Eye, EyeOff, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight, Droplet } from 'lucide-react';
+import { Moon, Sun, Download, Upload, Nfc, FileSpreadsheet, Activity, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Eye, EyeOff, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight, Droplet, Trash2 } from 'lucide-react';
 import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
 import { WATER_PROFILES, getStoredWaterProfile, setStoredWaterProfile } from '../utils/waterProfiles';
+import { isExpertMode, setExpertMode, getUserBrewProfile } from '../utils/userProfile';
 import NfcToolsModal from './NfcToolsModal';
 const Wrapped2026Modal = lazy(() => import('./Wrapped2026Modal'));
 import { apiUrl, apiFetchJson } from '../utils/api';
@@ -11,7 +12,7 @@ import { CARD_STYLE_OPTIONS, generateCoffeeMenuCardImage, generateCoffeeMenuText
 import { copyToClipboard, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { confirmDialog } from '../utils/confirmDialog';
 
-export default function Settings({ theme, setTheme, currentUser, batches = [], onLogout, onRequireAuth, onSelectBatch, onOpenWelcome2027, showToast }) {
+export default function Settings({ theme, setTheme, currentUser, expertMode = false, batches = [], onLogout, onRequireAuth, onSelectBatch, onOpenOnboarding, showToast }) {
   const [showNfcModal, setShowNfcModal] = useState(false);
   const [showWrappedModal, setShowWrappedModal] = useState(false);
   const [wrappedRecipes, setWrappedRecipes] = useState([]);
@@ -19,6 +20,13 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
   const [waterProfile, setWaterProfile] = useState(() => getStoredWaterProfile());
   const [pendingImportData, setPendingImportData] = useState(null);
   const [importMode, setImportMode] = useState('merge');
+  const [localExpertMode, setLocalExpertMode] = useState(() => Boolean(expertMode || isExpertMode()));
+  const [showAllThemes, setShowAllThemes] = useState(() => Boolean(expertMode));
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  useEffect(() => {
+    setLocalExpertMode(Boolean(expertMode));
+  }, [expertMode]);
   // App Theme State & compact family filter ('light' | 'dark' | 'auto')
   const [appTheme, setAppTheme] = useState(() => normalizeTheme(localStorage.getItem('beantag-theme')));
   const [themeTab, setThemeTab] = useState(() => {
@@ -452,6 +460,112 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
             )
           )}
         </div>
+        {currentUser && (
+          <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>Privacidad y cuenta</span>
+            <button
+              type="button"
+              disabled={deletingAccount}
+              onClick={async () => {
+                const confirmed = await confirmDialog(
+                  '¿Eliminar permanentemente tu cuenta, cafés, portatubos y recetas guardadas? Esta acción no se puede deshacer.',
+                  { okText: 'Eliminar cuenta', danger: true }
+                );
+                if (!confirmed) return;
+                setDeletingAccount(true);
+                try {
+                  const res = await fetch(apiUrl('api/auth/account'), {
+                    method: 'DELETE',
+                    headers: authHeaders()
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  if (!res.ok) throw new Error(data.error || 'No se pudo eliminar la cuenta.');
+                  if (showToast) showToast('Tu cuenta y datos han sido eliminados.', { type: 'info', duration: 3000 });
+                  if (onLogout) onLogout();
+                } catch (err) {
+                  if (showToast) showToast(err.message || 'Error al eliminar la cuenta.', { type: 'error', duration: 3500 });
+                } finally {
+                  setDeletingAccount(false);
+                }
+              }}
+              style={{
+                minHeight: '44px',
+                padding: '0 12px',
+                borderRadius: 'var(--r-pill)',
+                border: '1px solid color-mix(in oklab, var(--bad) 32%, transparent)',
+                background: 'transparent',
+                color: 'var(--bad)',
+                fontSize: '12px',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                cursor: 'pointer'
+              }}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>{deletingAccount ? 'Eliminando…' : 'Eliminar mi cuenta'}</span>
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Modo de experiencia (Cotidiano vs Barista Experto) */}
+      <section className="bt-section" aria-labelledby="bt-mode-title" style={{ marginBottom: '14px' }}>
+        <div className="bt-section-head">
+          <h4 id="bt-mode-title" className="bt-section-title" style={{ margin: 0 }}>
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            <span>Modo de experiencia</span>
+          </h4>
+          <p className="bt-section-desc">
+            {localExpertMode
+              ? 'Modo Barista Experto: activa clicks de molino, perfiles de agua, portatubos, NFC y balanza Bluetooth.'
+              : 'Modo Cotidiano: interfaz directa con cucharadas, tazas y molienda sin tecnicismos.'}
+          </p>
+        </div>
+
+        <div className="bt-seg" role="radiogroup" aria-label="Modo de interfaz" style={{ marginBottom: '10px' }}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!localExpertMode}
+            className={`bt-seg-btn${!localExpertMode ? ' is-active' : ''}`}
+            onClick={() => {
+              setLocalExpertMode(false);
+              setExpertMode(false);
+              syncPreference({ expert_mode: 0 });
+              if (showToast) showToast('Modo Cotidiano activado.', { type: 'info', duration: 2200 });
+            }}
+          >
+            <span>Modo Cotidiano</span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={localExpertMode}
+            className={`bt-seg-btn${localExpertMode ? ' is-active' : ''}`}
+            onClick={() => {
+              setLocalExpertMode(true);
+              setExpertMode(true);
+              syncPreference({ expert_mode: 1 });
+              if (showToast) showToast('Modo Barista Experto activado.', { type: 'success', duration: 2200 });
+            }}
+          >
+            <span>Barista Experto</span>
+          </button>
+        </div>
+
+        {typeof onOpenOnboarding === 'function' && (
+          <button
+            type="button"
+            className="barista-btn-secondary"
+            onClick={onOpenOnboarding}
+            style={{ width: '100%', minHeight: '44px', margin: 0, fontSize: '12.5px' }}
+          >
+            <Coffee size={15} aria-hidden="true" />
+            <span>Configurar mi cafetera y gusto ({getUserBrewProfile().method || 'Personalizar'})</span>
+          </button>
+        )}
       </section>
 
       {/* Tema de la Aplicación (compacto por familias: Claros / Oscuros / Auto) */}
@@ -487,118 +601,205 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
           <p className="bt-section-desc">Paletas artesanales para toda la app. Durante la extracción puedes activar el Modo Barra OLED.</p>
         </div>
 
-        <div className="bt-seg" role="tablist" aria-label="Familia de temas" style={{ marginBottom: '10px' }}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={themeTab === 'light'}
-            className={`bt-seg-btn${themeTab === 'light' ? ' is-active' : ''}`}
-            onClick={() => setThemeTab('light')}
-          >
-            <Sun size={14} aria-hidden="true" />
-            <span>Claros ({THEME_OPTIONS.filter(t => t.mode === 'light').length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={themeTab === 'dark'}
-            className={`bt-seg-btn${themeTab === 'dark' ? ' is-active' : ''}`}
-            onClick={() => setThemeTab('dark')}
-          >
-            <Moon size={14} aria-hidden="true" />
-            <span>Oscuros ({THEME_OPTIONS.filter(t => t.mode === 'dark').length})</span>
-          </button>
-        </div>
-
-        <div
-          role="radiogroup"
-          aria-label="Tema de la aplicación"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-            gap: '8px',
-          }}
-        >
-          {THEME_OPTIONS.filter(t => t.mode === themeTab).map((t) => {
-            const isActive = appTheme === t.id;
-            return (
+        {showAllThemes ? (
+          <>
+            <div className="bt-seg" role="tablist" aria-label="Familia de temas" style={{ marginBottom: '10px' }}>
               <button
-                key={t.id}
                 type="button"
-                role="radio"
-                aria-checked={isActive}
-                onClick={() => handleThemeChange(t.id)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '10px 12px',
-                  borderRadius: 'var(--r-tile)',
-                  border: isActive ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                  background: isActive ? 'var(--accent-bg)' : 'var(--raised)',
-                  color: 'var(--ink)',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  transition: 'border-color 140ms ease, background 140ms ease, transform 120ms ease',
-                }}
+                role="tab"
+                aria-selected={themeTab === 'light'}
+                className={`bt-seg-btn${themeTab === 'light' ? ' is-active' : ''}`}
+                onClick={() => setThemeTab('light')}
               >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '10px',
-                    flexShrink: 0,
-                    background: t.swatch,
-                    border: '1px solid rgba(128, 128, 128, 0.28)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    position: 'relative',
-                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)'
-                  }}
-                >
-                  <span
+                <Sun size={14} aria-hidden="true" />
+                <span>Claros ({THEME_OPTIONS.filter(t => t.mode === 'light').length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={themeTab === 'dark'}
+                className={`bt-seg-btn${themeTab === 'dark' ? ' is-active' : ''}`}
+                onClick={() => setThemeTab('dark')}
+              >
+                <Moon size={14} aria-hidden="true" />
+                <span>Oscuros ({THEME_OPTIONS.filter(t => t.mode === 'dark').length})</span>
+              </button>
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label="Tema de la aplicación"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '8px',
+              }}
+            >
+              {THEME_OPTIONS.filter(t => t.mode === themeTab).map((t) => {
+                const isActive = appTheme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => handleThemeChange(t.id)}
                     style={{
-                      width: '12px',
-                      height: '12px',
-                      borderRadius: '50%',
-                      background: t.accent,
-                      border: `2px solid ${t.mode === 'dark' ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.12)'}`
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      minHeight: '52px',
+                      padding: '10px 12px',
+                      borderRadius: 'var(--r-tile)',
+                      border: isActive ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                      background: isActive ? 'var(--accent-bg)' : 'var(--raised)',
+                      color: 'var(--ink)',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      transition: 'border-color 140ms ease, background 140ms ease, transform 120ms ease',
                     }}
-                  />
-                </span>
-                <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1px', flex: 1 }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
-                    <span style={{ fontSize: '0.86rem', fontWeight: isActive ? 700 : 600, color: 'var(--ink)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: '32px',
+                        height: '32px',
+                        borderRadius: '10px',
+                        flexShrink: 0,
+                        background: t.swatch,
+                        border: '1px solid rgba(128, 128, 128, 0.28)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        position: 'relative',
+                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)'
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '12px',
+                          height: '12px',
+                          borderRadius: '50%',
+                          background: t.accent,
+                          border: `2px solid ${t.mode === 'dark' ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.12)'}`
+                        }}
+                      />
+                    </span>
+                    <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1px', flex: 1 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
+                        <span style={{ fontSize: '0.86rem', fontWeight: isActive ? 700 : 600, color: 'var(--ink)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {t.label}
+                        </span>
+                        {t.badge && (
+                          <span style={{
+                            padding: '1px 5px',
+                            borderRadius: '999px',
+                            background: '#85CED1',
+                            color: '#0D2022',
+                            fontSize: '10.5px',
+                            fontWeight: 800,
+                            lineHeight: 1.2,
+                            flexShrink: 0
+                          }}>
+                            {t.badge}
+                          </span>
+                        )}
+                      </span>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {t.desc}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAllThemes(false)}
+              style={{
+                marginTop: '10px',
+                width: '100%',
+                minHeight: '44px',
+                borderRadius: 'var(--r-pill)',
+                border: '1px solid var(--line)',
+                background: 'var(--fill)',
+                color: 'var(--ink-muted)',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Ver menos temas
+            </button>
+          </>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+              {THEME_OPTIONS.filter(t => ['aqua', 'aqua-dark', 'light', 'dark'].includes(t.id) || t.id === appTheme).slice(0, 4).map((t) => {
+                const isActive = appTheme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => handleThemeChange(t.id)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      minHeight: '48px',
+                      padding: '8px 12px',
+                      borderRadius: 'var(--r-tile)',
+                      border: isActive ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                      background: isActive ? 'var(--accent-bg)' : 'var(--raised)',
+                      color: 'var(--ink)',
+                      textAlign: 'left',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '8px',
+                        flexShrink: 0,
+                        background: t.swatch,
+                        border: '1px solid rgba(128,128,128,0.28)'
+                      }}
+                    />
+                    <span style={{ fontSize: '13px', fontWeight: isActive ? 700 : 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {t.label}
                     </span>
-                    {t.badge && (
-                      <span style={{
-                        padding: '1px 5px',
-                        borderRadius: '999px',
-                        background: '#85CED1',
-                        color: '#0D2022',
-                        fontSize: '10.5px',
-                        fontWeight: 800,
-                        lineHeight: 1.2,
-                        flexShrink: 0
-                      }}>
-                        {t.badge}
-                      </span>
-                    )}
-                  </span>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {t.desc}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAllThemes(true)}
+              style={{
+                width: '100%',
+                minHeight: '44px',
+                borderRadius: 'var(--r-pill)',
+                border: '1px dashed var(--line)',
+                background: 'transparent',
+                color: 'var(--accent-text)',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Ver todos los {THEME_OPTIONS.length} temas
+            </button>
+          </div>
+        )}
       </section>
 
-      {/* Preferencia de Molino Predeterminado */}
+      {/* Preferencia de Molino Predeterminado y Agua (Barista Experto directo; plegado en Cotidiano) */}
+      {localExpertMode && (
+      <>
       <div className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }}>
         <h4 className="bt-section-title" style={{ margin: '0 0 4px 0' }}>
           Molino por defecto
@@ -691,12 +892,14 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
           })}
         </div>
       </section>
+      </>
+      )}
 
-      {/* Edición 2027 & Wrapped 2026 */}
+      {/* Resumen Anual */}
       <div className="candy-card static" style={{ padding: '16px 18px', cursor: 'default', marginBottom: '14px' }}>
         <h4 className="bt-section-title" style={{ margin: '0 0 10px 0' }}>
           <Sparkles size={16} aria-hidden="true" />
-          <span>Edición 2027 &amp; Resumen Anual</span>
+          <span>Resumen anual</span>
         </h4>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
@@ -709,14 +912,14 @@ export default function Settings({ theme, setTheme, currentUser, batches = [], o
             <Sparkles size={15} aria-hidden="true" />
             <span>{wrappedLoading ? 'Cargando…' : 'Ver BeanTag Wrapped 2026'}</span>
           </button>
-          {typeof onOpenWelcome2027 === 'function' && (
+          {typeof onOpenOnboarding === 'function' && (
             <button
               type="button"
               className="barista-btn-secondary"
               style={{ flex: 1, minWidth: '150px', minHeight: '44px', fontSize: '12.5px', margin: 0 }}
-              onClick={onOpenWelcome2027}
+              onClick={onOpenOnboarding}
             >
-              <span>Ver novedades V4 (2027)</span>
+              <span>Personalizar perfil</span>
             </button>
           )}
         </div>

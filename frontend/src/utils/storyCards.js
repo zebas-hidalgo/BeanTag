@@ -980,7 +980,7 @@ function drawAqua27(ctx, d, inc, lv) {
   font(ctx, 700, 22, MONO);
   spaced(ctx, 2);
   ctx.textBaseline = 'middle';
-  ctx.fillText('PANTONE 14-4812 · AQUA SPLASH 2027', M + 22, 270);
+  ctx.fillText('AQUA SPLASH · EDICIÓN 2027', M + 22, 270);
   ctx.textBaseline = 'alphabetic';
   spaced(ctx, 0);
 

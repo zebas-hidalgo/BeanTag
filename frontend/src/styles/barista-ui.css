@@ -1066,8 +1066,8 @@ body.keyboard-open .bt-sticky-cta {
 }
 
 .bt-racks-refresh {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -1080,7 +1080,7 @@ body.keyboard-open .bt-sticky-cta {
 .bt-racks-refresh:active { transform: scale(0.94); }
 
 .bt-racks-add {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   border-radius: var(--r-pill);
   border: 0;
@@ -1725,4 +1725,128 @@ body.keyboard-open .bt-sticky-cta {
   background: var(--action);
   color: var(--on-action);
   border-color: transparent;
+}
+
+/* Tago Companion Kinetic Animations (smooth ease curves, zero bounce) */
+.tago-companion {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  position: relative;
+}
+.tago-interactive {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tago-interactive:active {
+  transform: scale(0.94);
+}
+.tago-companion .tago-body {
+  transform-origin: 55px 56px;
+  animation: tagoBreathe 4s ease-in-out infinite;
+}
+.tago-mood-thinking .tago-body {
+  animation: tagoThink 2.4s ease-in-out infinite;
+}
+.tago-mood-happy .tago-body,
+.tago-mood-streak .tago-body {
+  animation: tagoBreathe 3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+.tago-companion .tago-eyes {
+  transform-origin: 55px 49px;
+  animation: tagoBlink 5.2s ease-in-out infinite;
+}
+.tago-companion .tago-steam {
+  animation: tagoSteam 2.6s ease-in-out infinite;
+}
+.tago-mood-thinking .tago-dots circle {
+  animation: tagoDot 1.4s ease-in-out infinite;
+}
+.tago-mood-thinking .tago-dots circle:nth-child(2) { animation-delay: 0.2s; }
+.tago-mood-thinking .tago-dots circle:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes tagoBreathe {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-2px) scale(1.028); }
+}
+
+@keyframes tagoThink {
+  0%, 100% { transform: rotate(-2deg) translateY(0px); }
+  50% { transform: rotate(3deg) translateY(-1.5px); }
+}
+
+@keyframes tagoBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+
+@keyframes tagoSteam {
+  0%, 100% { transform: translateY(1px); opacity: 0.55; }
+  50% { transform: translateY(-3px); opacity: 0.9; }
+}
+
+@keyframes tagoDot {
+  0%, 100% { opacity: 0.35; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-2.5px); }
+}
+
+.tago-companion .tago-sprite {
+  transform-origin: 50% 88%;
+  animation: tagoSpriteIdle 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+.tago-mood-happy .tago-sprite {
+  animation: tagoSpriteHappy 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+.tago-mood-thinking .tago-sprite {
+  animation: tagoSpriteThink 2.6s ease-in-out infinite;
+}
+.tago-mood-streak .tago-sprite {
+  animation: tagoSpriteHappy 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  filter: drop-shadow(0 6px 14px rgba(133, 206, 209, 0.35));
+}
+.tago-mood-sleepy .tago-sprite {
+  animation: tagoSpriteSleepy 4.8s ease-in-out infinite;
+}
+.tago-companion .tago-sprite.is-popping {
+  animation: tagoSpritePop 520ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+@keyframes tagoSpriteIdle {
+  0%, 100% { transform: translateY(0px) scaleY(1) scaleX(1); }
+  50% { transform: translateY(-2.5px) scaleY(1.022) scaleX(0.985); }
+}
+
+@keyframes tagoSpriteHappy {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  45% { transform: translateY(-4.5px) scale(1.03); }
+  70% { transform: translateY(0px) scaleY(0.96) scaleX(1.03); }
+}
+
+@keyframes tagoSpriteThink {
+  0%, 100% { transform: rotate(-2deg) translateY(0px); }
+  50% { transform: rotate(2.5deg) translateY(-2px); }
+}
+
+@keyframes tagoSpriteSleepy {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50% { transform: translateY(1.5px) scaleY(0.975) scaleX(1.015); }
+}
+
+@keyframes tagoSpritePop {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.12, 0.9); }
+  58% { transform: scale(0.95, 1.08) translateY(-5px); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tago-companion .tago-body,
+  .tago-companion .tago-eyes,
+  .tago-companion .tago-steam,
+  .tago-mood-thinking .tago-dots circle,
+  .tago-companion .tago-sprite,
+  .tago-companion .tago-sprite.is-popping {
+    animation: none !important;
+  }
 }

@@ -7,8 +7,8 @@ VPS_PATH="${BEANTAG_VPS_PATH:-/var/www/beantag}"
 
 echo "🔍 Ejecutando puertas QA locales..."
 npm run build-frontend
-node scripts/verify_grinders.mjs
-node scripts/verify_cards_render.mjs
+NODE_PATH=backend/node_modules node scripts/verify_grinders.mjs
+NODE_PATH=backend/node_modules node scripts/verify_cards_render.mjs
 
 echo "🚀 Desplegando en VPS (${VPS_IP})..."
 ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10 "${VPS_USER}@${VPS_IP}" "

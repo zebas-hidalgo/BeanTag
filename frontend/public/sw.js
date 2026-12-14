@@ -1,7 +1,7 @@
 // BeanTag service worker: offline app shell + bounded media cache. API calls always go to network.
-const CACHE = 'beantag-shell-v3';
-const MEDIA_CACHE = 'beantag-media-v1';
-const MEDIA_MAX_ENTRIES = 12;
+const CACHE = 'beantag-shell-v4';
+const MEDIA_CACHE = 'beantag-media-v2';
+const MEDIA_MAX_ENTRIES = 24;
 const SCOPE = self.registration.scope; // e.g. https://host/beantag/
 
 async function trimCache(cacheName, maxEntries) {
@@ -52,8 +52,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Editorial media (/wrapped/): bounded stale-while-revalidate cache
-  if (url.pathname.includes('/wrapped/')) {
+  // Editorial & mascot media (/wrapped/, /mascot/): bounded stale-while-revalidate cache
+  if (url.pathname.includes('/wrapped/') || url.pathname.includes('/mascot/')) {
     event.respondWith(
       caches.open(MEDIA_CACHE).then(async (cache) => {
         const cached = await cache.match(req);

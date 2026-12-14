@@ -1,15 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ClipboardCopy, RotateCcw } from 'lucide-react';
+import { ClipboardCopy, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
+import TagoCompanion from '../TagoCompanion';
 import { generateCoffeeStickerImage } from '../../utils/cardGenerator';
 import { copyOrShareImage, STICKER_HINTS } from '../../utils/clipboard';
 import { formatTime } from '../../utils/brewStages.js';
+import { getUserBrewProfile } from '../../utils/userProfile';
 
 // After "Terminar": one tap on the taste saves the brew to the log (and the dose
 // comes off the stock). Flow and body are optional, folded away.
-const TASTES = [
+const TASTES_GRINDER = [
   { key: 'sour', label: 'Ácido', hint: 'Muele más fino' },
   { key: 'balanced', label: 'Bien', hint: 'Repetir así' },
   { key: 'bitter', label: 'Amargo', hint: 'Muele más grueso' }
+];
+const TASTES_PREGROUND = [
+  { key: 'sour', label: 'Ácido', hint: 'Agua más caliente' },
+  { key: 'balanced', label: 'Bien', hint: 'Repetir así' },
+  { key: 'bitter', label: 'Amargo', hint: 'Menos tiempo o temp' }
 ];
 const FLOWS = [
   { key: 'fast', label: 'Rápido' },
@@ -22,7 +29,7 @@ const BODIES = [
   { key: 'astringent', label: 'Áspero' }
 ];
 
-const tasteLabel = (key) => (TASTES.find((t) => t.key === key) || TASTES[1]).label;
+const tasteLabel = (key) => (TASTES_GRINDER.find((t) => t.key === key) || TASTES_GRINDER[1]).label;
 
 function readStickerStyle() {
   try { return localStorage.getItem('beantag-share-style') || undefined; } catch (e) { return undefined; }
@@ -67,6 +74,9 @@ export default function BrewDiagnostic({
   const [sticker, setSticker] = useState(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showFineTuning, setShowFineTuning] = useState(false);
+  const isPreground = getUserBrewProfile().grinderMode === 'preground' || recipe?.grinder_id === 'preground';
+  const tasteOptions = isPreground ? TASTES_PREGROUND : TASTES_GRINDER;
 
   const dose = recipe?.dose_in_g || 15;
   const coffeeName = batch?.name || batch?.origin || 'Café';
@@ -91,7 +101,12 @@ export default function BrewDiagnostic({
     setFeedback(fb);
     setStatus('');
     const res = await onSave(fb);
-    if (res) setSaved({ ...res, feedback: fb });
+    if (res) {
+      setSaved({ ...res, feedback: fb });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('beantag-streak-updated'));
+      }
+    }
     else setStatus('No se pudo guardar. Revisa tu sesión e inténtalo otra vez.');
   };
 
@@ -130,7 +145,7 @@ export default function BrewDiagnostic({
     return (
       <div className="bt-diag">
         <div className="bt-diag-done">
-          <span className="bt-diag-check" aria-hidden="true"><Check size={28} strokeWidth={2.6} /></span>
+          <TagoCompanion mood="happy" size={92} />
           <h2 className="bt-diag-title">{saved.guestLocal ? 'Diagnóstico listo' : 'Guardado en tu bitácora'}</h2>
           <p className="bt-diag-sub">
             {tasteLabel(saved.feedback.taste)} · {formatTime(elapsedSeconds)} · {deductionNote}
@@ -148,7 +163,7 @@ export default function BrewDiagnostic({
         <div className="bt-diag-actions">
           <button type="button" className="bt-diag-primary" onClick={copySticker} disabled={!sticker}>
             <ClipboardCopy size={18} aria-hidden="true" />
-            {sticker ? 'Copiar sticker para la story' : 'Preparando sticker…'}
+            {sticker ? 'Compartir mi taza (Story)' : 'Preparando sticker…'}
           </button>
           <div className="bt-diag-pair">
             {typeof saved.undo === 'function' && (
@@ -172,14 +187,9 @@ export default function BrewDiagnostic({
         <span className="bt-diag-sub">{coffeeName} · {method} · {dose} g → {waterG} g</span>
       </div>
 
-      <div className="bt-diag-fine" style={{ marginBottom: '14px' }}>
-        <Segmented label="Caudal" options={FLOWS} value={feedback.flow} onChange={(v) => setFeedback((p) => ({ ...p, flow: v }))} />
-        <Segmented label="Cuerpo" options={BODIES} value={feedback.body} onChange={(v) => setFeedback((p) => ({ ...p, body: v }))} />
-      </div>
-
       <h2 className="bt-diag-title" id="bt-diag-taste">¿Cómo sabe? (toca para guardar)</h2>
       <div className="bt-taste bt-diag-taste" role="group" aria-labelledby="bt-diag-taste">
-        {TASTES.map((t) => (
+        {tasteOptions.map((t) => (
           <button
             key={t.key}
             type="button"
@@ -192,7 +202,37 @@ export default function BrewDiagnostic({
           </button>
         ))}
       </div>
-      <p className="bt-diag-note">Ajusta caudal/cuerpo arriba si lo necesitas y toca el sabor para guardar en la bitácora.</p>
+
+      <button
+        type="button"
+        onClick={() => setShowFineTuning((v) => !v)}
+        aria-expanded={showFineTuning}
+        style={{
+          margin: '12px auto 6px',
+          minHeight: '44px',
+          padding: '0 14px',
+          borderRadius: 'var(--r-pill)',
+          border: '1px solid var(--line)',
+          background: 'transparent',
+          color: 'var(--ink-muted)',
+          fontSize: '12.5px',
+          fontWeight: 600,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '6px',
+          cursor: 'pointer'
+        }}
+      >
+        <span>{showFineTuning ? 'Ocultar caudal y cuerpo' : 'Ajustar caudal y cuerpo (opcional)'}</span>
+        {showFineTuning ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+      </button>
+
+      {showFineTuning && (
+        <div className="bt-diag-fine" style={{ marginTop: '6px', marginBottom: '12px' }}>
+          <Segmented label="Caudal" options={FLOWS} value={feedback.flow} onChange={(v) => setFeedback((p) => ({ ...p, flow: v }))} />
+          <Segmented label="Cuerpo" options={BODIES} value={feedback.body} onChange={(v) => setFeedback((p) => ({ ...p, body: v }))} />
+        </div>
+      )}
 
       <p className="bt-diag-status" role="status" aria-live="polite">{status}</p>
 

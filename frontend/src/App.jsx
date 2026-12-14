@@ -7,6 +7,7 @@ import BottomNav from './components/BottomNav';
 import { apiUrl } from './utils/api';
 import { normalizeTheme } from './utils/theme';
 import { confirmDialog } from './utils/confirmDialog';
+import { getUserBrewProfile, isExpertMode } from './utils/userProfile';
 
 const BatchDetail = lazy(() => import('./components/BatchDetail'));
 const BatchCreator = lazy(() => import('./components/BatchCreator'));
@@ -15,7 +16,7 @@ const Settings = lazy(() => import('./components/Settings'));
 const QuickBrewView = lazy(() => import('./components/QuickBrewView'));
 const NfcToolsModal = lazy(() => import('./components/NfcToolsModal'));
 const AuthModal = lazy(() => import('./components/AuthModal'));
-const Welcome2027Modal = lazy(() => import('./components/Welcome2027Modal'));
+const OnboardingModal = lazy(() => import('./components/OnboardingModal'));
 
 const getInitialRoute = () => {
   const path = window.location.pathname;
@@ -46,7 +47,9 @@ const getInitialRoute = () => {
   if (targetBatchId) {
     return { view: 'detail', batchId: targetBatchId, recipeId };
   }
-  return { view: 'inventory', batchId: null, recipeId: null };
+  let hasUser = false;
+  try { hasUser = Boolean(localStorage.getItem('beantag-user')); } catch (_) {}
+  return { view: hasUser ? 'inventory' : 'quick_brew', batchId: null, recipeId: null };
 };
 
 export default function App() {
@@ -64,7 +67,8 @@ export default function App() {
   const [batchToEdit, setBatchToEdit] = useState(null);
   const [showNfcTools, setShowNfcTools] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [showWelcome2027, setShowWelcome2027] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [expertMode, setExpertModeState] = useState(() => isExpertMode());
   
   // User Authentication State
   const [currentUser, setCurrentUser] = useState(() => {
@@ -96,13 +100,24 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    if (!currentUser || initialRoute.batchId || selectedBatchId) return;
+    const syncProfile = () => setExpertModeState(isExpertMode());
+    window.addEventListener('beantag-profile-changed', syncProfile);
+    window.addEventListener('storage', syncProfile);
+    return () => {
+      window.removeEventListener('beantag-profile-changed', syncProfile);
+      window.removeEventListener('storage', syncProfile);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (initialRoute.batchId || selectedBatchId) return;
     try {
-      if (!localStorage.getItem('beantag-v4-2027-seen')) {
-        setShowWelcome2027(true);
+      const profile = getUserBrewProfile();
+      if (!profile.completed) {
+        setShowOnboarding(true);
       }
     } catch (_) {}
-  }, [currentUser, selectedBatchId]);
+  }, [selectedBatchId]);
 
   // iOS / Mobile Virtual Keyboard UX: track visualViewport height, hide BottomNav while typing, and keep focused inputs visible
   useEffect(() => {
@@ -381,8 +396,9 @@ export default function App() {
     setSelectedRecipeId(null);
     setPrefillRecipe(null);
     setConsumedFromRack(null);
-    if (nextView === 'inventory' && window.location.pathname !== '/beantag/') {
-      window.history.pushState({}, '', '/beantag/');
+    const appBase = import.meta.env.BASE_URL || '/beantag/';
+    if (nextView === 'inventory' && window.location.pathname !== appBase) {
+      window.history.pushState({}, '', appBase);
     }
     setCurrentView(nextView);
   };
@@ -393,8 +409,9 @@ export default function App() {
       setSelectedBatchId(batchToEdit.id);
       setBatchToEdit(null);
     } else {
+      const appBase = import.meta.env.BASE_URL || '/beantag/';
       const targetTab = ['inventory', 'brews', 'settings', 'quick_brew'].includes(returnView) ? returnView : 'inventory';
-      window.history.pushState({}, '', '/beantag/');
+      window.history.pushState({}, '', appBase);
       setCurrentView(targetTab);
       setSelectedBatchId(null);
       setSelectedRecipeId(null);
@@ -672,7 +689,7 @@ export default function App() {
           type="button"
           className="bt-appbar-brand"
           onClick={() => handleNavigateTab('inventory')}
-          aria-label="Ir a mi cava"
+          aria-label="Ir a mis cafés"
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="22" height="22" aria-hidden="true">
             <g transform="rotate(-28 50 50)">
@@ -696,7 +713,7 @@ export default function App() {
               <span>{scale.weightG.toFixed(1)}g</span>
             </button>
           )}
-          {currentUser && (
+          {currentUser && expertMode && (
             <button
               type="button"
               className="bt-appbar-btn"
@@ -707,21 +724,7 @@ export default function App() {
               <Nfc size={18} strokeWidth={2} />
             </button>
           )}
-          {currentUser ? (
-            <button
-              type="button"
-              className="bt-appbar-btn bt-appbar-avatar"
-              onClick={() => handleNavigateTab('settings')}
-              title="Mi perfil y equipo"
-              aria-label={`Perfil de ${currentUser.name || 'usuario'}`}
-            >
-              {currentUser.picture ? (
-                <img src={currentUser.picture} alt="" />
-              ) : (
-                <div className="bt-appbar-initial">{currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}</div>
-              )}
-            </button>
-          ) : (
+          {!currentUser && (
             <button
               type="button"
               className="btn-candy primary bt-appbar-login"
@@ -745,6 +748,7 @@ export default function App() {
           <Inventory 
             batches={batches} 
             currentUser={currentUser}
+            expertMode={expertMode}
             onRequireAuth={() => setShowAuthModal(true)}
             onSelectBatch={handleSelectBatch} 
             onCreateTrigger={() => {
@@ -766,6 +770,8 @@ export default function App() {
               onBack={() => handleNavigateTab('inventory')}
               showToast={showToast}
               currentUser={currentUser}
+              expertMode={expertMode}
+              onOpenOnboarding={() => setShowOnboarding(true)}
               onRequireAuth={() => setShowAuthModal(true)}
               onRefreshBatches={fetchBatches}
               onOpenBatch={(batchId) => handleSelectBatch(batchId)}
@@ -778,6 +784,7 @@ export default function App() {
               batchId={selectedBatchId} 
               batches={batches}
               currentUser={currentUser}
+              expertMode={expertMode}
               onRequireAuth={() => setShowAuthModal(true)}
               prefillRecipe={prefillRecipe}
               initialRecipeId={selectedRecipeId}
@@ -820,6 +827,7 @@ export default function App() {
             <BrewHistory 
               batches={batches}
               currentUser={currentUser}
+              expertMode={expertMode}
               onRequireAuth={() => setShowAuthModal(true)}
               onSelectBatch={handleSelectBatch}
               onSaveRecipe={handleSaveRecipe}
@@ -835,11 +843,12 @@ export default function App() {
               theme={theme}
               setTheme={setTheme}
               currentUser={currentUser}
+              expertMode={expertMode}
               batches={batches}
               onLogout={handleLogout}
               onRequireAuth={() => setShowAuthModal(true)}
               onSelectBatch={handleSelectBatch}
-              onOpenWelcome2027={() => setShowWelcome2027(true)}
+              onOpenOnboarding={() => setShowOnboarding(true)}
               showToast={showToast}
             />
           )}
@@ -962,23 +971,14 @@ export default function App() {
           />
         )}
 
-        {showWelcome2027 && (
-          <Welcome2027Modal
-            isOpen={showWelcome2027}
-            currentTheme={theme}
-            onSelectTheme={(nextTheme) => {
-              setTheme(nextTheme);
-              localStorage.setItem('beantag-theme', nextTheme);
-              if (token) {
-                fetch(apiUrl('api/user/preferences'), {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                  body: JSON.stringify({ theme: nextTheme })
-                }).catch(() => {});
-              }
-              showToast(`Tema activado: ${nextTheme === 'aqua' ? 'Aqua 27' : 'Kissa Aqua'}`, { type: 'info', duration: 2500 });
+        {showOnboarding && (
+          <OnboardingModal
+            isOpen={showOnboarding}
+            onClose={() => setShowOnboarding(false)}
+            onComplete={() => {
+              setShowOnboarding(false);
+              setExpertModeState(isExpertMode());
             }}
-            onClose={() => setShowWelcome2027(false)}
           />
         )}
       </Suspense>

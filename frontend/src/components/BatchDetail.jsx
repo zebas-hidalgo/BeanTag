@@ -13,6 +13,7 @@ import { GRINDERS, getGrinderConfig, scaleGrinderSettingForDose, calculateDoseDe
 import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { groupRackSlots, formatRackPositions, pickNextPullSlot } from '../utils/rackLocation';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
+import { getUserBrewProfile } from '../utils/userProfile';
 
 import BatchHeaderCard from './batch/BatchHeaderCard';
 import StickerShareModal from './StickerShareModal';
@@ -57,11 +58,12 @@ function methodFamilyKey(name) {
   return m.trim();
 }
 
-export default function BatchDetail({ batchId, batches = [], currentUser, onRequireAuth, prefillRecipe, initialRecipeId = null, autoStartBrew = false, onAutoStartHandled, consumedFromRack = null, onConsumeHandled, onUndoRecipe, onBack, onSubtractDose, onSaveRecipe, onDeleteBatch, onEditBatch, onRefreshBatches, showToast }) {
+export default function BatchDetail({ batchId, batches = [], currentUser, expertMode = false, onRequireAuth, prefillRecipe, initialRecipeId = null, autoStartBrew = false, onAutoStartHandled, consumedFromRack = null, onConsumeHandled, onUndoRecipe, onBack, onSubtractDose, onSaveRecipe, onDeleteBatch, onEditBatch, onRefreshBatches, showToast }) {
   const [batch, setBatch] = useState(null);
   const [doseAlreadyConsumed, setDoseAlreadyConsumed] = useState(() => Boolean(consumedFromRack));
   const [showRackAssignModal, setShowRackAssignModal] = useState(false);
   const [selectedPullRackId, setSelectedPullRackId] = useState(null);
+  const [showProGrinder, setShowProGrinder] = useState(false);
   const brewFormRef = useRef(null);
   const scale = useSharedTimemoreScale();
 
@@ -71,12 +73,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     }
   }, [consumedFromRack]);
 
-  const isAdminOwner = Boolean(
-    currentUser && (
-      currentUser.is_owner ||
-      ['zebas.gpt@gmail.com', 'zeba.hidalgo@gmail.com'].includes(String(currentUser.email || '').toLowerCase().trim())
-    )
-  );
+  const isAdminOwner = Boolean(currentUser && currentUser.is_owner);
 
   const isOwner = Boolean(
     currentUser && (
@@ -210,16 +207,16 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
     window.location.href = `beantag://batch/${encodeURIComponent(activeBatchIdForDeepLink)}`;
   }, [isIosBrowser, autoOpenApp, activeBatchIdForDeepLink]);
   
-  // Form fields (Default: NextLevel Pulsar Mini)
-  const [method, setMethod] = useState('NextLevel Pulsar Mini');
+  // Form fields (Default from user brew profile or V60)
+  const [method, setMethod] = useState(() => getUserBrewProfile().method || 'V60 (Filtrado)');
   
   // Grinder Selector State (8 Supported Grinders)
   const [grinderType, setGrinderType] = useState(() => localStorage.getItem('default-grinder') || 'jmax');
   
-  // 1Zpresso J-Max Steppers (Default: 1.5.0)
-  const [jmaxRot, setJmaxRot] = useState(1);
-  const [jmaxNum, setJmaxNum] = useState(5);
-  const [jmaxClick, setJmaxClick] = useState(0);
+  // 1Zpresso J-Max Steppers (Default: 2.2.5)
+  const [jmaxRot, setJmaxRot] = useState(2);
+  const [jmaxNum, setJmaxNum] = useState(2);
+  const [jmaxClick, setJmaxClick] = useState(5);
 
   // 1Zpresso K-Ultra Dial (1.0 - 15.0, default 9.0)
   const [kUltraDial, setKUltraDial] = useState(9.0);
@@ -249,7 +246,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
   const [doseInG, setDoseInG] = useState(18.0);
   const baseDoseRef = useRef(18.0);
   const baseGrinderRef = useRef({
-    jmax: { rot: 1, num: 5, click: 0 },
+    jmax: { rot: 2, num: 2, click: 5 },
     k_ultra: 9.0,
     ode_gen2: 5.0,
     femobook: 60,
@@ -596,6 +593,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       setMethod('Origami');
     } else if (recMethod.includes('chemex')) {
       setMethod('Chemex');
+    } else if (recMethod.includes('moka')) {
+      setMethod('Moka Italiana');
+    } else if (recMethod.includes('goteo') || recMethod.includes('drip')) {
+      setMethod('Cafetera de Goteo');
     } else if (recMethod.includes('v60') || recMethod.includes('filtrado')) {
       setMethod('V60 (Filtrado)');
     } else if (recMethod.includes('espresso') || recMethod.includes('expresso')) {
@@ -1184,7 +1185,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       case 'kingrinder': {
         const rot = Math.floor(safeKingrinder / 60);
         const sub = safeKingrinder % 60;
-        return `Kingrinder K6: ${safeKingrinder} clics (~${rot}.${sub})`;
+        return `Kingrinder K6: ${safeKingrinder} clics (~${rot}.${String(sub).padStart(2, '0')})`;
       }
       case 'timemore':
         return `Timemore: ${safeTimemore} clics`;
@@ -2074,8 +2075,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
       {(
         <div ref={brewFormRef} className="animate-entrance">
           <form onSubmit={handleRecipeSubmit}>
-            {/* ⚖️ Timemore Dot BLE Smart Scale Bar (hidden when BLE unsupported & disconnected) */}
-            {(scale.connected || scale.isSupported) && (
+            {/* ⚖️ Timemore Dot BLE Smart Scale Bar (hidden when BLE unsupported & disconnected or non-expert) */}
+            {(scale.connected || (expertMode && scale.isSupported)) && (
             <div
               style={{
                 display: 'flex',
@@ -2548,7 +2549,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
             </div>
             )}
 
-            {/* V4 Modular Grinder Sync Matrix */}
+            {/* V4 Modular Grinder Sync Matrix (molinos por clicks siempre como primario) */}
             <GrinderSyncMatrix
               grinderType={grinderType}
               setGrinderType={handleSelectGrinder}
@@ -2840,6 +2841,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, onRequ
             onClose={() => setIsBrewGuideOpen(false)}
             recipe={activeBrewRecipe}
             batch={batch}
+            expertMode={expertMode}
             onSaveTunedRecipe={isOwner ? handleSaveTunedRecipe : null}
           />
         </Suspense>

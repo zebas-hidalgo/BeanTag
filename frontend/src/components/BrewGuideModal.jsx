@@ -60,6 +60,7 @@ export default function BrewGuideModal({
   onClose,
   recipe,
   batch,
+  expertMode = false,
   onSaveTunedRecipe
 }) {
   // Navigation & View Mode
@@ -726,14 +727,20 @@ export default function BrewGuideModal({
             </h2>
             <div
               style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
                 fontSize: '12px',
                 color: 'var(--color-text-muted)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis'
+                minWidth: 0
               }}
             >
-              {batch?.origin || batch?.name || 'Receta'} • {recipe?.dose_in_g || 15}g café • {currentWaterTemp}°C{recipe?.brew_mode === 'iced' && recipe?.ice_g ? ` · +${recipe.ice_g}g hielo` : ''}
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                {batch?.origin || batch?.name || 'Receta'}
+              </span>
+              <span style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+                • {recipe?.dose_in_g || 15}g • {currentWaterTemp}°C{recipe?.brew_mode === 'iced' && recipe?.ice_g ? ` · +${recipe.ice_g}g hielo` : ''}
+              </span>
             </div>
           </div>
         </div>
@@ -1122,7 +1129,8 @@ export default function BrewGuideModal({
               })()}
             </div>
 
-            {/* Slim Scale Toolbar */}
+            {/* Slim Scale Toolbar (visible in Experto or when scale is already connected) */}
+            {(expertMode || scale.connected) && (
             <div
               style={{
                 width: '100%',
@@ -1210,6 +1218,7 @@ export default function BrewGuideModal({
                 </>
               )}
             </div>
+            )}
 
             {/* Live Voice Coach Guidance Banner (only shown when voice is active) */}
             {isVoiceEnabled && (
