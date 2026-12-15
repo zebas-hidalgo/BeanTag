@@ -378,26 +378,5 @@ export function scaleGrinderSettingForDose(grinderId, currentVal, fromDose, toDo
 }
 
 export const EVERYDAY_GRIND_MODES = [
-  { id: 'preground', label: 'Café ya molido' },
-  { id: 'visual', label: 'Molino básico (por textura)' }
+  { id: 'preground', label: 'Café molido' }
 ];
-
-/**
- * Translates micron particle size into universal everyday kitchen textures.
- */
-export function describeGrindTexture(micronsVal) {
-  const m = parseInt(String(micronsVal || '').replace(/[^\d]/g, ''), 10);
-  if (!Number.isFinite(m) || m <= 0) {
-    return { level: 'medium', label: 'Media', visual: 'Como arena fina o azúcar blanca' };
-  }
-  if (m <= 320) {
-    return { level: 'extra_fine', label: 'Muy fina', visual: 'Como azúcar impalpable o harina' };
-  }
-  if (m <= 520) {
-    return { level: 'fine', label: 'Fina', visual: 'Como sal fina de mesa' };
-  }
-  if (m <= 790) {
-    return { level: 'medium', label: 'Media', visual: 'Como arena fina o azúcar blanca' };
-  }
-  return { level: 'coarse', label: 'Gruesa', visual: 'Como sal de mar o pan rallado' };
-}

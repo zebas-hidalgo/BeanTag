@@ -26,17 +26,12 @@ const SPECIALTY_METHODS = [
 const GRIND_OPTIONS = [
   {
     id: 'specialty',
-    label: 'Molino con clicks (recomendado)',
-    desc: 'Calibración exacta para J-Max, K-Ultra, Ode, Comandante, Timemore, Kingrinder y más'
-  },
-  {
-    id: 'visual',
-    label: 'Molinillo casero o sin clicks',
-    desc: 'Guías visuales claras: sal fina, arena de playa o sal de mar'
+    label: 'Moliendo café',
+    desc: 'Calibración por clicks para J-Max, K-Ultra, Ode, Comandante, Timemore, Kingrinder y más'
   },
   {
     id: 'preground',
-    label: 'Compro café ya molido',
+    label: 'Café molido',
     desc: 'Adaptamos agua y tiempo sin pedirte ajustes de molino'
   }
 ];
@@ -68,7 +63,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
     const savedGrinder = (typeof localStorage !== 'undefined' && localStorage.getItem('default-grinder')) || 'jmax';
     return {
       method: existing.method || 'Cafetera de Goteo',
-      grinderMode: existing.grinderMode || 'specialty',
+      grinderMode: existing.grinderMode === 'preground' ? 'preground' : 'specialty',
       grinder: savedGrinder,
       measurement: existing.measurement || 'everyday',
       cupStyle: existing.cupStyle || 'balanced'
@@ -81,7 +76,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
     const savedGrinder = (typeof localStorage !== 'undefined' && localStorage.getItem('default-grinder')) || 'jmax';
     setDraft({
       method: existing.method || 'Cafetera de Goteo',
-      grinderMode: existing.grinderMode || 'specialty',
+      grinderMode: existing.grinderMode === 'preground' ? 'preground' : 'specialty',
       grinder: savedGrinder,
       measurement: existing.measurement || 'everyday',
       cupStyle: existing.cupStyle || 'balanced'
@@ -344,7 +339,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
               </h2>
             </div>
             <p style={{ margin: '0 0 16px 0', fontSize: '14px', color: 'var(--ink-muted, var(--color-text-muted))', lineHeight: 1.45 }}>
-              Trabajamos con molinos por click por defecto, o puedes elegir referencia visual si prefieres.
+              Elige si mueles tu café en casa o si usas café ya molido.
             </p>
 
             <div style={{ fontSize: '13px', fontWeight: '700', marginBottom: '8px', color: 'var(--ink, var(--color-text))' }}>

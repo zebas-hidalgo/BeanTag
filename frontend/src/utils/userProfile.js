@@ -9,7 +9,7 @@ const EXPERT_KEY = 'beantag-expert-mode';
 export const DEFAULT_BREW_PROFILE = {
   completed: false,
   method: 'Prensa Francesa',
-  grinderMode: 'specialty', // 'specialty' | 'visual' | 'preground'
+  grinderMode: 'specialty', // 'specialty' | 'preground'
   measurement: 'everyday', // 'everyday' | 'precision'
   cupStyle: 'balanced' // 'clarity' | 'balanced' | 'body'
 };
@@ -26,10 +26,12 @@ export function getUserBrewProfile() {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return { ...DEFAULT_BREW_PROFILE };
     const parsed = JSON.parse(raw);
-    return {
+    const merged = {
       ...DEFAULT_BREW_PROFILE,
       ...(parsed && typeof parsed === 'object' ? parsed : {})
     };
+    merged.grinderMode = merged.grinderMode === 'preground' ? 'preground' : 'specialty';
+    return merged;
   } catch (_) {
     return { ...DEFAULT_BREW_PROFILE };
   }
@@ -41,6 +43,7 @@ export function saveUserBrewProfile(partial) {
     ...prev,
     ...(partial && typeof partial === 'object' ? partial : {})
   };
+  next.grinderMode = next.grinderMode === 'preground' ? 'preground' : 'specialty';
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(PROFILE_KEY, JSON.stringify(next));

@@ -9,7 +9,7 @@ import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe } from '../utils/
 import AiBrewLoader from './AiBrewLoader';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 import { compressImageForOcr } from '../utils/imageCompressor';
-import { GRINDERS, EVERYDAY_GRIND_MODES, getGrinderConfig, describeGrindTexture } from '../utils/grinders';
+import { GRINDERS, EVERYDAY_GRIND_MODES, getGrinderConfig } from '../utils/grinders';
 import {
   getUserBrewProfile,
   gramsToSpoonsLabel,
@@ -202,7 +202,10 @@ export default function QuickBrewView({
   const [method, setMethod] = useState(() => initialDraft?.method || initialProfile.method || (expertMode ? 'V60 (Filtrado)' : 'Prensa Francesa'));
   const [showAllMethods, setShowAllMethods] = useState(false);
   const [tagoTipIdx, setTagoTipIdx] = useState(-1);
-  const [grinderMode, setGrinderMode] = useState(() => initialDraft?.grinderMode || initialProfile.grinderMode || 'specialty');
+  const [grinderMode, setGrinderMode] = useState(() => {
+    const raw = initialDraft?.grinderMode || initialProfile.grinderMode || 'specialty';
+    return raw === 'preground' ? 'preground' : 'specialty';
+  });
   const [grinder, setGrinder] = useState(() => initialDraft?.grinder || localStorage.getItem('default-grinder') || 'jmax');
 
   // Output mode: 'cups' (200ml each) vs 'manual' (free water + optional dose)
@@ -265,7 +268,7 @@ export default function QuickBrewView({
           setManualWaterMl(36);
         }
       }
-      if (p.grinderMode) setGrinderMode(p.grinderMode);
+      if (p.grinderMode) setGrinderMode(p.grinderMode === 'preground' ? 'preground' : 'specialty');
       try {
         const savedG = localStorage.getItem('default-grinder');
         if (savedG) setGrinder(savedG);
@@ -326,7 +329,7 @@ export default function QuickBrewView({
     });
     const p = getUserBrewProfile();
     setMethod(p.method || (expertMode ? 'V60 (Filtrado)' : 'Prensa Francesa'));
-    setGrinderMode(p.grinderMode || 'specialty');
+    setGrinderMode(p.grinderMode === 'preground' ? 'preground' : 'specialty');
     setOutputMode('cups');
     setCups(1);
     setManualWaterMl(250);
@@ -809,8 +812,6 @@ export default function QuickBrewView({
     return METHODS.filter((m) => m.popular || m.id === method);
   }, [expertMode, showAllMethods, method]);
 
-  const everydayGrindTexture = useMemo(() => describeGrindTexture(aiRecipe?.grind_microns), [aiRecipe?.grind_microns]);
-
   const tagoTips = useMemo(() => {
     const thirdTip = grinderMode === 'specialty'
       ? (isEspresso
@@ -827,7 +828,7 @@ export default function QuickBrewView({
     }
     if (method === 'Prensa Francesa') {
       return [
-        'Usa molienda gruesa (como sal de mar) para lograr una taza dulce y con poco sedimento.',
+        'Deja reposar el café con calma y no agites de más al servir para evitar sedimento en tu taza.',
         'Deja reposar 4 minutos, rompe suavemente la costra superior y baja el émbolo despacio.',
         thirdTip
       ];
@@ -1210,7 +1211,7 @@ export default function QuickBrewView({
         {/* Molino / Tipo de café */}
         <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', margin: '8px 0 6px' }}>Molienda / Molino</div>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: grinderMode === 'specialty' ? '8px' : '12px' }}>
-          {[{ id: 'specialty', label: 'Molino por clicks' }, ...EVERYDAY_GRIND_MODES].map((gm) => {
+          {[{ id: 'specialty', label: 'Moliendo café' }, ...EVERYDAY_GRIND_MODES].map((gm) => {
             const active = grinderMode === gm.id;
             return (
               <button
@@ -1666,20 +1667,13 @@ export default function QuickBrewView({
             </div>
           </div>
 
-          {/* Bloque de Molino (Clicks para Pro, textura visual o pre-molido para cotidiano) */}
+          {/* Bloque de Molino (Moliendo café vs Café molido) */}
           <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
             {grinderMode === 'preground' ? (
               <>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Café ya molido</div>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Café molido</div>
                 <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--ink)', marginTop: '2px' }}>
-                  No necesitas ajustar molino · Ideal textura {everydayGrindTexture.label.toLowerCase()} ({everydayGrindTexture.visual})
-                </div>
-              </>
-            ) : grinderMode === 'visual' ? (
-              <>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Molienda recomendada (referencia visual)</div>
-                <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--accent-text)', marginTop: '2px' }}>
-                  {everydayGrindTexture.label} · {everydayGrindTexture.visual}
+                  Sin ajuste de molino · Sigue el agua, la temperatura y los tiempos de esta receta.
                 </div>
               </>
             ) : (
@@ -1695,11 +1689,6 @@ export default function QuickBrewView({
                 <div style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, color: 'var(--accent-text)', marginTop: '2px' }}>
                   {aiRecipe.active_grinder_dial?.dial || syntheticRecipe.grind}
                 </div>
-                {!expertMode && (
-                  <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '3px' }}>
-                    Textura: {everydayGrindTexture.label} ({everydayGrindTexture.visual})
-                  </div>
-                )}
               </>
             )}
           </div>

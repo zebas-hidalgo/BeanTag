@@ -1312,14 +1312,14 @@ function computeOfflineRecipe(batch) {
     baseMicrons = 420;
     baseTemp = 92;
     brewTime = '3:30 min';
-    grindDesc = 'Fina (como sal fina — Moka Italiana)';
+    grindDesc = 'Moka Italiana';
   } else if (isDrip) {
     ratioMultiplier = 16.5;
     ratioStr = '1:16.5';
     baseMicrons = 720;
     baseTemp = 93;
     brewTime = '4:00 min';
-    grindDesc = 'Media (como arena fina — Goteo)';
+    grindDesc = 'Cafetera de Goteo';
   } else if (isFrench) {
     ratioMultiplier = isDarkRoast ? 14.0 : 15.0;
     ratioStr = `1:${ratioMultiplier}`;
@@ -1722,7 +1722,7 @@ function computeOfflineRecipe(batch) {
     ];
     steps = [
       `Llena el depósito inferior con ${totalWaterG} ml de agua caliente hasta debajo de la válvula.`,
-      `Carga ${dose}g de café molido fino (como sal fina) en el filtro sin presionarlo.`,
+      `Carga ${dose}g de café en el filtro sin presionarlo.`,
       `Lleva a fuego bajo con tapa abierta y retira apenas aparezca espuma dorada sin dejar hervir.`
     ];
   } else if (isDrip) {
@@ -1733,7 +1733,7 @@ function computeOfflineRecipe(batch) {
       { step: 3, phase_type: 'drawdown', label: 'Integrar jarra y servir', water_g: 0, total_water_g: totalWaterG, time: '3:30 - 4:00', start_sec: 210, end_sec: 240, duration_sec: 30, description: 'Mueve suavemente la jarra en círculos antes de servir en taza.' }
     ];
     steps = [
-      `Enjuaga el filtro de papel y añade ${dose}g de café molido medio (como arena fina).`,
+      `Enjuaga el filtro de papel y añade ${dose}g de café en el filtro.`,
       `Llena el tanque con ${totalWaterG} ml de agua y enciende la cafetera.`,
       `Agita suavemente la jarra al terminar para equilibrar cuerpo y dulzor.`
     ];
