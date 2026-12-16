@@ -1129,8 +1129,8 @@ export default function BrewGuideModal({
               })()}
             </div>
 
-            {/* Slim Scale Toolbar (visible in Experto or when scale is already connected) */}
-            {(expertMode || scale.connected) && (
+            {/* Slim Scale Toolbar (only when scale is connected) */}
+            {scale.connected && (
             <div
               style={{
                 width: '100%',
@@ -1522,7 +1522,8 @@ export default function BrewGuideModal({
                   </button>
                 )}
 
-                {/* Siguiente Fase Button */}
+                {/* Siguiente Fase Button (visible una vez iniciado) */}
+                {(isActive || elapsedSeconds > 0) && (
                 <button
                   type="button"
                   onClick={handleNextStage}
@@ -1550,9 +1551,11 @@ export default function BrewGuideModal({
                   <SkipForward size={18} />
                   <span>Siguiente</span>
                 </button>
+                )}
               </div>
 
-              {/* Secondary Actions Row */}
+              {/* Secondary Actions Row (visible una vez iniciado) */}
+              {(isActive || elapsedSeconds > 0) && (
               <div style={{ display: 'flex', gap: '10px', width: '100%' }}>
                 <button
                   type="button"
@@ -1607,6 +1610,7 @@ export default function BrewGuideModal({
                   <span>Terminar</span>
                 </button>
               </div>
+              )}
             </div>
           </div>
         ) : (

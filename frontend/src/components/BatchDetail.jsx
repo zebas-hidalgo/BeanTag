@@ -2,17 +2,16 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { formatLocalDateStr } from '../utils/date';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
-import { Calculator, Scale, Droplet, Thermometer, Gauge, Timer, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, Zap, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, SlidersHorizontal, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake, Star, Link2 } from 'lucide-react';
+import { Calculator, Droplet, Thermometer, Gauge, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake, Star } from 'lucide-react';
 import { copyToClipboard, copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { apiUrl, apiFetchJson } from '../utils/api';
 import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe, invalidateBatchRecipes } from '../utils/aiRecipeCache';
 import AiBrewLoader from './AiBrewLoader';
-import { generateRecipeCardImage, generateCoffeeMenuCardImage, generateCoffeeMenuText, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
+import { generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
 import { GRINDERS, getGrinderConfig, scaleGrinderSettingForDose, calculateDoseDeltaMicrons } from '../utils/grinders';
 import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { groupRackSlots, formatRackPositions, pickNextPullSlot } from '../utils/rackLocation';
-import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 import { getUserBrewProfile } from '../utils/userProfile';
 
 import BatchHeaderCard from './batch/BatchHeaderCard';
@@ -65,7 +64,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
   const [selectedPullRackId, setSelectedPullRackId] = useState(null);
   const [showProGrinder, setShowProGrinder] = useState(false);
   const brewFormRef = useRef(null);
-  const scale = useSharedTimemoreScale();
 
   useEffect(() => {
     if (consumedFromRack) {
@@ -282,7 +280,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
 
   // Share / Export Card States
   const [shareImage, setShareImage] = useState(null);
-  const [shareScope, setShareScope] = useState('sticker'); // sticker over a photo (default) | 'single' | 'menu'
   const [stickerTransparent, setStickerTransparent] = useState(false);
   const [stickerOrientation, setStickerOrientation] = useState('horizontal'); // 'horizontal' | 'vertical'
   const [shareIncludeRecipe, setShareIncludeRecipe] = useState(false); // Default to bean-only for batch detail
@@ -297,15 +294,13 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
   const [shareStatus, setShareStatus] = useState('');
   const shareSeqRef = useRef(0);
 
-  const handleShareBatchCard = async (incRecipe = shareIncludeRecipe, templ = shareTemplate, scope = shareScope, transparent = stickerTransparent, orientation = stickerOrientation) => {
+  const handleShareBatchCard = async (incRecipe = shareIncludeRecipe, templ = shareTemplate, _scope = 'sticker', transparent = stickerTransparent, orientation = stickerOrientation) => {
     if (!batch) return;
     const seq = ++shareSeqRef.current;
-    setShareScope(scope);
     setShareStatus('Generando imagen...');
 
-    // Construct recipe/batch object with full telemetry & terroir
-    const activePours = (aiRecommendation && aiRecommendation.pours && aiRecommendation.pours.length > 0)
-      ? aiRecommendation.pours
+    const activePours = (appliedAiPours?.method === method && Array.isArray(appliedAiPours?.pours) && appliedAiPours.pours.length > 0)
+      ? appliedAiPours.pours
       : (batch?.recipes && batch.recipes.length > 0 && batch.recipes[0].pours ? batch.recipes[0].pours : undefined);
 
     const parsedDose = parseFloat(doseInG) || 15;
@@ -339,72 +334,30 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       created_at: new Date().toISOString()
     };
 
-    if (scope === 'sticker') {
-      try {
-        const dataUrl = await generateCoffeeStickerImage(syntheticRecipe, { template: templ, transparent, orientation, includeRecipe: incRecipe });
-        if (seq !== shareSeqRef.current) return;
-        setShareImage(dataUrl);
-        setShareTemplate(templ);
-        setShareIncludeRecipe(incRecipe);
-        setShareStatus('Sticker Story generado con éxito');
-      } catch (err) {
-        if (seq !== shareSeqRef.current) return;
-        console.error("Sticker generation error:", err);
-        setShareStatus('Error: ' + err.message);
-      }
-      return;
-    }
-
-    if (scope === 'menu') {
-      const targetList = Array.isArray(batches) && batches.length > 0 ? batches : [batch];
-      try {
-        const dataUrl = await generateCoffeeMenuCardImage(targetList, templ);
-        if (seq !== shareSeqRef.current) return;
-        setShareImage(dataUrl);
-        setShareTemplate(templ);
-        setShareStatus('Carta de cafés generada con éxito');
-      } catch (err) {
-        if (seq !== shareSeqRef.current) return;
-        console.error("Menu card generation error:", err);
-        setShareStatus('Error: ' + err.message);
-      }
-      return;
-    }
-
     try {
-      const dataUrl = await generateRecipeCardImage(syntheticRecipe, templ, incRecipe);
+      const dataUrl = await generateCoffeeStickerImage(syntheticRecipe, { template: templ, transparent, orientation, includeRecipe: incRecipe });
       if (seq !== shareSeqRef.current) return;
       setShareImage(dataUrl);
       setShareTemplate(templ);
       setShareIncludeRecipe(incRecipe);
-      setShareStatus('Ticket generado con éxito');
+      setShareStatus('Sticker Story generado con éxito');
     } catch (err) {
       if (seq !== shareSeqRef.current) return;
-      console.error("Card generation error:", err);
+      console.error("Sticker generation error:", err);
       setShareStatus('Error: ' + err.message);
     }
   };
 
   const handleCopyShareText = async () => {
-    if (shareScope === 'menu') {
-      const targetList = Array.isArray(batches) && batches.length > 0 ? batches : [batch];
-      const text = generateCoffeeMenuText(targetList);
-      const success = await copyToClipboard(text);
-      if (success) {
-        setShareStatus('¡Carta de cafés copiada al portapapeles!');
-        if (showToast) showToast('Carta de cafés copiada en formato texto.', { type: 'success' });
-      }
-    } else {
-      const text = `☕ *${batch.name}* (${batch.roaster || 'Specialty'})\n` +
-        `🌍 ${batch.origin || 'Origen'} • ${batch.altitude || ''}\n` +
-        `🌾 ${batch.variety || ''} • Proceso: ${batch.process || 'Lavado'}\n` +
-        `✨ Notas: ${batch.roaster_notes || 'Café de Especialidad'}\n` +
-        (shareIncludeRecipe ? `\n🧾 *Receta:* ${method} • Dosis: ${doseInG}g • Ratio 1:${ratioVal} • Molienda: ${getGrindString()} • Temp: ${waterTemp}°C` : '');
-      const success = await copyToClipboard(text);
-      if (success) {
-        setShareStatus('Ficha copiada al portapapeles');
-        if (showToast) showToast('Ficha copiada.', { type: 'success' });
-      }
+    const text = `☕ *${batch.name}* (${batch.roaster || 'Specialty'})\n` +
+      `🌍 ${batch.origin || 'Origen'} • ${batch.altitude || ''}\n` +
+      `🌾 ${batch.variety || ''} • Proceso: ${batch.process || 'Lavado'}\n` +
+      `✨ Notas: ${batch.roaster_notes || 'Café de Especialidad'}\n` +
+      (shareIncludeRecipe ? `\n🧾 *Receta:* ${method} • Dosis: ${doseInG}g • Ratio 1:${ratioVal} • Molienda: ${getGrindString()} • Temp: ${waterTemp}°C` : '');
+    const success = await copyToClipboard(text);
+    if (success) {
+      setShareStatus('Ficha copiada al portapapeles');
+      if (showToast) showToast('Ficha copiada.', { type: 'success' });
     }
   };
 
@@ -413,10 +366,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     setShareStatus('Compartiendo...');
 
     const safeName = (batch.name || 'cafe').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const filename = shareScope === 'menu'
-      ? `Carta_Cafes_BeanTag_${Date.now()}.png`
-      : `${safeName}_ficha.png`;
-    const title = shareScope === 'menu' ? 'Carta de Cafés • BeanTag' : `Ficha de ${batch.name || 'BeanTag'}`;
+    const filename = `${safeName}_ficha.png`;
+    const title = `Ficha de ${batch.name || 'BeanTag'}`;
 
     try {
       const how = await shareImageNative(shareImage, { filename, title });
@@ -436,6 +387,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiRecommendation, setAiRecommendation] = useState(null);
+  const [aiAppliedSummary, setAiAppliedSummary] = useState(null);
   const [cupStyle, setCupStyle] = useState('balanced'); // 'clarity' | 'balanced' | 'body'
   const [brewMode, setBrewMode] = useState('hot'); // 'hot' | 'iced'
   const [showRecipeList, setShowRecipeList] = useState(false);
@@ -487,6 +439,126 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     setAiLoading(false);
   };
 
+  const applyAiRecommendationToForm = (rec) => {
+    if (!rec) return;
+
+    const recMethod = String(rec.method || '').toLowerCase();
+    let targetMethod = method;
+    if (recMethod.includes('switch')) targetMethod = 'Hario Switch';
+    else if (recMethod.includes('kalita')) targetMethod = 'Kalita Wave';
+    else if (recMethod.includes('origami')) targetMethod = 'Origami';
+    else if (recMethod.includes('chemex')) targetMethod = 'Chemex';
+    else if (recMethod.includes('moka')) targetMethod = 'Moka Italiana';
+    else if (recMethod.includes('goteo') || recMethod.includes('drip')) targetMethod = 'Cafetera de Goteo';
+    else if (recMethod.includes('v60') || recMethod.includes('filtrado')) targetMethod = 'V60 (Filtrado)';
+    else if (recMethod.includes('espresso') || recMethod.includes('expresso')) targetMethod = 'Espresso';
+    else if (recMethod.includes('go')) targetMethod = 'AeroPress Go';
+    else if (recMethod.includes('aero') || recMethod.includes('press')) targetMethod = 'AeroPress';
+    else if (recMethod.includes('prensa') || recMethod.includes('francesa')) targetMethod = 'Prensa Francesa';
+    else if (recMethod.includes('pulsar')) targetMethod = 'NextLevel Pulsar Mini';
+    setMethod(targetMethod);
+
+    if (rec.ratio && rec.ratio.includes('1:')) {
+      const ratioMatch = rec.ratio.match(/1:([0-9.]+)/);
+      if (ratioMatch) setRatioVal(parseFloat(ratioMatch[1]) || 15.0);
+    }
+
+    if (rec.temperature) setWaterTemp(parseInt(rec.temperature) || 93);
+    if (rec.brew_time) setBrewTime(rec.brew_time);
+
+    if (rec.jmax_rot !== undefined && rec.jmax_rot !== null) setJmaxRot(parseInt(rec.jmax_rot) || 0);
+    if (rec.jmax_num !== undefined && rec.jmax_num !== null) setJmaxNum(parseInt(rec.jmax_num) || 0);
+    if (rec.jmax_click !== undefined && rec.jmax_click !== null) setJmaxClick(parseInt(rec.jmax_click) || 0);
+
+    if (rec.grinders?.k_ultra) {
+      const match = String(rec.grinders.k_ultra).match(/(\d+(?:\.\d+)?)/);
+      if (match) setKUltraDial(parseFloat(match[1]) || 9.0);
+    }
+    if (rec.grinders?.ode_gen2) {
+      const odeClean = String(rec.grinders.ode_gen2).replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '');
+      const match = odeClean.match(/(\d+(?:\.\d+)?)/);
+      if (match) setOdeDial(parseFloat(match[1]) || 5.0);
+    }
+    const femoVal = rec.grinders?.femobook_a2 || rec.grinders?.femobook;
+    if (femoVal) {
+      const match = String(femoVal).match(/(\d+)\s*clic/i) || String(femoVal).match(/(\d+)/);
+      if (match) setFemobookClicks(parseInt(match[1]) || 60);
+    }
+    if (rec.grinders?.comandante) {
+      const match = String(rec.grinders.comandante).match(/(\d+)/);
+      if (match) setComandanteClicks(parseInt(match[1]) || 24);
+    }
+    const kingVal = rec.grinders?.kingrinder_k6 || rec.grinders?.kingrinder;
+    if (kingVal) {
+      const match = String(kingVal).match(/(\d+)\s*clic/i) || String(kingVal).match(/(\d+)/);
+      if (match) setKingrinderClicks(parseInt(match[1]) || 90);
+    }
+    if (rec.grinders?.timemore) {
+      const match = String(rec.grinders.timemore).match(/(\d+)\s*clic/i) || String(rec.grinders.timemore).match(/(\d+)/);
+      if (match) setTimemoreClicks(parseInt(match[1]) || 18);
+    }
+    if (rec.grinders?.baratza) {
+      const barClean = String(rec.grinders.baratza).replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '');
+      const match = barClean.match(/(\d+)/) || String(rec.grinders.baratza).match(/(\d+)/);
+      if (match) setBaratzaStep(parseInt(match[1], 10) || 15);
+    }
+
+    if (rec.active_grinder_dial?.grinder_id) {
+      const gId = rec.active_grinder_dial.grinder_id;
+      if (gId === 'femobook_a2' || gId === 'femobook') setGrinderType('femobook');
+      else if (gId === 'kingrinder_k6' || gId === 'kingrinder') setGrinderType('kingrinder');
+      else if (GRINDERS.some(g => g.id === gId)) setGrinderType(gId);
+    }
+
+    if (rec.notes) {
+      setNotes(prev => {
+        const cleanPrev = prev.replace(/\[Receta IA:.*?\]/g, '').trim();
+        let runningW = 0;
+        const pourSummary = rec.pours && rec.pours.length > 0
+          ? ` | Vertidos: ${rec.pours.map(p => {
+              const stepW = parseFloat(p.water_g || p.water) || 0;
+              const totalW = p.total_water_g !== undefined ? parseFloat(p.total_water_g) : (runningW + stepW);
+              runningW = totalW;
+              return `${p.label} (+${stepW}g → Acum: ${totalW}g)`;
+            }).join(' → ')}`
+          : '';
+        return `[Receta IA: ${rec.notes}${pourSummary}] ${cleanPrev}`.trim();
+      });
+    }
+
+    baseDoseRef.current = doseInG;
+    baseGrinderRef.current = {
+      jmax: {
+        rot: rec.jmax_rot !== undefined ? (parseInt(rec.jmax_rot) || 0) : jmaxRot,
+        num: rec.jmax_num !== undefined ? (parseInt(rec.jmax_num) || 0) : jmaxNum,
+        click: rec.jmax_click !== undefined ? (parseInt(rec.jmax_click) || 0) : jmaxClick
+      },
+      k_ultra: rec.grinders?.k_ultra ? (parseFloat(String(rec.grinders.k_ultra).replace(/^.*?(?:1Zpresso\s*)?K-Ultra:?\s*/i, '').match(/(\d+(?:\.\d+)?)/)?.[1]) || kUltraDial) : kUltraDial,
+      ode_gen2: rec.grinders?.ode_gen2 ? (parseFloat(String(rec.grinders.ode_gen2).replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '').match(/(\d+(?:\.\d+)?)/)?.[1]) || odeDial) : odeDial,
+      femobook: femoVal ? (parseInt(String(femoVal).match(/(\d+)/)?.[1]) || femobookClicks) : femobookClicks,
+      comandante: rec.grinders?.comandante ? (parseInt(String(rec.grinders.comandante).match(/(\d+)/)?.[1]) || comandanteClicks) : comandanteClicks,
+      kingrinder: kingVal ? (parseInt(String(kingVal).match(/(\d+)/)?.[1]) || kingrinderClicks) : kingrinderClicks,
+      timemore: rec.grinders?.timemore ? (parseInt(String(rec.grinders.timemore).match(/(\d+)/)?.[1]) || timemoreClicks) : timemoreClicks,
+      baratza: rec.grinders?.baratza ? (parseInt(String(rec.grinders.baratza).replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '').match(/(\d+)/)?.[1]) || baratzaStep) : baratzaStep
+    };
+    setDoseAdjustmentFeedback(null);
+
+    if (Array.isArray(rec.pours) && rec.pours.length > 0) {
+      setAppliedAiPours({ method: rec.method || targetMethod, pours: rec.pours });
+    }
+    setAiAppliedSummary({
+      method: rec.method || targetMethod,
+      model: rec._source === 'barista_fallback' ? 'Barista Local' : (rec._model || 'Barista IA'),
+      ratio: rec.ratio || `1:${ratioVal}`,
+      temp: parseInt(rec.temperature) || waterTemp,
+      time: rec.brew_time || brewTime,
+      brew_mode: rec.brew_mode || 'hot',
+      ice_g: rec.ice_g ?? null,
+      hot_water_g: rec.hot_water_g ?? null
+    });
+    setAiRecommendation(null);
+  };
+
   const handleAiRecommend = async (overrideStyle = null, overrideMode = null, forceRefresh = false) => {
     if (!batch) return;
     const styleToUse = typeof overrideStyle === 'string' ? overrideStyle : cupStyle;
@@ -513,7 +585,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       const cached = getCachedRecipe(cacheKey);
       if (cached) {
         setAiError('');
-        setAiRecommendation(cached);
+        applyAiRecommendationToForm(cached);
+        if (showToast) showToast(`Receta IA aplicada (${cached.ratio || ''})`.trim(), { type: 'success', duration: 2400 });
         return;
       }
     }
@@ -567,7 +640,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       });
       if (controller.signal.aborted) return;
       setCachedRecipe(cacheKey, data, batch.id);
-      setAiRecommendation(data);
+      applyAiRecommendationToForm(data);
+      if (showToast) showToast('Receta IA aplicada al formulario y lista en Empezar.', { type: 'success', duration: 2600 });
     } catch (err) {
       if (err?.isAbort) return;
       const msg = err?.message || 'No se pudo obtener la recomendación IA.';
@@ -579,156 +653,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
         setAiLoading(false);
       }
     }
-  };
-
-  const handleApplyAiRecipe = () => {
-    if (!aiRecommendation) return;
-    
-    const recMethod = aiRecommendation.method.toLowerCase();
-    if (recMethod.includes('switch')) {
-      setMethod('Hario Switch');
-    } else if (recMethod.includes('kalita')) {
-      setMethod('Kalita Wave');
-    } else if (recMethod.includes('origami')) {
-      setMethod('Origami');
-    } else if (recMethod.includes('chemex')) {
-      setMethod('Chemex');
-    } else if (recMethod.includes('moka')) {
-      setMethod('Moka Italiana');
-    } else if (recMethod.includes('goteo') || recMethod.includes('drip')) {
-      setMethod('Cafetera de Goteo');
-    } else if (recMethod.includes('v60') || recMethod.includes('filtrado')) {
-      setMethod('V60 (Filtrado)');
-    } else if (recMethod.includes('espresso') || recMethod.includes('expresso')) {
-      setMethod('Espresso');
-    } else if (recMethod.includes('go')) {
-      setMethod('AeroPress Go');
-    } else if (recMethod.includes('aero') || recMethod.includes('press')) {
-      setMethod('AeroPress');
-    } else if (recMethod.includes('prensa') || recMethod.includes('francesa')) {
-      setMethod('Prensa Francesa');
-    } else if (recMethod.includes('pulsar')) {
-      setMethod('NextLevel Pulsar Mini');
-    }
-
-    if (aiRecommendation.ratio && aiRecommendation.ratio.includes('1:')) {
-      const ratioMatch = aiRecommendation.ratio.match(/1:([0-9.]+)/);
-      if (ratioMatch) {
-        setRatioVal(parseFloat(ratioMatch[1]) || 15.0);
-      }
-    }
-
-    if (aiRecommendation.temperature) {
-      setWaterTemp(parseInt(aiRecommendation.temperature) || 93);
-    }
-
-    if (aiRecommendation.brew_time) {
-      setBrewTime(aiRecommendation.brew_time);
-    }
-
-    // Extract J-Max
-    if (aiRecommendation.jmax_rot !== undefined && aiRecommendation.jmax_rot !== null) {
-      setJmaxRot(parseInt(aiRecommendation.jmax_rot) || 0);
-    }
-    if (aiRecommendation.jmax_num !== undefined && aiRecommendation.jmax_num !== null) {
-      setJmaxNum(parseInt(aiRecommendation.jmax_num) || 0);
-    }
-    if (aiRecommendation.jmax_click !== undefined && aiRecommendation.jmax_click !== null) {
-      setJmaxClick(parseInt(aiRecommendation.jmax_click) || 0);
-    }
-
-    // Extract K-Ultra dial
-    if (aiRecommendation.grinders?.k_ultra) {
-      const match = String(aiRecommendation.grinders.k_ultra).match(/(\d+(?:\.\d+)?)/);
-      if (match) setKUltraDial(parseFloat(match[1]) || 9.0);
-    }
-
-    // Extract Ode Gen 2 dial
-    if (aiRecommendation.grinders?.ode_gen2) {
-      const odeClean = String(aiRecommendation.grinders.ode_gen2).replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '');
-      const match = odeClean.match(/(\d+(?:\.\d+)?)/);
-      if (match) setOdeDial(parseFloat(match[1]) || 5.0);
-    }
-
-    // Extract Femobook A2 clicks
-    const femoVal = aiRecommendation.grinders?.femobook_a2 || aiRecommendation.grinders?.femobook;
-    if (femoVal) {
-      const match = String(femoVal).match(/(\d+)\s*clic/i) || String(femoVal).match(/(\d+)/);
-      if (match) setFemobookClicks(parseInt(match[1]) || 60);
-    }
-
-    // Extract Comandante clicks
-    if (aiRecommendation.grinders?.comandante) {
-      const match = String(aiRecommendation.grinders.comandante).match(/(\d+)/);
-      if (match) setComandanteClicks(parseInt(match[1]) || 24);
-    }
-
-    // Extract Kingrinder K6 clicks
-    const kingVal = aiRecommendation.grinders?.kingrinder_k6 || aiRecommendation.grinders?.kingrinder;
-    if (kingVal) {
-      const match = String(kingVal).match(/(\d+)\s*clic/i) || String(kingVal).match(/(\d+)/);
-      if (match) setKingrinderClicks(parseInt(match[1]) || 90);
-    }
-
-    // Extract Timemore clicks
-    if (aiRecommendation.grinders?.timemore) {
-      const match = String(aiRecommendation.grinders.timemore).match(/(\d+)\s*clic/i) || String(aiRecommendation.grinders.timemore).match(/(\d+)/);
-      if (match) setTimemoreClicks(parseInt(match[1]) || 18);
-    }
-
-    // Extract Baratza step
-    if (aiRecommendation.grinders?.baratza) {
-      const barClean = String(aiRecommendation.grinders.baratza).replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '');
-      const match = barClean.match(/(\d+)/) || String(aiRecommendation.grinders.baratza).match(/(\d+)/);
-      if (match) setBaratzaStep(parseInt(match[1], 10) || 15);
-    }
-
-    // Switch active grinder view if recommended
-    if (aiRecommendation.active_grinder_dial?.grinder_id) {
-      const gId = aiRecommendation.active_grinder_dial.grinder_id;
-      if (gId === 'femobook_a2' || gId === 'femobook') setGrinderType('femobook');
-      else if (gId === 'kingrinder_k6' || gId === 'kingrinder') setGrinderType('kingrinder');
-      else if (GRINDERS.some(g => g.id === gId)) setGrinderType(gId);
-    }
-
-    if (aiRecommendation.notes) {
-      setNotes(prev => {
-        const cleanPrev = prev.replace(/\[Receta IA:.*?\]/g, '').trim();
-        let runningW = 0;
-        const pourSummary = aiRecommendation.pours && aiRecommendation.pours.length > 0 
-          ? ` | Vertidos: ${aiRecommendation.pours.map(p => {
-              const stepW = parseFloat(p.water_g || p.water) || 0;
-              const totalW = p.total_water_g !== undefined ? parseFloat(p.total_water_g) : (runningW + stepW);
-              runningW = totalW;
-              return `${p.label} (+${stepW}g → Acum: ${totalW}g)`;
-            }).join(' → ')}`
-          : '';
-        return `[Receta IA: ${aiRecommendation.notes}${pourSummary}] ${cleanPrev}`.trim();
-      });
-    }
-
-    baseDoseRef.current = doseInG;
-    baseGrinderRef.current = {
-      jmax: {
-        rot: aiRecommendation.jmax_rot !== undefined ? (parseInt(aiRecommendation.jmax_rot) || 0) : jmaxRot,
-        num: aiRecommendation.jmax_num !== undefined ? (parseInt(aiRecommendation.jmax_num) || 0) : jmaxNum,
-        click: aiRecommendation.jmax_click !== undefined ? (parseInt(aiRecommendation.jmax_click) || 0) : jmaxClick
-      },
-      k_ultra: aiRecommendation.grinders?.k_ultra ? (parseFloat(String(aiRecommendation.grinders.k_ultra).replace(/^.*?(?:1Zpresso\s*)?K-Ultra:?\s*/i, '').match(/(\d+(?:\.\d+)?)/)?.[1]) || kUltraDial) : kUltraDial,
-      ode_gen2: aiRecommendation.grinders?.ode_gen2 ? (parseFloat(String(aiRecommendation.grinders.ode_gen2).replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '').match(/(\d+(?:\.\d+)?)/)?.[1]) || odeDial) : odeDial,
-      femobook: femoVal ? (parseInt(String(femoVal).match(/(\d+)/)?.[1]) || femobookClicks) : femobookClicks,
-      comandante: aiRecommendation.grinders?.comandante ? (parseInt(String(aiRecommendation.grinders.comandante).match(/(\d+)/)?.[1]) || comandanteClicks) : comandanteClicks,
-      kingrinder: kingVal ? (parseInt(String(kingVal).match(/(\d+)/)?.[1]) || kingrinderClicks) : kingrinderClicks,
-      timemore: aiRecommendation.grinders?.timemore ? (parseInt(String(aiRecommendation.grinders.timemore).match(/(\d+)/)?.[1]) || timemoreClicks) : timemoreClicks,
-      baratza: aiRecommendation.grinders?.baratza ? (parseInt(String(aiRecommendation.grinders.baratza).replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '').match(/(\d+)/)?.[1]) || baratzaStep) : baratzaStep
-    };
-    setDoseAdjustmentFeedback(null);
-
-    if (Array.isArray(aiRecommendation.pours) && aiRecommendation.pours.length > 0) {
-      setAppliedAiPours({ method: aiRecommendation.method || method, pours: aiRecommendation.pours });
-    }
-    setAiRecommendation(null);
-    if (showToast) showToast('Receta IA aplicada al formulario (pasos guardados para el cronómetro).', { type: 'success', duration: 2800 });
   };
 
   const [selectedFamousRecipe, setSelectedFamousRecipe] = useState(null);
@@ -999,17 +923,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
         rack_slots: Array.isArray(data?.rack_slots) ? data.rack_slots : prev.rack_slots
       }));
     }, { preferredRackId: selectedPullRackId });
-  };
-
-  const handleCopyRecipeLink = async (rec) => {
-    if (!batch?.id || !rec?.id) return;
-    const url = `${window.location.origin}/beantag/?batch=${encodeURIComponent(batch.id)}&recipe=${encodeURIComponent(rec.id)}`;
-    const ok = await copyToClipboard(url);
-    if (ok && showToast) {
-      showToast('Enlace de receta copiado', { type: 'success', duration: 2400 });
-    } else if (showToast) {
-      showToast(url, { type: 'info', duration: 4000 });
-    }
   };
 
   const handleLoadRecipeToForm = (rec) => {
@@ -1364,9 +1277,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       temperature: `${waterTemp}°C`,
       brew_time: brewTime,
       grind: getGrindString(),
-      pours: (aiRecommendation?.method === method && Array.isArray(aiRecommendation?.pours))
-        ? aiRecommendation.pours
-        : (appliedAiPours?.method === method && Array.isArray(appliedAiPours?.pours) ? appliedAiPours.pours : []),
+      brew_mode: aiAppliedSummary?.method === method ? aiAppliedSummary.brew_mode : brewMode,
+      ice_g: aiAppliedSummary?.method === method ? aiAppliedSummary.ice_g : null,
+      hot_water_g: aiAppliedSummary?.method === method ? aiAppliedSummary.hot_water_g : null,
+      pours: (appliedAiPours?.method === method && Array.isArray(appliedAiPours?.pours)) ? appliedAiPours.pours : [],
       active_grinder_dial: {
         grinder_id: grinderType,
         dial: getGrindString()
@@ -1607,7 +1521,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
   const brewBarMethod = String(method || '').replace(/\s*\(.*\)\s*$/, '').replace(/^NextLevel\s+/i, '');
   return (
     <div style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', paddingBottom: '96px' }}>
-      {/* Top Header - Row 1: Back Navigation + Compact iOS App handoff */}
+      {/* Top Header - Row 1: Back Navigation */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
         <button 
           type="button"
@@ -1618,48 +1532,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
           <ArrowLeft size={16} strokeWidth={2.5} />
           <span>Volver</span>
         </button>
-        {currentUser && isIosBrowser && appDeepLinkUrl && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <label
-              title="Intentar abrir automáticamente en la app BeanTag al escanear desde Safari"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                fontSize: '11.5px',
-                fontWeight: 600,
-                color: 'var(--ink-muted)',
-                cursor: 'pointer',
-                userSelect: 'none'
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={autoOpenApp}
-                onChange={(e) => toggleAutoOpenApp(e.target.checked)}
-                style={{ accentColor: 'var(--accent)', margin: 0, width: '15px', height: '15px' }}
-              />
-              <span>Auto</span>
-            </label>
-            <a
-              href={appDeepLinkUrl}
-              className="btn-candy primary"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '7px 13px',
-                margin: 0,
-                fontSize: '12px',
-                fontWeight: 700,
-                textDecoration: 'none'
-              }}
-            >
-              <Nfc size={14} aria-hidden="true" />
-              <span>Abrir en App</span>
-            </a>
-          </div>
-        )}
       </div>
 
       {/* Modo Carta de Barra (Invitado NFC cálido) */}
@@ -1787,7 +1659,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="barista-btn-primary"
+              className="barista-btn-secondary"
               style={{ flex: 1, minWidth: '130px', minHeight: '44px', fontSize: '12.5px', margin: 0 }}
               onClick={() => handleStartBrewGuide(officialRecipe)}
             >
@@ -1795,26 +1667,14 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
               <span>Preparar</span>
             </button>
             {isOwner ? (
-              <>
-                <button
-                  type="button"
-                  className="barista-btn-secondary"
-                  style={{ minHeight: '44px', padding: '0 14px', fontSize: '12.5px', margin: 0 }}
-                  onClick={() => handleLoadRecipeToForm(officialRecipe)}
-                >
-                  <span>Cargar en editor</span>
-                </button>
-                <button
-                  type="button"
-                  className="barista-btn-secondary"
-                  style={{ minHeight: '44px', padding: '0 12px', fontSize: '12.5px', margin: 0 }}
-                  onClick={() => handleCopyRecipeLink(officialRecipe)}
-                  aria-label="Copiar enlace directo a receta oficial"
-                >
-                  <Link2 size={14} aria-hidden="true" />
-                  <span>Enlace</span>
-                </button>
-              </>
+              <button
+                type="button"
+                className="barista-btn-secondary"
+                style={{ minHeight: '44px', padding: '0 14px', fontSize: '12.5px', margin: 0 }}
+                onClick={() => handleLoadRecipeToForm(officialRecipe)}
+              >
+                <span>Cargar en editor</span>
+              </button>
             ) : (
               <>
                 <button
@@ -1829,16 +1689,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
                   }}
                 >
                   <span>Adaptar a mi molino</span>
-                </button>
-                <button
-                  type="button"
-                  className="barista-btn-secondary"
-                  style={{ minHeight: '44px', padding: '0 12px', fontSize: '12.5px', margin: 0 }}
-                  onClick={() => handleCopyRecipeLink(officialRecipe)}
-                  aria-label="Copiar enlace directo a receta"
-                >
-                  <Link2 size={14} aria-hidden="true" />
-                  <span>Enlace</span>
                 </button>
                 <button
                   type="button"
@@ -1913,26 +1763,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
                         <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {rec.grind || 'Sin molienda'}{rec.brew_time ? ` · ${rec.brew_time}` : ''}
                         </div>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Copiar enlace directo a receta"
-                        onClick={() => handleCopyRecipeLink(rec)}
-                        style={{
-                          minWidth: '44px',
-                          minHeight: '44px',
-                          borderRadius: 'var(--r-pill)',
-                          border: '1px solid var(--line)',
-                          background: 'var(--surface)',
-                          color: 'var(--ink-muted)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer',
-                          flexShrink: 0
-                        }}
-                      >
-                        <Link2 size={15} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -2041,7 +1871,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
               </div>
             </div>
 
-            {isOwner && (batch.remaining_doses > 0 || placedCount > 0) && (
+            {isOwner && rackGroups.length !== 1 && (batch.remaining_doses > 0 || placedCount > 0) && (
               <button
                 type="button"
                 className="barista-btn-secondary"
@@ -2075,110 +1905,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       {(
         <div ref={brewFormRef} className="animate-entrance">
           <form onSubmit={handleRecipeSubmit}>
-            {/* ⚖️ Timemore Dot BLE Smart Scale Bar (hidden when BLE unsupported & disconnected or non-expert) */}
-            {(scale.connected || (expertMode && scale.isSupported)) && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '8px',
-                padding: scale.connected ? '9px 12px' : '4px 2px',
-                marginBottom: '12px',
-                borderRadius: 'var(--r-control)',
-                background: scale.connected ? 'var(--ok-bg)' : 'transparent',
-                border: scale.connected ? '1.5px solid var(--ok)' : 'none',
-                fontSize: '12px'
-              }}
-            >
-              {scale.connected ? (
-                <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <Scale size={15} style={{ color: 'var(--ok)' }} />
-                    <strong style={{ color: 'var(--ink)' }}>{scale.deviceName || 'Timemore Dot'}</strong>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>
-                      {Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'} g
-                    </span>
-                    {scale.battery !== null && (
-                      <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '11px', color: 'var(--ink-muted)' }}>
-                        {scale.battery}%
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <button
-                      type="button"
-                      onClick={() => scale.tare()}
-                      style={{
-                        minHeight: '44px',
-                        padding: '0 14px',
-                        borderRadius: 'var(--r-pill)',
-                        border: '1px solid var(--border-color)',
-                        background: 'var(--bg-card)',
-                        color: 'var(--ink)',
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Tarar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (scale.weightG >= 1) {
-                          handleDoseChange(scale.weightG);
-                          if (showToast) showToast(`Dosis fijada en ${scale.weightG.toFixed(1)} g desde Timemore Dot`, { type: 'success' });
-                        } else if (showToast) {
-                          showToast('Coloca los granos en la balanza (> 1 g) para capturar la dosis.', { type: 'info' });
-                        }
-                      }}
-                      style={{
-                        minHeight: '44px',
-                        padding: '0 14px',
-                        borderRadius: 'var(--r-pill)',
-                        border: 'none',
-                        background: 'var(--color-crimson)',
-                        color: 'var(--on-accent)',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Usar peso como dosis
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--ink-muted)' }}>
-                    <Scale size={14} />
-                    <span>Balanza Bluetooth (Timemore Dot)</span>
-                  </span>
-                  <button
-                    type="button"
-                    disabled={scale.connecting}
-                    onClick={() => scale.connect().catch((err) => { if (showToast && err?.message) showToast(err.message, { type: 'error', duration: 4500 }); })}
-                    style={{
-                      minHeight: '44px',
-                      background: 'transparent',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: 'var(--r-pill)',
-                      padding: '0 14px',
-                      color: 'var(--accent)',
-                      fontWeight: 700,
-                      fontSize: '12px',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {scale.connecting ? 'Conectando…' : 'Conectar balanza'}
-                  </button>
-                </>
-              )}
-            </div>
-            )}
             {doseAlreadyConsumed && (
               <div
                 role="status"
@@ -2295,259 +2021,100 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
               doseAdjustmentFeedback={doseAdjustmentFeedback ? getDoseFeedbackForGrinder(doseAdjustmentFeedback, grinderType)?.deltaText : null}
             />
 
-            {/* Receta Recomendada por IA (compact button + cup style selector when idle, full card when active) */}
-            {!aiRecommendation ? (
-              <div style={{ marginBottom: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--ink-muted)' }}>Perfil IA</span>
-                  <div style={{ display: 'inline-flex', gap: '5px' }} role="radiogroup" aria-label="Perfil de taza para la receta IA">
-                    {[
-                      { id: 'clarity', label: 'Claridad' },
-                      { id: 'balanced', label: 'Balance' },
-                      { id: 'body', label: 'Cuerpo' }
-                    ].map((opt) => {
-                      const active = cupStyle === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => setCupStyle(opt.id)}
-                          style={{
-                            minHeight: '44px',
-                            padding: '0 12px',
-                            borderRadius: 'var(--r-pill)',
-                            border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                            background: active ? 'var(--accent-bg)' : 'var(--surface)',
-                            color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
-                            fontSize: '12px',
-                            fontWeight: active ? 700 : 500,
-                            cursor: 'pointer'
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                {method !== 'Espresso' && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Snowflake size={13} aria-hidden="true" />
-                      <span>Servicio</span>
-                    </span>
-                    <div style={{ display: 'inline-flex', gap: '5px' }} role="radiogroup" aria-label="Modo de extracción caliente o con hielo">
-                      {[
-                        { id: 'hot', label: 'Caliente' },
-                        { id: 'iced', label: 'Flash Brew (Hielo)' }
-                      ].map((opt) => {
-                        const active = brewMode === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => setBrewMode(opt.id)}
-                            style={{
-                              minHeight: '44px',
-                              padding: '0 12px',
-                              borderRadius: 'var(--r-pill)',
-                              border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                              background: active ? 'var(--accent-bg)' : 'var(--surface)',
-                              color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
-                              fontSize: '12px',
-                              fontWeight: active ? 700 : 500,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="btn-candy secondary"
-                  onClick={() => handleAiRecommend()}
-                  disabled={aiLoading}
-                  style={{ width: '100%', padding: '10px 12px', fontSize: '12.5px', minHeight: '44px', margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
-                >
-                  <Sparkles size={15} color="var(--barista-accent-honey)" />
-                  <span>{aiLoading ? `Diseñando receta IA (${method})…` : `Diseñar Receta IA (${method})`}</span>
-                </button>
-                <AiBrewLoader
-                  loading={aiLoading}
-                  method={method}
-                  error={aiError}
-                  onCancel={handleCancelAiRecommend}
-                  onRetry={() => handleAiRecommend(null, null, true)}
-                  onUseChampion={() => {
-                    const mKey = String(method || '').toLowerCase().split(' ')[0];
-                    const match = FAMOUS_RECIPES.find(f => String(f.method || '').toLowerCase().includes(mKey)) || FAMOUS_RECIPES[0];
-                    if (match) handleApplyFamousRecipe(match);
-                    setAiError('');
-                  }}
-                />
-              </div>
-            ) : (
-            <div className="candy-card static" style={{ marginBottom: '16px', padding: '14px 12px', backgroundColor: 'var(--bg-card)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
-                  <span style={{ fontWeight: '700', fontSize: '12px', textTransform: 'uppercase', fontFamily: 'var(--font-heading)' }}>
-                    Asistencia IA Barista ({method})
-                  </span>
-                </div>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                  {[
-                    { id: 'clarity', label: 'Claridad' },
-                    { id: 'balanced', label: 'Balance' },
-                    { id: 'body', label: 'Cuerpo' }
-                  ].map((opt) => {
-                    const active = cupStyle === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={aiLoading}
-                        onClick={() => { setCupStyle(opt.id); handleAiRecommend(opt.id); }}
-                        style={{
-                          minHeight: '44px',
-                          padding: '0 10px',
-                          borderRadius: 'var(--r-pill)',
-                          border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                          background: active ? 'var(--accent-bg)' : 'var(--surface)',
-                          color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
-                          fontSize: '11.5px',
-                          fontWeight: active ? 700 : 500,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
+            {/* Receta Recomendada por IA (.bt-seg + aplica directo al formulario) */}
+            <div style={{ marginBottom: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="bt-seg" role="radiogroup" aria-label="Perfil de taza para la receta IA">
+                {[
+                  { id: 'clarity', label: 'Claridad' },
+                  { id: 'balanced', label: 'Balance' },
+                  { id: 'body', label: 'Cuerpo' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={cupStyle === opt.id}
+                    className={`bt-seg-btn${cupStyle === opt.id ? ' is-active' : ''}`}
+                    onClick={() => setCupStyle(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
 
-              {(aiLoading || aiError) && (
-                <AiBrewLoader
-                  loading={aiLoading}
-                  method={method}
-                  error={aiError}
-                  onCancel={handleCancelAiRecommend}
-                  onRetry={() => handleAiRecommend(null, null, true)}
-                  onUseChampion={() => {
-                    const mKey = String(method || '').toLowerCase().split(' ')[0];
-                    const match = FAMOUS_RECIPES.find(f => String(f.method || '').toLowerCase().includes(mKey)) || FAMOUS_RECIPES[0];
-                    if (match) handleApplyFamousRecipe(match);
-                    setAiError('');
-                  }}
-                />
+              {method !== 'Espresso' && (
+                <div className="bt-seg" role="radiogroup" aria-label="Modo de extracción caliente o con hielo">
+                  {[
+                    { id: 'hot', label: 'Caliente' },
+                    { id: 'iced', label: 'Con hielo', iced: true }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={brewMode === opt.id}
+                      className={`bt-seg-btn${brewMode === opt.id ? ' is-active' : ''}`}
+                      onClick={() => setBrewMode(opt.id)}
+                    >
+                      {opt.iced && <Snowflake size={13} aria-hidden="true" />}
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
               )}
 
-              <div style={{ marginTop: '12px', padding: '12px', backgroundColor: 'var(--bg-canvas)', border: '1px solid var(--line)', borderRadius: 'var(--r-control)', display: 'flex', flexDirection: 'column', gap: '10px', opacity: aiLoading ? 0.55 : 1, transition: 'opacity 180ms ease' }}>
-                  {/* Badges de Parámetros Clave */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', textAlign: 'center' }}>
-                    <div style={{ background: 'var(--bg-card)', padding: '8px 6px', borderRadius: 'var(--r-control)', border: '1px solid var(--line)' }}>
-                      <div style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>Ratio / Agua</div>
-                      <strong style={{ fontSize: '12.5px', fontFamily: 'var(--font-data)', color: 'var(--accent-text)' }}>{aiRecommendation.ratio} ({aiRecommendation.water_total_g || Math.round(doseInG * 15)}g)</strong>
-                    </div>
-                    <div style={{ background: 'var(--bg-card)', padding: '8px 6px', borderRadius: 'var(--r-control)', border: '1px solid var(--line)' }}>
-                      <div style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>Temp</div>
-                      <strong style={{ fontSize: '12.5px', fontFamily: 'var(--font-data)' }}>{String(aiRecommendation.temperature || 93).replace(/°C/i, '')}°C</strong>
-                    </div>
-                    <div style={{ background: 'var(--bg-card)', padding: '8px 6px', borderRadius: 'var(--r-control)', border: '1px solid var(--line)' }}>
-                      <div style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>Tiempo</div>
-                      <strong style={{ fontSize: '12.5px', fontFamily: 'var(--font-data)' }}>{aiRecommendation.brew_time}</strong>
-                    </div>
-                  </div>
+              <button
+                type="button"
+                className="btn-candy secondary"
+                onClick={() => handleAiRecommend()}
+                disabled={aiLoading}
+                style={{ width: '100%', padding: '10px 12px', fontSize: '12.5px', minHeight: '44px', margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
+              >
+                <Sparkles size={15} color="var(--barista-accent-honey)" />
+                <span>{aiLoading ? `Calibrando (${method})…` : `Calibrar con IA (${method})`}</span>
+              </button>
 
-                  {/* Chips resumen multivariable */}
-                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', fontSize: '11.5px' }}>
-                    {aiRecommendation.brew_mode === 'iced' && aiRecommendation.ice_g && (
-                      <span style={{ background: 'var(--cryo-bg)', color: 'var(--cryo-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                        <Snowflake size={10} /> {aiRecommendation.ice_g}g hielo + {aiRecommendation.hot_water_g}g agua
-                      </span>
-                    )}
-                    {aiRecommendation.is_frozen && <span style={{ background: 'var(--cryo-bg)', color: 'var(--cryo-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>Frozen Dosing (-18°C)</span>}
-                    {aiRecommendation.days_since_roast !== null && <span style={{ background: 'var(--accent-bg)', color: 'var(--accent-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Timer size={10} /> Día {aiRecommendation.days_since_roast}</span>}
-                    {aiRecommendation.water_profile && <span style={{ background: 'var(--cryo-bg)', color: 'var(--cryo-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Droplet size={10} /> {aiRecommendation.water_profile}</span>}
-                    {aiRecommendation.active_grinder_dial && <span style={{ background: 'var(--accent-bg)', color: 'var(--accent-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}><SlidersHorizontal size={10} /> {aiRecommendation.active_grinder_dial.grinder_name}: {aiRecommendation.active_grinder_dial.dial}</span>}
-                    {aiRecommendation._source === 'groq' && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--ok-bg)', color: 'var(--ok-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
-                        <Sparkles size={11} />
-                        <span>{aiRecommendation._model || 'Barista IA'} · Física & Historial</span>
-                      </span>
-                    )}
-                    {(aiRecommendation._source === 'gemini' || aiRecommendation._source === 'gemini_ai') && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--ok-bg)', color: 'var(--ok-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
-                        <Sparkles size={11} />
-                        <span>{aiRecommendation._model || 'Gemini IA'}</span>
-                      </span>
-                    )}
-                    {(aiRecommendation._localCache || aiRecommendation._cache === 'HIT') && (
-                      <button
-                        type="button"
-                        onClick={() => handleAiRecommend(null, null, true)}
-                        disabled={aiLoading}
-                        style={{
-                          background: 'var(--fill)',
-                          color: 'var(--ink-2)',
-                          border: '1px solid var(--line)',
-                          padding: '3px 8px',
-                          borderRadius: 'var(--r-pill)',
-                          fontWeight: '700',
-                          fontSize: '11px',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        En caché · Recalcular
-                      </button>
-                    )}
-                    {aiRecommendation._source === 'barista_fallback' && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--warn-bg)', color: 'var(--warn-text)', padding: '3px 8px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
-                        <Zap size={11} />
-                        <span>Motor Barista Local</span>
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Nota de estrategia barística */}
-                  {aiRecommendation.notes && (
-                    <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.45, color: 'var(--ink-2)', padding: '8px 10px', borderRadius: 'var(--r-control)', background: 'var(--bg-card)', border: '1px solid var(--line)' }}>
-                      {aiRecommendation.notes}
-                    </p>
-                  )}
-
-                  {/* Sub-Contenido: Pasos */}
-                  {aiRecommendation.steps && (
-                    <ol style={{ margin: 0, paddingLeft: '18px', fontSize: '12px', color: 'var(--ink-muted)', lineHeight: '1.45' }}>
-                      {aiRecommendation.steps.map((st, i) => <li key={i} style={{ marginBottom: '4px' }}>{st}</li>)}
-                    </ol>
-                  )}
-
-                  <button type="button" className="btn-candy primary" onClick={() => handleStartBrewGuide(aiRecommendation)} style={{ width: '100%', marginBottom: '8px', minHeight: '44px', backgroundColor: 'var(--barista-accent-honey)', color: 'var(--on-accent)', fontWeight: '600', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                    <Play size={15} fill="currentColor" />
-                    <span>Preparar esta receta (IA)</span>
+              {aiAppliedSummary && !aiLoading && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  padding: '8px 12px',
+                  borderRadius: 'var(--r-control)',
+                  background: 'var(--accent-bg)',
+                  color: 'var(--accent-text)',
+                  fontSize: '12px',
+                  fontWeight: 600
+                }}>
+                  <span style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    IA lista · {aiAppliedSummary.ratio} · {aiAppliedSummary.temp}°C · {aiAppliedSummary.time}
+                    {aiAppliedSummary.ice_g ? ` · ${aiAppliedSummary.ice_g}g hielo` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleAiRecommend(null, null, true)}
+                    style={{ background: 'none', border: 0, padding: '2px 6px', fontSize: '11.5px', fontWeight: 700, color: 'var(--accent-text)', cursor: 'pointer', flexShrink: 0 }}
+                  >
+                    Recalcular
                   </button>
-
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                    <button type="button" className="btn-candy primary" onClick={handleApplyAiRecipe} style={{ flex: 1, padding: '8px', fontSize: '12px', minHeight: '44px' }}>
-                      Aplicar al Formulario
-                    </button>
-                    <button type="button" className="btn-candy secondary" onClick={() => setAiRecommendation(null)} style={{ padding: '8px 14px', fontSize: '12px', minHeight: '44px', margin: 0 }}>
-                      Cerrar
-                    </button>
-                  </div>
                 </div>
+              )}
+
+              <AiBrewLoader
+                loading={aiLoading}
+                method={method}
+                error={aiError}
+                onCancel={handleCancelAiRecommend}
+                onRetry={() => handleAiRecommend(null, null, true)}
+                onUseChampion={() => {
+                  const mKey = String(method || '').toLowerCase().split(' ')[0];
+                  const match = FAMOUS_RECIPES.find(f => String(f.method || '').toLowerCase().includes(mKey)) || FAMOUS_RECIPES[0];
+                  if (match) handleApplyFamousRecipe(match);
+                  setAiError('');
+                }}
+              />
             </div>
-            )}
 
             {/* V4 Modular Grinder Sync Matrix (molinos por clicks siempre como primario) */}
             <GrinderSyncMatrix
@@ -2694,16 +2261,14 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
           </span>
         </button>
         {showNfcPanel && (
-          <div style={{ paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {currentUser && isIosBrowser && appDeepLinkUrl && (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: '10px',
-                flexWrap: 'wrap',
-                paddingBottom: isOwner ? '10px' : 0,
-                borderBottom: isOwner ? '1px solid var(--line)' : 'none'
+                flexWrap: 'wrap'
               }}>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '12.5px', color: 'var(--color-text-main)', cursor: 'pointer', fontWeight: 500 }}>
                   <input
@@ -2712,69 +2277,38 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
                     onChange={(e) => toggleAutoOpenApp(e.target.checked)}
                     style={{ accentColor: 'var(--accent)', margin: 0, width: '16px', height: '16px' }}
                   />
-                  Abrir siempre automáticamente en la App iOS
+                  Abrir automático en App iOS
                 </label>
                 <a
                   href={appDeepLinkUrl}
-                  className="btn-candy primary"
-                  style={{ padding: '6px 12px', fontSize: '12px', fontWeight: 700, margin: 0, whiteSpace: 'nowrap', textDecoration: 'none' }}
+                  className="barista-btn-secondary"
+                  style={{ minHeight: '44px', padding: '0 14px', fontSize: '12px', fontWeight: 700, margin: 0, whiteSpace: 'nowrap', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
                 >
                   Abrir en App
                 </a>
               </div>
             )}
 
-            {isOwner && appDeepLinkUrl && (
-              <div>
-                <p style={{ fontSize: '12px', color: 'var(--ink-muted)', margin: '0 0 6px 0', lineHeight: 1.4 }}>
-                  <strong style={{ color: 'var(--accent-text)' }}>Enlace directo App iOS (sin Safari):</strong> úsalo en <strong>Apple Atajos → Automatización → NFC → Ejecutar de inmediato → Abrir URL</strong>.
-                </p>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <input
-                    type="text"
-                    readOnly
-                    aria-label="Enlace directo App iOS"
-                    className="candy-input"
-                    style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-mono)', margin: 0, padding: '8px 10px' }}
-                    value={appDeepLinkUrl}
-                    onClick={(e) => e.target.select()}
-                  />
+            {isOwner && (
+              <div style={{ display: 'flex', gap: '8px' }}>
+                {appDeepLinkUrl && (
                   <button
                     type="button"
-                    className="barista-btn-primary"
-                    style={{ minHeight: '44px', padding: '0 14px', fontSize: '12px', whiteSpace: 'nowrap', margin: 0 }}
+                    className="barista-btn-secondary"
+                    style={{ flex: 1, minHeight: '44px', fontSize: '12px', margin: 0 }}
                     onClick={handleCopyDeepLink}
                   >
-                    Copiar App
+                    Copiar App iOS
                   </button>
-                </div>
-              </div>
-            )}
-
-            {isOwner && (
-              <div>
-                <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 0 6px 0' }}>
-                  URL Web universal de <strong>{batch.name}</strong> (NFC Tools / QR / Android / invitados):
-                </p>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <input 
-                    type="text" 
-                    readOnly 
-                    aria-label="Enlace directo del lote"
-                    className="candy-input" 
-                    style={{ flex: 1, minWidth: 0, margin: 0, padding: '8px 10px' }}
-                    value={`${window.location.origin}/beantag/?batch=${encodeURIComponent(batch.id)}&action=new_brew`}
-                    onClick={(e) => e.target.select()}
-                  />
-                  <button 
-                    type="button" 
-                    className="barista-btn-secondary" 
-                    style={{ minHeight: '44px', padding: '0 14px', fontSize: '12px', whiteSpace: 'nowrap', margin: 0 }}
-                    onClick={handleWriteNfc}
-                  >
-                    Copiar Web
-                  </button>
-                </div>
+                )}
+                <button
+                  type="button"
+                  className="barista-btn-secondary"
+                  style={{ flex: 1, minHeight: '44px', fontSize: '12px', margin: 0 }}
+                  onClick={handleWriteNfc}
+                >
+                  Copiar Web / NFC
+                </button>
               </div>
             )}
           </div>
@@ -2784,21 +2318,16 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
 
       {/* Sticky Thumb-Zone CTA rendered via Portal onto document.body (immune to ancestor transforms) */}
       {typeof document !== 'undefined' && !isBrewGuideOpen && !shareImage && createPortal(
-        (() => {
-          const stickyUsesAi = Boolean(aiRecommendation && methodFamilyKey(aiRecommendation.method) === methodFamilyKey(method));
-          return (
-            <div className="bt-sticky-cta">
-              <button
-                type="button"
-                className="bt-sticky-cta-main"
-                onClick={stickyUsesAi ? () => handleStartBrewGuide(aiRecommendation) : startBrewFromForm}
-              >
-                <Play size={17} fill="currentColor" aria-hidden="true" />
-                <span>{stickyUsesAi ? `Empezar · IA (${brewBarMethod || 'Preparar'})` : `Empezar · ${brewBarMethod || 'Preparar'}`}</span>
-              </button>
-            </div>
-          );
-        })(),
+        <div className="bt-sticky-cta">
+          <button
+            type="button"
+            className="bt-sticky-cta-main"
+            onClick={startBrewFromForm}
+          >
+            <Play size={17} fill="currentColor" aria-hidden="true" />
+            <span>{aiAppliedSummary?.method === method ? `Empezar · IA (${brewBarMethod || 'Preparar'})` : `Empezar · ${brewBarMethod || 'Preparar'}`}</span>
+          </button>
+        </div>,
         document.body
       )}
 

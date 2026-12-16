@@ -112,19 +112,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
     }
   }, [isOpen, googleInitialized, mode]);
 
-  const handlePromptFallback = () => {
-    if (window.google?.accounts?.id) {
-      window.google.accounts.id.prompt((notification) => {
-        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-          console.warn("Google prompt skipped:", notification.getNotDisplayedReason());
-          if (showToast) showToast('Google One-Tap no disponible en este navegador. Usa correo y contraseña abajo.', { type: 'info' });
-        }
-      });
-    } else {
-      if (showToast) showToast('Cargando servicio Google, un momento...', { type: 'info' });
-    }
-  };
-
   const handleGoogleCallback = (response) => {
     if (!response || !response.credential) return;
     setLoading(true);
@@ -234,15 +221,10 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Sparkles size={24} color="var(--color-crimson)" />
-            <div>
-              <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '18px', margin: 0, fontWeight: '700' }}>
-                Acceso a BeanTag
-              </h3>
-              <p style={{ fontSize: '12px', margin: '2px 0 0 0', color: 'var(--color-text-muted)' }}>
-                Guarda tus cafés, recetas y favoritos en cualquier dispositivo
-              </p>
-            </div>
+            <Sparkles size={22} color="var(--color-crimson)" />
+            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '18px', margin: 0, fontWeight: '700' }}>
+              Acceso a BeanTag
+            </h3>
           </div>
           <button aria-label="Cerrar" type="button" className="bt-icon-btn" onClick={onClose}>
             <X size={18} />
@@ -284,9 +266,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
 
         {/* HERO: Google Sign-In Container (Web browsers) or Direct Gmail Notice (iOS Native App / Localhost) */}
         {isNativeApp ? (
-          <div style={{ background: 'var(--color-bg)', border: '1px solid var(--line, var(--color-border))', borderRadius: 'var(--r-tile)', padding: '12px 14px', marginBottom: '16px', fontSize: '12px', color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
-            <strong style={{ color: 'var(--color-text)', display: 'block', marginBottom: '4px' }}>Acceso directo en iOS App</strong>
-            Ingresa con tu <strong>correo Gmail</strong> y contraseña abajo. Si antes entrabas con el botón de Google, la contraseña que escribas se vinculará automáticamente en este primer ingreso.
+          <div style={{ background: 'var(--color-bg)', border: '1px solid var(--line, var(--color-border))', borderRadius: 'var(--r-tile)', padding: '10px 14px', marginBottom: '14px', fontSize: '12.5px', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>
+            Entra con tu correo y contraseña.
           </div>
         ) : isLocalOrigin ? (
           <div style={{ background: 'var(--color-bg)', border: '1px solid var(--line, var(--color-border))', borderRadius: 'var(--r-tile)', padding: '12px 14px', marginBottom: '16px', fontSize: '12px', color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
@@ -294,11 +275,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
           </div>
         ) : (
           <>
-            <div style={{ background: 'var(--color-bg)', border: '1.5px solid var(--color-border)', borderRadius: 'var(--r-tile)', padding: '16px 14px', textAlign: 'center', marginBottom: '18px' }}>
-              <div style={{ fontSize: '12px', fontWeight: 'bold', marginBottom: '12px', color: 'var(--color-text)' }}>
-                Acceso Rápido con tu Cuenta de Google
-              </div>
-
+            <div style={{ background: 'var(--color-bg)', border: '1px solid var(--line, var(--color-border))', borderRadius: 'var(--r-tile)', padding: '14px', textAlign: 'center', marginBottom: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '44px', width: '100%' }}>
                 <div ref={googleBtnContainerRef} id="google-btn-container" style={{ display: 'flex', justifyContent: 'center', width: '100%', minHeight: '40px' }}></div>
               </div>
@@ -306,18 +283,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
               {!googleInitialized && (
                 <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '8px' }}>
                   Cargando Google Sign-In... o ingresa con tu correo abajo.
-                </div>
-              )}
-
-              {googleInitialized && (
-                <div style={{ marginTop: '8px' }}>
-                  <button
-                    type="button"
-                    onClick={handlePromptFallback}
-                    style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}
-                  >
-                    ¿No puedes hacer clic? Abrir selector Google One-Tap
-                  </button>
                 </div>
               )}
             </div>
@@ -388,11 +353,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
                 style={{ paddingLeft: '36px' }} value={password} onChange={(e) => setPassword(e.target.value)}
               />
             </div>
-            {mode === 'register' && (
-              <div style={{ fontSize: '11.5px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
-                Usa al menos 8 caracteres.
-              </div>
-            )}
           </div>
 
           <button
@@ -402,10 +362,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
             {mode === 'login' ? <LogIn size={16} /> : <UserPlus size={16} />}
             <span>{loading ? 'Procesando...' : (mode === 'login' ? 'Entrar con Correo' : 'Registrar Cuenta Gratis')}</span>
           </button>
-
-          <p style={{ margin: '6px 0 0 0', fontSize: '11.5px', color: 'var(--color-text-muted)', textAlign: 'center', lineHeight: 1.4 }}>
-            Tus cafés y recetas son privados. Puedes exportar o eliminar tu cuenta cuando quieras desde Ajustes.
-          </p>
         </form>
 
       </div>

@@ -100,9 +100,11 @@ export default function RitualStreakCard({
               <div style={{ fontFamily: 'var(--font-heading)', fontSize: compact ? '15px' : '16.5px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.25 }}>
                 {headline}
               </div>
-              <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginTop: '2px', lineHeight: 1.35 }}>
-                {stats.ritualMessage}
-              </div>
+              {!compact && stats.ritualMessage && (
+                <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginTop: '2px', lineHeight: 1.35 }}>
+                  {stats.ritualMessage}
+                </div>
+              )}
             </div>
           </div>
 

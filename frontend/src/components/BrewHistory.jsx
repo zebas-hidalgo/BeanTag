@@ -376,7 +376,7 @@ export default function BrewHistory({
           </h2>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: 'auto' }}>
-          {safeHistory.length >= 2 && (
+          {expertMode && safeHistory.length >= 2 && (
             <button
               type="button"
               onClick={() => {
@@ -566,17 +566,8 @@ export default function BrewHistory({
             )}
           </div>
 
-          {/* Independent Quick Method Filters (Full-Pill 2028) */}
-          <div style={{ 
-            display: 'flex', 
-            gap: '6px', 
-            overflowX: 'auto', 
-            overscrollBehaviorX: 'contain',
-            WebkitOverflowScrolling: 'touch',
-            width: '100%',
-            boxSizing: 'border-box',
-            paddingBottom: '4px' 
-          }} className="hide-scrollbar">
+          {/* Filtro compacto: Favoritas + Selector de método */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }}>
             <button
               type="button"
               aria-pressed={onlyFavorites}
@@ -594,37 +585,32 @@ export default function BrewHistory({
                 whiteSpace: 'nowrap',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '5px'
+                gap: '5px',
+                flexShrink: 0
               }}
             >
               <Star size={13} fill={onlyFavorites ? 'currentColor' : 'none'} aria-hidden="true" />
               <span>Favoritas{favoriteCount > 0 ? ` (${favoriteCount})` : ''}</span>
             </button>
-            {['Todos', 'V60', 'Hario Switch', 'Kalita Wave', 'Origami', 'Espresso', 'AeroPress', 'AeroPress Go', 'Pulsar Mini', 'Prensa'].map((m) => {
-              const isSelected = methodFilter === m;
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setMethodFilter(m)}
-                  style={{
-                    minHeight: '44px',
-                    padding: '0 13px',
-                    borderRadius: 'var(--r-pill)',
-                    border: isSelected ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                    background: isSelected ? 'var(--accent-bg)' : 'var(--surface)',
-                    color: isSelected ? 'var(--accent-text)' : 'var(--ink-2)',
-                    fontSize: '12px',
-                    fontWeight: isSelected ? '700' : '500',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  {m}
-                </button>
-              );
-            })}
+            <select
+              className="candy-input"
+              aria-label="Filtrar por método"
+              value={methodFilter}
+              onChange={(e) => setMethodFilter(e.target.value)}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                margin: 0,
+                minHeight: '44px',
+                fontSize: '13px',
+                fontWeight: 600,
+                borderRadius: 'var(--r-pill)'
+              }}
+            >
+              {['Todos', 'V60', 'Hario Switch', 'Kalita Wave', 'Origami', 'Espresso', 'AeroPress', 'AeroPress Go', 'Pulsar Mini', 'Prensa'].map((m) => (
+                <option key={m} value={m}>{m === 'Todos' ? 'Todos los métodos' : m}</option>
+              ))}
+            </select>
           </div>
         </div>
       )}
@@ -763,29 +749,14 @@ export default function BrewHistory({
                   <strong>Proporción:</strong> {item.ratio || 'N/A'}
                 </p>
                 
-                {/* Sensory properties tag row (Balance, Body, Extraction) */}
+                {/* Resumen sensorial en línea tipográfica */}
                 {(item.sensory_balance || item.sensory_body || item.sensory_extraction) && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '6px 0' }}>
-                    {item.sensory_balance && (
-                      <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-mint-bg)', color: 'var(--barista-accent-mint-text)', padding: '3px 9px', borderRadius: 'var(--r-pill)' }}>
-                        {item.sensory_balance}
-                      </span>
-                    )}
-                    {item.sensory_body && (
-                      <span style={{ fontSize: '12px', fontWeight: 'bold', background: 'var(--barista-accent-honey-bg)', color: 'var(--barista-accent-honey-text)', padding: '3px 9px', borderRadius: 'var(--r-pill)' }}>
-                        {item.sensory_body}
-                      </span>
-                    )}
-                    {item.sensory_extraction && (
-                      <span style={{
-                        fontSize: '12px', fontWeight: 'bold',
-                        background: item.sensory_extraction === 'En Punto' ? 'var(--barista-accent-mint-bg)' : 'var(--barista-accent-danger-bg)',
-                        color: item.sensory_extraction === 'En Punto' ? 'var(--barista-accent-mint-text)' : 'var(--barista-accent-danger-text)',
-                        padding: '3px 9px', borderRadius: 'var(--r-pill)'
-                      }}>
-                        {item.sensory_extraction === 'Sub' ? 'Sub-ext' : item.sensory_extraction === 'Sobre' ? 'Sobre-ext' : 'En Punto'}
-                      </span>
-                    )}
+                  <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', margin: '5px 0' }}>
+                    {[
+                      item.sensory_balance,
+                      item.sensory_body,
+                      item.sensory_extraction === 'Sub' ? 'Sub-ext' : (item.sensory_extraction === 'Sobre' ? 'Sobre-ext' : item.sensory_extraction)
+                    ].filter(Boolean).join(' · ')}
                   </div>
                 )}
 
@@ -972,40 +943,6 @@ export default function BrewHistory({
               );
             })()}
 
-            {/* Opciones de Compartir */}
-            <div style={{ 
-              marginTop: '16px', 
-              padding: '12px', 
-              borderRadius: 'var(--r-tile)', 
-              backgroundColor: 'var(--fill)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px'
-            }}>
-              {/* Opciones del Ticket POS */}
-              <div style={{ marginTop: '12px' }}>
-                <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--color-text-muted)', marginBottom: '6px', display: 'block' }}>
-                  Texto del ticket:
-                </span>
-                <div className="canvas-tab-selector">
-                  <button
-                    type="button"
-                    className={`canvas-tab-btn ${shareIncludeRecipe ? 'active' : ''}`}
-                    onClick={() => setShareIncludeRecipe(true)}
-                  >
-                    Con receta
-                  </button>
-                  <button
-                    type="button"
-                    className={`canvas-tab-btn ${!shareIncludeRecipe ? 'active' : ''}`}
-                    onClick={() => setShareIncludeRecipe(false)}
-                  >
-                    Solo el café
-                  </button>
-                </div>
-              </div>
-            </div>
-
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginTop: '18px' }}>
               <button type="button" className="barista-btn-danger" style={{ width: '100%', minHeight: '44px', fontSize: '12px' }} onClick={() => handleDeleteRecipe(selectedRecipe.id)}>
                 <Trash2 size={13} strokeWidth={2.3} />
@@ -1024,7 +961,7 @@ export default function BrewHistory({
                 <ImageIcon size={13} strokeWidth={2.3} />
                 <span>Exportar ticket</span>
               </button>
-              <button type="button" className="barista-btn-primary" style={{ width: '100%', minHeight: '44px', fontSize: '12px' }} onClick={() => setSelectedRecipe(null)}>
+              <button type="button" className="barista-btn-secondary" style={{ width: '100%', minHeight: '44px', fontSize: '12px' }} onClick={() => setSelectedRecipe(null)}>
                 <span>Cerrar</span>
               </button>
             </div>

@@ -588,46 +588,6 @@ export default function App() {
     );
   };
 
-  // R1: NFC scan with toast instead of alert
-  const handleNfcScan = async () => {
-    if ('NDEFReader' in window) {
-      try {
-        const ndef = new NDEFReader();
-        await ndef.scan();
-        showToast('Lector NFC activado. Acerca el tag...', { type: 'info', duration: 8000 });
-        ndef.onreading = (event) => {
-          const message = event.message;
-          for (const record of message.records) {
-            if (record.recordType === 'url') {
-              const decoder = new TextDecoder();
-              const url = decoder.decode(record.data);
-              let batchId = null;
-              try {
-                const parsed = new URL(url, window.location.origin);
-                batchId = parsed.searchParams.get('batch') || parsed.searchParams.get('b');
-                if (!batchId && parsed.pathname.includes('/batch/')) {
-                  batchId = decodeURIComponent(parsed.pathname.split('/batch/')[1].split('?')[0].replace(/\/$/, ''));
-                }
-              } catch (e) {
-                const parts = url.split('/batch/');
-                if (parts.length > 1) batchId = parts[1].trim();
-              }
-              if (batchId) {
-                setSelectedBatchId(batchId);
-                setCurrentView('detail');
-                showToast(`Café detectado: ${batchId}`, { type: 'success', duration: 3000 });
-              }
-            }
-          }
-        };
-      } catch (error) {
-        showToast('Error al escanear NFC: ' + error.message, { type: 'error', duration: 4000 });
-      }
-    } else {
-      showToast('NFC no disponible. En iPhone, acerca el tag desde la pantalla de inicio.', { type: 'info', duration: 5000 });
-    }
-  };
-
   // R10: Delete batch handler
   const handleDeleteBatch = (batchId, batchName) => {
     setDeleteModal({ visible: true, batchId, batchName });

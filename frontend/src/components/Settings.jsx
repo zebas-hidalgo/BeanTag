@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
-import { Moon, Sun, Download, Upload, Nfc, FileSpreadsheet, Activity, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Eye, EyeOff, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight, Droplet, Trash2 } from 'lucide-react';
+import { Moon, Sun, Download, Upload, FileSpreadsheet, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight, Droplet, Trash2 } from 'lucide-react';
 import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
 import { WATER_PROFILES, getStoredWaterProfile, setStoredWaterProfile } from '../utils/waterProfiles';
 import { isExpertMode, setExpertMode, getUserBrewProfile } from '../utils/userProfile';
-import NfcToolsModal from './NfcToolsModal';
 const Wrapped2026Modal = lazy(() => import('./Wrapped2026Modal'));
 import { apiUrl, apiFetchJson } from '../utils/api';
 import { GRINDERS } from '../utils/grinders';
@@ -13,7 +12,6 @@ import { copyToClipboard, shareImageNative, STICKER_HINTS } from '../utils/clipb
 import { confirmDialog } from '../utils/confirmDialog';
 
 export default function Settings({ theme, setTheme, currentUser, expertMode = false, batches = [], onLogout, onRequireAuth, onSelectBatch, onOpenOnboarding, showToast }) {
-  const [showNfcModal, setShowNfcModal] = useState(false);
   const [showWrappedModal, setShowWrappedModal] = useState(false);
   const [wrappedRecipes, setWrappedRecipes] = useState([]);
   const [wrappedLoading, setWrappedLoading] = useState(false);
@@ -21,7 +19,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
   const [pendingImportData, setPendingImportData] = useState(null);
   const [importMode, setImportMode] = useState('merge');
   const [localExpertMode, setLocalExpertMode] = useState(() => Boolean(expertMode || isExpertMode()));
-  const [showAllThemes, setShowAllThemes] = useState(() => Boolean(expertMode));
+  const [showAllThemes, setShowAllThemes] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
@@ -88,10 +86,8 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
     }
   };
 
-  // AI Provider & Keys State
-  const aiProvider = 'groq'; // Cascada Barista IA en servidor (override opcional de Groq)
-  const [groqKey, setGroqKey] = useState(() => localStorage.getItem('groq-key') || '');
-  const [groqModel, setGroqModel] = useState(() => {
+  const aiProvider = 'groq'; // Cascada Barista IA en servidor
+  const [groqModel] = useState(() => {
     const stored = localStorage.getItem('groq-model');
     if (!stored || stored.includes('llama')) {
       localStorage.setItem('groq-model', 'openai/gpt-oss-120b');
@@ -99,9 +95,6 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
     }
     return stored;
   });
-  const [showGroqKey, setShowGroqKey] = useState(false);
-  const [testGroqLoading, setTestGroqLoading] = useState(false);
-  const [testGroqResult, setTestGroqResult] = useState(null);
 
   const [defaultGrinder, setDefaultGrinder] = useState(() => {
     return localStorage.getItem('default-grinder') || 'jmax';
@@ -197,7 +190,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
     const timeOfDay = hour < 12 ? 'mañana (buscando acidez brillante y claridad)' : (hour < 18 ? 'tarde (buscando dulzor y balance)' : 'noche (buscando cuerpo suave y relajante)');
 
     try {
-      const trimmedGroqKey = groqKey.trim();
+      const trimmedGroqKey = (localStorage.getItem('groq-key') || '').trim();
       const token = localStorage.getItem('beantag-token');
       const headers = {
         'Content-Type': 'application/json',
@@ -229,66 +222,6 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
       if (showToast) showToast(err?.message || 'Error al conectar con el Sommelier IA.', { type: 'error', duration: 3000 });
     } finally {
       setSommelierLoading(false);
-    }
-  };
-
-  const handleGroqKeyChange = (val) => {
-    setGroqKey(val);
-    localStorage.setItem('groq-key', val);
-  };
-
-  const handleGroqModelChange = (newModel) => {
-    setGroqModel(newModel);
-    localStorage.setItem('groq-model', newModel);
-    if (showToast) {
-      showToast(`Modelo Barista IA cambiado a ${newModel}.`, { type: 'info', duration: 2000 });
-    }
-  };
-
-  const handleSaveKey = () => {
-    localStorage.setItem('beantag-ai-provider', aiProvider);
-    localStorage.setItem('groq-key', groqKey);
-    localStorage.setItem('groq-model', groqModel);
-    localStorage.setItem('default-grinder', defaultGrinder);
-    if (showToast) {
-      showToast('Configuración guardada correctamente.', { type: 'success', duration: 2500 });
-    }
-  };
-
-  const handleTestGroq = async () => {
-    setTestGroqLoading(true);
-    setTestGroqResult(null);
-    const trimmedGroqKey = groqKey.trim();
-    const token = localStorage.getItem('beantag-token');
-    try {
-      const data = await apiFetchJson('api/test-groq', {
-        method: 'POST',
-        timeoutMs: 12000,
-        retries: 0,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-ai-provider': 'groq',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(trimmedGroqKey ? { 'x-groq-key': trimmedGroqKey } : {}),
-          ...(groqModel ? { 'x-ai-model': groqModel } : {})
-        },
-        body: {
-          ...(trimmedGroqKey ? { groqKey: trimmedGroqKey } : {}),
-          ...(groqModel ? { model: groqModel } : {})
-        }
-      });
-      setTestGroqResult(data);
-      if (data.success) {
-        if (showToast) showToast(`Conexión con Barista IA exitosa (${data.model})`, { type: 'success', duration: 3000 });
-      } else {
-        if (showToast) showToast(`Error: ${data.message || data.error}`, { type: 'error', duration: 4000 });
-      }
-    } catch (err) {
-      const fail = { success: false, error: 'network_error', message: `Fallo de conexión con el servidor: ${err.message}` };
-      setTestGroqResult(fail);
-      if (showToast) showToast('Error de conexión con el servidor.', { type: 'error', duration: 3500 });
-    } finally {
-      setTestGroqLoading(false);
     }
   };
 
@@ -517,11 +450,6 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
             <SlidersHorizontal size={16} aria-hidden="true" />
             <span>Modo de experiencia</span>
           </h4>
-          <p className="bt-section-desc">
-            {localExpertMode
-              ? 'Modo Barista Experto: activa clicks de molino, perfiles de agua, portatubos, NFC y balanza Bluetooth.'
-              : 'Modo Cotidiano: interfaz directa con cucharadas, tazas y molienda sin tecnicismos.'}
-          </p>
         </div>
 
         <div className="bt-seg" role="radiogroup" aria-label="Modo de interfaz" style={{ marginBottom: '10px' }}>
@@ -563,7 +491,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
             style={{ width: '100%', minHeight: '44px', margin: 0, fontSize: '12.5px' }}
           >
             <Coffee size={15} aria-hidden="true" />
-            <span>Configurar mi cafetera y gusto ({getUserBrewProfile().method || 'Personalizar'})</span>
+            <span>Editar equipo y gusto ({getUserBrewProfile().method || 'Personalizar'})</span>
           </button>
         )}
       </section>
@@ -598,7 +526,6 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
               {appTheme === 'auto' && <Check size={16} aria-hidden="true" />}
             </button>
           </div>
-          <p className="bt-section-desc">Paletas artesanales para toda la app. Durante la extracción puedes activar el Modo Barra OLED.</p>
         </div>
 
         {showAllThemes ? (
@@ -705,9 +632,6 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                           </span>
                         )}
                       </span>
-                      <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {t.desc}
-                      </span>
                     </span>
                   </button>
                 );
@@ -791,7 +715,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                 cursor: 'pointer'
               }}
             >
-              Ver todos los {THEME_OPTIONS.length} temas
+              Ver más paletas ({THEME_OPTIONS.length})
             </button>
           </div>
         )}
@@ -801,12 +725,9 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
       {localExpertMode && (
       <>
       <div className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }}>
-        <h4 className="bt-section-title" style={{ margin: '0 0 4px 0' }}>
+        <h4 className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
           Molino por defecto
         </h4>
-        <p className="bt-section-desc" style={{ marginBottom: '12px' }}>
-          Selecciona tu molino principal para precargar sus diales y física en cada nueva receta.
-        </p>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: '8px' }}>
           {GRINDERS.map((grinder) => {
@@ -846,13 +767,10 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
 
       {/* Agua de Preparación (Química base del motor barista) */}
       <section className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }} aria-labelledby="bt-water-title">
-        <h4 id="bt-water-title" className="bt-section-title" style={{ margin: '0 0 4px 0' }}>
+        <h4 id="bt-water-title" className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
           <Droplet size={16} aria-hidden="true" />
           <span>Agua de Preparación</span>
         </h4>
-        <p className="bt-section-desc" style={{ marginBottom: '12px' }}>
-          Ajusta automáticamente molienda y temperatura en la asistencia IA según la mineralización de tu agua.
-        </p>
         <div role="radiogroup" aria-label="Perfil de agua" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '8px' }}>
           {WATER_PROFILES.map((wp) => {
             const active = waterProfile === wp.id;
@@ -901,38 +819,23 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
           <Sparkles size={16} aria-hidden="true" />
           <span>Resumen anual</span>
         </h4>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="barista-btn-primary"
-            style={{ flex: 1, minWidth: '160px', minHeight: '44px', fontSize: '12.5px', margin: 0 }}
-            disabled={wrappedLoading}
-            onClick={handleOpenWrapped}
-          >
-            <Sparkles size={15} aria-hidden="true" />
-            <span>{wrappedLoading ? 'Cargando…' : 'Ver BeanTag Wrapped 2026'}</span>
-          </button>
-          {typeof onOpenOnboarding === 'function' && (
-            <button
-              type="button"
-              className="barista-btn-secondary"
-              style={{ flex: 1, minWidth: '150px', minHeight: '44px', fontSize: '12.5px', margin: 0 }}
-              onClick={onOpenOnboarding}
-            >
-              <span>Personalizar perfil</span>
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          className="barista-btn-secondary"
+          style={{ width: '100%', minHeight: '44px', fontSize: '12.5px', margin: 0 }}
+          disabled={wrappedLoading}
+          onClick={handleOpenWrapped}
+        >
+          <Sparkles size={15} aria-hidden="true" />
+          <span>{wrappedLoading ? 'Cargando…' : 'Ver BeanTag Wrapped 2026'}</span>
+        </button>
       </div>
 
       {/* Backup and restore section */}
       <div className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }}>
-        <h4 className="bt-section-title" style={{ margin: '0 0 8px 0' }}>
+        <h4 className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
           Copia de seguridad
         </h4>
-        <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 0 16px 0', lineHeight: 1.4 }}>
-          Exporta tu bitácora o restaura un respaldo en cualquier dispositivo.
-        </p>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button 
@@ -955,7 +858,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
             </button>
           </div>
           <label 
-            className="btn-candy primary" 
+            className="barista-btn-secondary" 
             style={{ margin: 0, fontSize: '12px', padding: '12px 14px', minHeight: '44px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', width: '100%', boxSizing: 'border-box', fontWeight: 'bold' }}
           >
             <Upload size={18} strokeWidth={2.5} />
@@ -970,17 +873,12 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
         </div>
       </div>
 
-      {/* ✨ Herramientas de Barista (Sommelier IA & Carta de Cafés) */}
+      {/* Carta de cafés y Sommelier */}
       <div className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }}>
-        <div>
-          <h4 className="bt-section-title" style={{ margin: '0 0 4px 0' }}>
-            <Sparkles size={15} />
-            <span>Carta de cafés</span>
-          </h4>
-          <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 0 14px 0' }}>
-            Comparte lo que tienes en la cava o pide una sugerencia.
-          </p>
-        </div>
+        <h4 className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
+          <Sparkles size={15} />
+          <span>Carta de cafés</span>
+        </h4>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px', marginBottom: sommelierResult ? '14px' : 0 }}>
           <button
@@ -1118,159 +1016,6 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
           </div>
         )}
       </div>
-
-      {/* Avanzado (plegado): IA y NFC */}
-      <details className="bt-more bt-section">
-        <summary>Avanzado: inteligencia artificial y NFC</summary>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingTop: '8px' }}>
-      {/* Configuración de Inteligencia Artificial */}
-      <div style={{ padding: '16px', borderRadius: 'var(--r-tile)', background: 'var(--fill)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
-            <h4 className="bt-section-title" style={{ margin: 0 }}>
-              Configuración de Inteligencia Artificial
-            </h4>
-            <span style={{ fontSize: '11.5px', background: 'var(--ok-bg)', color: 'var(--ok-text, var(--ok))', padding: '3px 9px', borderRadius: 'var(--r-pill)', fontWeight: '700' }}>
-              Barista IA activa (cascada)
-            </span>
-          </div>
-          <p style={{ fontSize: '12px', color: 'var(--ink-muted)', margin: 0, lineHeight: 1.45 }}>
-            Barista IA (escáner OCR de bolsas, recetas recomendadas y Sommelier) opera en cascada automática desde el servidor. Solo ingresa una clave personal abajo si quieres usar tu propia cuota.
-          </p>
-        </div>
-
-        {/* KISS: clave global en el servidor; campo opcional para clave personal */}
-        {(
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {/* API Key Input + Action Buttons */}
-            <div>
-              <label htmlFor="bt-settings-1" className="barista-label" style={{ marginBottom: '6px' }}>Clave API personal opcional (override Groq)</label>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'stretch', flexWrap: 'wrap' }}>
-                <div style={{ position: 'relative', flex: 1, minWidth: '180px', display: 'flex', alignItems: 'center' }}>
-                  <input id="bt-settings-1" aria-label="Clave API personal opcional (gsk_...)" 
-                    type={showGroqKey ? 'text' : 'password'} 
-                    className="candy-input" 
-                    value={groqKey} 
-                    onChange={(e) => handleGroqKeyChange(e.target.value)} 
-                    placeholder="Vacío = usar clave global del servidor"
-                    style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'var(--font-mono)', minHeight: '44px', fontSize: '13px', paddingRight: '48px' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowGroqKey(!showGroqKey)}
-                    style={{
-                      position: 'absolute',
-                      right: '0',
-                      width: '44px',
-                      height: '44px',
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      padding: 0,
-                      color: 'var(--color-text-muted)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center'
-                    }}
-                    title={showGroqKey ? 'Ocultar clave' : 'Mostrar clave'}
-                    aria-label={showGroqKey ? 'Ocultar clave' : 'Mostrar clave'}
-                  >
-                    {showGroqKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-                <button 
-                  type="button"
-                  onClick={handleSaveKey} 
-                  className="btn-candy primary"
-                  style={{ margin: 0, padding: '10px 18px', fontSize: '13px', whiteSpace: 'nowrap', minHeight: '44px', fontWeight: 'bold' }}
-                >
-                  Guardar
-                </button>
-                <button 
-                  type="button"
-                  onClick={handleTestGroq} 
-                  disabled={testGroqLoading}
-                  className="btn-candy"
-                  style={{ 
-                    margin: 0, 
-                    padding: '10px 16px', 
-                    fontSize: '13px', 
-                    whiteSpace: 'nowrap', 
-                    minHeight: '44px', 
-                    fontWeight: 'bold',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  {testGroqLoading ? <Loader2 size={16} className="spin" /> : <Activity size={16} color="var(--color-crimson)" />}
-                  <span>{testGroqLoading ? 'Probando...' : 'Probar Conexión IA'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Test Status Feedback Pill */}
-            {testGroqResult && (
-              <div 
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 'var(--r-tile)',
-                  fontSize: '12px',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '8px',
-                  backgroundColor: testGroqResult.success ? 'var(--ok-bg)' : 'var(--bad-bg)',
-                  color: testGroqResult.success ? 'var(--ok-text)' : 'var(--bad-text)'
-                }}
-              >
-                {testGroqResult.success ? (
-                  <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: '1px', color: 'var(--ok)' }} />
-                ) : (
-                  <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '1px', color: 'var(--bad)' }} />
-                )}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
-                  <span style={{ fontWeight: '600' }}>
-                    {testGroqResult.success ? 'Conexión Exitosa con Barista IA' : 'Error de Conexión'}
-                  </span>
-                  <span style={{ fontSize: '12px', lineHeight: 1.35 }}>
-                    {testGroqResult.message || testGroqResult.error}
-                  </span>
-                  {testGroqResult.model && (
-                    <span style={{ fontSize: '12px', fontWeight: 'bold', opacity: 0.85, marginTop: '2px' }}>
-                      Modelo: {testGroqResult.model}
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Herramientas WebNFC */}
-      <div style={{ padding: '16px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
-        <h4 className="bt-section-title" style={{ margin: '0 0 4px 0' }}>
-          Gestión Avanzada WebNFC
-        </h4>
-        <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 0 14px 0', lineHeight: 1.4 }}>
-          Diagnostica etiquetas, borra registros nulos o clona lotes en serie a múltiples tubos/frascos.
-        </p>
-        <button
-          type="button"
-          className="btn-candy primary"
-          onClick={() => setShowNfcModal(true)}
-          style={{ width: '100%', margin: 0, minHeight: '44px', padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '13px', fontWeight: 'bold' }}
-        >
-          <Nfc size={18} />
-          Abrir Herramientas WebNFC
-        </button>
-      </div>
-        </div>
-      </details>
-
-      {showNfcModal && (
-        <NfcToolsModal batches={batches} onClose={() => setShowNfcModal(false)} showToast={showToast} />
-      )}
 
       {pendingImportData && typeof document !== 'undefined' && createPortal(
         <div

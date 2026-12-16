@@ -137,10 +137,13 @@ export default function Inventory({ batches, currentUser, expertMode = false, on
       ) : (
         <>
           {/* Header / Search Toggle */}
+          {(filteredBatches.length > 0 || showSearchControl) && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: (showSearchControl && (showFilters || searchQuery || filterMode !== 'all')) ? '10px' : '12px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ink-muted)' }}>
-              {filterMode === 'finished' ? `Agotados (${finishedBatches.length})` : `Mis cafés (${filteredBatches.length})`}
-            </span>
+            {filteredBatches.length > 0 ? (
+              <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ink-muted)' }}>
+                {filterMode === 'finished' ? `Agotados (${finishedBatches.length})` : `Mis cafés (${filteredBatches.length})`}
+              </span>
+            ) : <span />}
             {showSearchControl && (
               <button
                 type="button"
@@ -165,6 +168,7 @@ export default function Inventory({ batches, currentUser, expertMode = false, on
               </button>
             )}
           </div>
+          )}
 
           {(showFilters || searchQuery || filterMode !== 'all') && (
           <>
@@ -316,20 +320,15 @@ export default function Inventory({ batches, currentUser, expertMode = false, on
               </button>
             </div>
           ) : filteredBatches.length === 0 ? (
-            <div className="candy-card static" style={{ textAlign: 'center', padding: '40px 20px', borderStyle: 'dashed', backgroundColor: 'var(--bg-card)', borderRadius: 'var(--r-tile)' }}>
+            <div className="candy-card static" style={{ textAlign: 'center', padding: '32px 20px', borderStyle: 'dashed', backgroundColor: 'var(--bg-card)', borderRadius: 'var(--r-tile)' }}>
               <div style={{ marginBottom: '12px', color: 'var(--color-text-muted)', display: 'flex', justifyContent: 'center' }}>
-                {showFinished ? <Flag size={32} /> : <TagoCompanion mood="sleepy" size={100} />}
+                {showFinished ? <Flag size={32} /> : <TagoCompanion mood="sleepy" size={68} />}
               </div>
-              <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '17px', fontWeight: 700, margin: '0 0 6px 0', color: 'var(--color-text)' }}>
+              <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '16px', fontWeight: 700, margin: '0 0 16px 0', color: 'var(--color-text)' }}>
                 {!currentUser
                   ? 'Guarda tus cafés favoritos'
                   : (showFinished ? 'Sin cafés agotados' : 'Aún no agregas ningún café')}
               </h3>
-              <p style={{ fontSize: '13px', color: 'var(--color-text-muted)', margin: '0 0 18px 0', lineHeight: 1.45 }}>
-                {!currentUser
-                  ? 'Crea tu cuenta gratis para llevar el control de tus bolsas, recetas preferidas e historial.'
-                  : (!showFinished ? 'Escanea tu primera bolsa o escríbela en segundos para obtener recetas a tu gusto.' : 'Los cafés que termines aparecerán aquí para repetir cuando compres otra bolsa.')}
-              </p>
               {!showFinished && (
                 <button
                   type="button"
@@ -521,7 +520,7 @@ export default function Inventory({ batches, currentUser, expertMode = false, on
                 }
               }}
             >
-              <span><Coffee size={14} style={{marginRight:'6px',verticalAlign:'middle'}} /> Preparar / Dial-In</span>
+              <span><Coffee size={14} style={{marginRight:'6px',verticalAlign:'middle'}} /> Preparar</span>
               <Zap size={15} color="var(--color-crimson)" />
             </button>
 
@@ -572,18 +571,8 @@ export default function Inventory({ batches, currentUser, expertMode = false, on
                 onSelectBatch(b.id);
               }}
             >
-              <span><ClipboardList size={14} style={{marginRight:'6px',verticalAlign:'middle'}} /> Ver Ficha & Compartir</span>
+              <span><ClipboardList size={14} style={{marginRight:'6px',verticalAlign:'middle'}} /> Ver café</span>
               <Share2 size={15} />
-            </button>
-
-            <button
-              type="button"
-              className="cupertino-context-item danger"
-              onClick={() => setContextBatch(null)}
-              aria-label="Cerrar menú de acciones"
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><X size={14} /> Cancelar</span>
-              <X size={15} />
             </button>
           </div>
         </div>,
