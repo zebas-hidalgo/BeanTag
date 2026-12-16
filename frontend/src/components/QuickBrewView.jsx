@@ -1,13 +1,13 @@
 import React, { useState, useRef, useMemo, useEffect, lazy, Suspense } from 'react';
-import { createPortal } from 'react-dom';
 import {
-  Camera, Sparkles, Play, Share2, Loader2,
-  Coffee, CheckCircle2, AlertTriangle, Lock, Zap, Unlock, Droplet,
-  BookmarkPlus, Check, Snowflake, RotateCcw, Trophy, X, SlidersHorizontal, ChevronRight
+  Camera, Upload, Sparkles, Play, Share2, Loader2,
+  Minus, Plus, Coffee, CheckCircle2, AlertTriangle, Lock, Zap, Unlock, Droplet,
+  BookmarkPlus, Sliders, Check, Snowflake, Scale, RotateCcw, Trophy
 } from 'lucide-react';
 import { apiUrl, apiFetchJson } from '../utils/api';
 import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe } from '../utils/aiRecipeCache';
 import AiBrewLoader from './AiBrewLoader';
+import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { GRINDERS, EVERYDAY_GRIND_MODES, getGrinderConfig } from '../utils/grinders';
 import {
@@ -17,8 +17,10 @@ import {
   tempToEverydayCue
 } from '../utils/userProfile';
 import { getStoredWaterProfile } from '../utils/waterProfiles';
+import { computeSensoryCorrection } from '../utils/sensoryTuner';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
 import { MethodIcon } from './icons/CoffeeIcons';
+import TagoCompanion from './TagoCompanion';
 import StickerShareModal from './StickerShareModal';
 import {
   DEFAULT_CARD_STYLE,
@@ -158,6 +160,13 @@ function formatMicronsClean(val) {
   return num ? `~${num} µm` : '';
 }
 
+const QUICK_TASTE_PRESETS = [
+  { id: 'sour', label: 'Muy ácida', feedback: { taste: 'sour', flow: 'fast', body: 'balanced' } },
+  { id: 'bitter', label: 'Muy amarga', feedback: { taste: 'bitter', flow: 'slow', body: 'balanced' } },
+  { id: 'thin', label: 'Aguada', feedback: { taste: 'balanced', flow: 'fast', body: 'thin' } },
+  { id: 'balanced', label: 'Equilibrada', feedback: { taste: 'balanced', flow: 'on_time', body: 'balanced' } }
+];
+
 export default function QuickBrewView({
   showToast,
   currentUser,
@@ -168,8 +177,10 @@ export default function QuickBrewView({
   onOpenBatch
 }) {
   const cameraInputRef = useRef(null);
+  const uploadInputRef = useRef(null);
   const renderSeqRef = useRef(0);
   const resultRef = useRef(null);
+  const scale = useSharedTimemoreScale();
   const initialDraft = useMemo(() => readQuickBrewDraft(), []);
   const initialProfile = useMemo(() => getUserBrewProfile(), []);
 
@@ -190,8 +201,7 @@ export default function QuickBrewView({
 
   const [method, setMethod] = useState(() => initialDraft?.method || initialProfile.method || (expertMode ? 'V60 (Filtrado)' : 'Prensa Francesa'));
   const [showAllMethods, setShowAllMethods] = useState(false);
-  const [showConfigSheet, setShowConfigSheet] = useState(false);
-  const [isEditingSetup, setIsEditingSetup] = useState(false);
+  const [tagoTipIdx, setTagoTipIdx] = useState(-1);
   const [grinderMode, setGrinderMode] = useState(() => {
     const raw = initialDraft?.grinderMode || initialProfile.grinderMode || 'specialty';
     return raw === 'preground' ? 'preground' : 'specialty';
@@ -241,6 +251,10 @@ export default function QuickBrewView({
   }, []);
 
   useEffect(() => {
+    setTagoTipIdx(-1);
+  }, [method, grinderMode]);
+
+  useEffect(() => {
     const syncDefaults = () => {
       const p = getUserBrewProfile();
       if (p.method) {
@@ -268,12 +282,14 @@ export default function QuickBrewView({
   const currentSpecKey = `${method}|${grinderMode}|${grinder}|${targetWaterMl}|${doseOverride === null ? 'auto' : doseInG}|${cupStyle}|${isEspresso ? 'hot' : brewMode}`;
   const isRecipeStale = Boolean(aiRecipe && recipeSpecKey && recipeSpecKey !== currentSpecKey);
 
-  // Save to inventory / Historial state
+  // Save to inventory / Bitácora & quick post-cup sensory tuner state
   const [savingBatch, setSavingBatch] = useState(false);
   const [savingHistory, setSavingHistory] = useState(false);
   const [savedBatchId, setSavedBatchId] = useState(null);
   const [savedToCava, setSavedToCava] = useState(false);
   const [savedRecipeId, setSavedRecipeId] = useState(null);
+  const [quickTasteId, setQuickTasteId] = useState(null);
+  const [tunerPreview, setTunerPreview] = useState(null);
 
   useEffect(() => {
     try {
@@ -322,10 +338,11 @@ export default function QuickBrewView({
     setBrewMode('hot');
     setAiRecipe(null);
     setRecipeSpecKey('');
-    setIsEditingSetup(false);
     setSavedBatchId(null);
     setSavedToCava(false);
     setSavedRecipeId(null);
+    setQuickTasteId(null);
+    setTunerPreview(null);
     showToast?.('Borrador reiniciado', { type: 'info' });
   };
 
@@ -404,6 +421,32 @@ export default function QuickBrewView({
     }
   };
 
+  const handleQuickTaste = (preset) => {
+    if (!aiRecipe) return;
+    setQuickTasteId(preset.id);
+    const currentDial = aiRecipe.active_grinder_dial?.dial || aiRecipe.grind || '';
+    const currentTemp = parseFloat(String(aiRecipe.temperature || 93).replace(/[^0-9.]/g, '')) || 93;
+    if (grinderMode === 'preground') {
+      const pId = preset.id;
+      const newTemp = pId === 'sour' ? Math.min(98, Math.round(currentTemp + 2)) : (pId === 'bitter' ? Math.max(85, Math.round(currentTemp - 2)) : currentTemp);
+      const tips = {
+        sour: 'Café pre-molido: sube ligeramente la temperatura (+2°C) y deja reposar 20 segundos extra antes de servir.',
+        bitter: 'Café pre-molido: baja un poco la temperatura (−2°C) o retira antes de los últimos segundos de extracción.',
+        thin: 'Para más cuerpo con el mismo café molido: agrega media cucharadita extra o usa 10% menos de agua.',
+        balanced: '¡Excelente taza! Tu configuración actual quedó en el punto óptimo.'
+      };
+      setTunerPreview({
+        diagnosis: pId,
+        newGrindText: 'Café ya molido',
+        newTemp,
+        explanation: tips[pId] || tips.balanced
+      });
+      return;
+    }
+    const correction = computeSensoryCorrection(grinder, currentDial, currentTemp, preset.feedback, { method });
+    setTunerPreview(correction);
+  };
+
   const applyGrindAndTemp = (newGrindText, newTemp) => {
     setAiRecipe((prev) => {
       if (!prev) return prev;
@@ -417,6 +460,14 @@ export default function QuickBrewView({
           : { grinder_name: grinderName, dial: newGrindText }
       };
     });
+  };
+
+  const handleApplyTuning = () => {
+    if (!tunerPreview) return;
+    applyGrindAndTemp(tunerPreview.newGrindText, tunerPreview.newTemp);
+    setTunerPreview(null);
+    setQuickTasteId(null);
+    if (showToast) showToast('Receta recalibrada con el nuevo ajuste de molienda y temperatura.', { type: 'success' });
   };
 
   const handleSaveTunedFromGuide = async (tunedData) => {
@@ -540,11 +591,12 @@ export default function QuickBrewView({
         setAiError('');
         setAiRecipe(cached);
         setRecipeSpecKey(currentSpecKey);
-        setIsEditingSetup(false);
         setSavedRecipeId(null);
+        setTunerPreview(null);
+        setQuickTasteId(null);
         setTimeout(() => {
-          if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
-        }, 60);
+          resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 80);
         return;
       }
     }
@@ -600,11 +652,12 @@ export default function QuickBrewView({
       setCachedRecipe(cacheKey, data);
       setAiRecipe(data);
       setRecipeSpecKey(currentSpecKey);
-      setIsEditingSetup(false);
       setSavedRecipeId(null);
+      setTunerPreview(null);
+      setQuickTasteId(null);
       setTimeout(() => {
-        if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 60);
+        resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
     } catch (err) {
       if (err?.isAbort) return;
       const msg = err?.message || 'Error al generar la receta.';
@@ -653,14 +706,14 @@ export default function QuickBrewView({
     setDoseOverride(targetDose);
     setBrewMode('hot');
     setAiRecipe(builtRecipe);
-    setRecipeSpecKey(`${famous.method}|${grinderMode === 'specialty' ? grinder : grinderMode}|${waterTotal}|${targetDose}|${cupStyle}|hot`);
-    setIsEditingSetup(false);
-    setShowConfigSheet(false);
+    setRecipeSpecKey(`${famous.method}|${grinder}|${waterTotal}|${targetDose}|${cupStyle}|hot`);
     setSavedRecipeId(null);
+    setTunerPreview(null);
+    setQuickTasteId(null);
     showToast?.(`Receta "${famous.name}" aplicada`, { type: 'success', duration: 2400 });
     setTimeout(() => {
-      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 60);
+      resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
   };
 
   const sortedFamousRecipes = useMemo(() => {
@@ -759,25 +812,143 @@ export default function QuickBrewView({
     return METHODS.filter((m) => m.popular || m.id === method);
   }, [expertMode, showAllMethods, method]);
 
-  const showBeanMeta = Boolean(previewUrl || bean.origin || bean.process);
-  const showRecipeView = Boolean(aiRecipe && syntheticRecipe && !isEditingSetup);
-  const hasBeanOrRecipe = Boolean(previewUrl || bean.name || bean.origin || bean.process || aiRecipe);
+  const tagoTips = useMemo(() => {
+    const thirdTip = grinderMode === 'specialty'
+      ? (isEspresso
+        ? 'Si el shot sale muy rápido o ácido, cierra 1–2 clicks en tu molino.'
+        : 'Si tu taza quedó ácida, cierra 2 clicks; si quedó amarga, abre 2 clicks.')
+      : 'Si quedó muy intensa o amarga, agrega un chorrito de agua caliente al servir.';
+
+    if (isMoka) {
+      return [
+        'Llena la base con agua ya caliente justo debajo de la válvula para evitar sabor quemado.',
+        'Llena el filtro al ras sin aplastar el café y cocina siempre a fuego bajo.',
+        'Retira la Moka del fuego apenas empiece a burbujear y enfría la base.'
+      ];
+    }
+    if (method === 'Prensa Francesa') {
+      return [
+        'Deja reposar el café con calma y no agites de más al servir para evitar sedimento en tu taza.',
+        'Deja reposar 4 minutos, rompe suavemente la costra superior y baja el émbolo despacio.',
+        thirdTip
+      ];
+    }
+    if (isEspresso) {
+      return [
+        'Precalienta la taza y el portafiltro para mantener estabilidad térmica en la extracción.',
+        'Busca un balance clásico 1:2 (ej. 18 g de café para 36 g en taza) en 25–30 segundos.',
+        thirdTip
+      ];
+    }
+    if (method === 'Cafetera de Goteo') {
+      return [
+        'Usa agua limpia y mide cucharadas o gramos de forma constante cada mañana.',
+        'Sirve tu café pronto en vez de dejarlo mucho tiempo sobre la placa caliente.',
+        thirdTip
+      ];
+    }
+    return [
+      'Un primer vertido suave humedece parejo todo el café y despierta los aromas.',
+      'Vierte despacio en círculos sin subir demasiado por las paredes del filtro.',
+      thirdTip
+    ];
+  }, [method, isMoka, isEspresso, grinderMode]);
 
   return (
-    <div className="soft-fade-in" style={{ paddingBottom: showRecipeView ? '96px' : '24px' }}>
-      {/* Cabecera limpia */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
+    <div className="soft-fade-in" style={{ paddingBottom: '24px' }}>
+      {/* Editorial Top Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
         <h2 className="bt-page-title" style={{ margin: 0, fontVariationSettings: '"opsz" 72' }}>Preparar Café</h2>
-        {hasBeanOrRecipe && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {!expertMode && typeof onOpenOnboarding === 'function' && (
+            <button
+              type="button"
+              onClick={onOpenOnboarding}
+              style={{
+                minHeight: '44px',
+                padding: '0 12px',
+                borderRadius: 'var(--r-pill)',
+                border: '1px solid var(--line)',
+                background: 'var(--fill)',
+                color: 'var(--ink-2)',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Cambiar perfil
+            </button>
+          )}
+          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-text)', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', padding: '4px 10px', borderRadius: 'var(--r-pill)', background: 'var(--accent-bg)' }}>
+            {outputMode === 'cups' ? (isEspresso ? 'Ref. 18g/shot' : (isMoka ? 'Ref. 120 ml/taza' : `Ref. ${CUP_ML} ml/taza`)) : 'Modo manual'}
+          </span>
+        </div>
+      </div>
+      <p style={{ margin: '0 0 12px 0', fontSize: '13.5px', color: 'var(--ink-muted)' }}>
+        {expertMode
+          ? 'Escanea una bolsa o elige equipo y volumen para calibrar una receta con IA.'
+          : 'Elige tu cafetera, tu molino y cuántas tazas quieres para guiarte paso a paso.'}
+      </p>
+
+      {/* Mascota Tago en portada de Preparar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '12px 14px',
+          marginBottom: '14px',
+          borderRadius: 'var(--r-tile)',
+          background: 'var(--accent-bg)',
+          border: '1px solid var(--accent-line)'
+        }}
+      >
+        <TagoCompanion
+          mood={aiLoading ? 'thinking' : (aiRecipe || tagoTipIdx >= 0 ? 'happy' : 'idle')}
+          size={88}
+          label="Tago, tu guía de café"
+          onClick={() => setTagoTipIdx((idx) => (idx + 1) % tagoTips.length)}
+        />
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--accent-text)', marginBottom: '2px' }}>
+            {aiLoading
+              ? `Tago está calibrando ${activeMethodObj.label}…`
+              : (aiRecipe
+                ? `¡Receta lista para ${activeMethodObj.label}!`
+                : (tagoTipIdx >= 0
+                  ? `Tip de Tago · ${activeMethodObj.label}`
+                  : 'Hola, soy Tago'))}
+          </div>
+          <div style={{ fontSize: '12.5px', color: 'var(--ink-2)', lineHeight: 1.38 }}>
+            {aiLoading
+              ? 'Calculando temperatura, agua y clicks exactos para tu extracción.'
+              : (aiRecipe
+                ? 'Toca Empezar preparación abajo y te acompaño segundo a segundo.'
+                : (tagoTipIdx >= 0
+                  ? `${tagoTips[tagoTipIdx]} (Toca a Tago para otro tip)`
+                  : (grinderMode === 'specialty'
+                    ? `Listo para ajustar ${activeMethodObj.label} en ${activeGrinderMeta.name}. Tócame si quieres un tip.`
+                    : `Elige tu receta para ${activeMethodObj.label} abajo y te guío paso a paso.`)))}
+          </div>
+        </div>
+      </div>
+
+      {/* 1. Foto de Tarjeta / Datos del Café */}
+      <section className="bt-section" style={{ marginBottom: '14px' }}>
+        <div className="bt-section-head" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
+          <div>
+            <h3 className="bt-section-title">1. Tarjeta del Café</h3>
+            <p className="bt-section-desc">Escanea la bolsa o tarjeta con cámara, o escribe el nombre manualmente.</p>
+          </div>
           <button
             type="button"
             onClick={handleClearDraft}
-            title="Limpiar"
+            title="Limpiar borrador"
             style={{
               minHeight: '44px',
               padding: '0 12px',
               borderRadius: 'var(--r-pill)',
-              border: '0',
+              border: '1px solid var(--line)',
               background: 'var(--fill)',
               color: 'var(--ink-2)',
               fontSize: '12px',
@@ -785,849 +956,986 @@ export default function QuickBrewView({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '5px',
-              cursor: 'pointer'
+              cursor: 'pointer',
+              flexShrink: 0
             }}
           >
             <RotateCcw size={13} />
             <span>Limpiar</span>
           </button>
-        )}
-      </div>
+        </div>
 
-      {!showRecipeView ? (
-        <>
-          {/* Estado 1 · Tu taza de hoy (1 pantalla, 0 scroll) */}
-          <section className="bt-section" style={{ padding: '12px 14px', gap: '10px', marginBottom: '10px' }}>
-            <input ref={cameraInputRef} type="file" accept="image/*" onChange={handleSelectPhoto} style={{ display: 'none' }} />
+        <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleSelectPhoto} style={{ display: 'none' }} />
+        <input ref={uploadInputRef} type="file" accept="image/*" onChange={handleSelectPhoto} style={{ display: 'none' }} />
 
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <button
-                type="button"
-                disabled={scanning}
-                onClick={() => cameraInputRef.current?.click()}
-                className="barista-btn-secondary"
-                style={{ flex: '0 0 auto', minHeight: '44px', margin: 0, padding: '0 14px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '7px', fontSize: '13px' }}
-              >
-                {scanning ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />}
-                <span>{scanning ? 'Leyendo…' : 'Escanear bolsa'}</span>
-              </button>
-              <input
-                type="text"
-                className="candy-input"
-                aria-label="Nombre del café"
-                placeholder="Nombre del café"
-                value={bean.name}
-                onChange={(e) => setBean(b => ({ ...b, name: e.target.value }))}
-                style={{ flex: 1, minWidth: 0, margin: 0, minHeight: '44px', fontSize: '15px' }}
-              />
-            </div>
-
-            {showBeanMeta && (
-              <button
-                type="button"
-                onClick={() => setShowConfigSheet(true)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '8px 10px',
-                  borderRadius: 'var(--r-tile)',
-                  border: 0,
-                  background: 'var(--fill)',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  width: '100%'
-                }}
-              >
-                {previewUrl && (
-                  <img src={previewUrl} alt="Bolsa escaneada" style={{ width: '36px', height: '36px', objectFit: 'cover', borderRadius: 'var(--r-xs)', flexShrink: 0 }} />
-                )}
-                <div style={{ minWidth: 0, flex: 1, fontSize: '12px', color: 'var(--ink-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  <CheckCircle2 size={12} color="var(--ok)" style={{ display: 'inline', verticalAlign: '-2px', marginRight: '5px' }} />
-                  {[bean.origin, bean.variety, bean.process, bean.roast_level].filter(Boolean).join(' · ') || 'Datos listos'}
-                </div>
-                <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--accent-text)', flexShrink: 0 }}>Editar</span>
-              </button>
-            )}
-          </section>
-
-          {/* Selector directo de Tazas / Shots */}
-          <section className="bt-section" style={{ padding: '12px 14px', gap: '8px', marginBottom: '10px' }}>
-            {outputMode === 'cups' ? (
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${maxCups}, minmax(0, 1fr))`, gap: '6px' }}>
-                {Array.from({ length: maxCups }, (_, idx) => idx + 1).map((n) => {
-                  const active = safeCups === n;
-                  return (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => { setCups(n); setDoseOverride(null); }}
-                      style={{
-                        minHeight: '48px',
-                        borderRadius: 'var(--r-control)',
-                        border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                        background: active ? 'var(--accent-bg)' : 'var(--raised)',
-                        color: active ? 'var(--accent-text)' : 'var(--ink)',
-                        fontSize: '12.5px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        lineHeight: 1.25
-                      }}
-                    >
-                      <span>{isEspresso ? (n === 1 ? '1 shot' : '2 shots') : `${n} ${n === 1 ? 'taza' : 'tazas'}`}</span>
-                      <small style={{ fontSize: '11px', opacity: 0.78, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
-                        {isEspresso ? `${n * 18}g` : (isMoka ? `${n * 120} ml` : `${n * CUP_ML} ml`)}
-                      </small>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ink-2)' }}>
-                  {isEspresso ? 'Yield manual' : 'Agua manual'}: <strong style={{ fontFamily: 'var(--font-mono)', color: 'var(--ink)' }}>{targetWaterMl} {isEspresso ? 'g' : 'ml'}</strong>
-                  {doseOverride !== null && <> · <strong>{doseInG}g</strong></>}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => { setOutputMode('cups'); setDoseOverride(null); }}
-                  style={{ border: 0, background: 'var(--fill)', borderRadius: 'var(--r-pill)', padding: '6px 12px', minHeight: '36px', fontSize: '12px', fontWeight: 600, color: 'var(--accent-text)', cursor: 'pointer' }}
-                >
-                  Por tazas
-                </button>
-              </div>
-            )}
-
-            {needsBypass && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px', borderRadius: 'var(--r-control)', background: 'var(--warn-bg)', color: 'var(--warn-text)', fontSize: '11.5px', fontWeight: 600 }}>
-                <AlertTriangle size={13} style={{ flexShrink: 0 }} />
-                <span>Cámara {activeMethodObj.chamberMax} ml · +{bypassWaterG} ml bypass</span>
-              </div>
-            )}
-          </section>
-
-          {/* Píldora táctil resumen del equipo */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', marginBottom: '12px' }}>
           <button
             type="button"
-            onClick={() => setShowConfigSheet(true)}
-            style={{
-              width: '100%',
-              minHeight: '52px',
-              padding: '10px 14px',
-              marginBottom: '12px',
-              borderRadius: 'var(--r-tile)',
-              border: 0,
-              background: 'var(--fill)',
-              color: 'var(--ink)',
+            disabled={scanning}
+            onClick={() => cameraInputRef.current?.click()}
+            className="barista-btn-primary"
+            style={{ minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '13px' }}
+          >
+            {scanning ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
+            <span>{scanning ? 'Leyendo…' : 'Sacar foto'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={scanning}
+            onClick={() => uploadInputRef.current?.click()}
+            className="barista-btn-secondary"
+            style={{ minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '13px', margin: 0 }}
+          >
+            <Upload size={16} />
+            <span>Subir foto</span>
+          </button>
+        </div>
+
+        {previewUrl && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px', padding: '8px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
+            <img src={previewUrl} alt="Tarjeta escaneada" style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: 'var(--r-xs)', flexShrink: 0 }} />
+            <div style={{ minWidth: 0, fontSize: '12px', color: 'var(--ink-2)' }}>
+              <div style={{ fontWeight: 700, color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <CheckCircle2 size={13} color="var(--ok)" />
+                <span>{bean.name || 'Tarjeta cargada'}</span>
+              </div>
+              <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--ink-muted)' }}>
+                {[bean.origin, bean.variety, bean.process, bean.roast_level].filter(Boolean).join(' · ') || 'Listo para generar receta'}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <input
+            type="text"
+            className="candy-input"
+            placeholder="Nombre del café (ej. Pink Bourbon)"
+            value={bean.name}
+            onChange={(e) => setBean(b => ({ ...b, name: e.target.value }))}
+            style={{ margin: 0, minHeight: '44px', fontSize: '16px', gridColumn: '1 / -1' }}
+          />
+          <input
+            type="text"
+            className="candy-input"
+            placeholder="Origen (ej. Huila)"
+            value={bean.origin}
+            onChange={(e) => setBean(b => ({ ...b, origin: e.target.value }))}
+            style={{ margin: 0, minHeight: '44px', fontSize: '16px' }}
+          />
+          <input
+            type="text"
+            className="candy-input"
+            placeholder="Proceso (ej. Lavado)"
+            value={bean.process}
+            onChange={(e) => setBean(b => ({ ...b, process: e.target.value }))}
+            style={{ margin: 0, minHeight: '44px', fontSize: '16px' }}
+          />
+        </div>
+
+        {/* Nivel de tueste manual */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Tueste</span>
+          <div style={{ display: 'flex', gap: '6px' }} role="radiogroup" aria-label="Nivel de tueste">
+            {['Claro', 'Medio', 'Oscuro'].map((lvl) => {
+              const active = (bean.roast_level || 'Medio').toLowerCase().includes(lvl.toLowerCase());
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setBean(b => ({ ...b, roast_level: lvl }))}
+                  style={{
+                    minHeight: '44px',
+                    padding: '4px 14px',
+                    borderRadius: 'var(--r-pill)',
+                    border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                    background: active ? 'var(--accent-bg)' : 'var(--fill)',
+                    color: active ? 'var(--accent-text)' : 'var(--ink-2)',
+                    fontSize: '12px',
+                    fontWeight: active ? 700 : 500,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {lvl}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Molino, Método y Volumen (Por tazas o Manual) */}
+      <section className="bt-section" style={{ marginBottom: '14px' }}>
+        <div className="bt-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+          <h3 className="bt-section-title" style={{ margin: 0 }}>2. Equipo y Volumen</h3>
+          {expertMode && (scale.connected ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (scale.weightG > 0) {
+                    setOutputMode('manual');
+                    setDoseOverride(Math.round(scale.weightG * 10) / 10);
+                    showToast?.(`Dosis capturada: ${(Math.round(scale.weightG * 10) / 10).toFixed(1)} g`, { type: 'success' });
+                  }
+                }}
+                style={{
+                  minHeight: '44px',
+                  padding: '4px 10px',
+                  borderRadius: 'var(--r-pill)',
+                  border: '1.5px solid var(--ok)',
+                  background: 'var(--ok-bg, var(--fill))',
+                  color: 'var(--ok)',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  fontFamily: 'var(--font-mono)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  cursor: 'pointer'
+                }}
+              >
+                <Scale size={13} />
+                <span>{Number.isFinite(scale.weightG) ? scale.weightG.toFixed(1) : '0.0'}g · Usar dosis</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => scale.tare()}
+                style={{
+                  minHeight: '44px',
+                  padding: '4px 10px',
+                  borderRadius: 'var(--r-pill)',
+                  border: '1px solid var(--line)',
+                  background: 'var(--fill)',
+                  color: 'var(--ink-2)',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Tarar
+              </button>
+            </div>
+          ) : scale.supported !== false ? (
+            <button
+              type="button"
+              disabled={scale.connecting}
+              onClick={() => scale.connect().catch((err) => { showToast?.(err?.message || 'No se pudo conectar la báscula Timemore Dot.', { type: 'error' }); })}
+              style={{
+                minHeight: '44px',
+                padding: '4px 10px',
+                borderRadius: 'var(--r-pill)',
+                border: '1px solid var(--line)',
+                background: 'var(--fill)',
+                color: 'var(--ink-2)',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                cursor: 'pointer'
+              }}
+            >
+              <Scale size={13} />
+              <span>{scale.connecting ? 'Conectando…' : 'Timemore Dot'}</span>
+            </button>
+          ) : null)}
+        </div>
+
+        {/* Método */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Método</span>
+          {!expertMode && (
+            <button
+              type="button"
+              onClick={() => setShowAllMethods((v) => !v)}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: '4px 6px',
+                fontSize: '12px',
+                fontWeight: 600,
+                color: 'var(--accent-text)',
+                cursor: 'pointer'
+              }}
+            >
+              {showAllMethods ? 'Menos métodos' : 'Más métodos'}
+            </button>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '8px', scrollbarWidth: 'none' }}>
+          {visibleMethods.map((m) => {
+            const active = method === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  setMethod(m.id);
+                  setDoseOverride(null);
+                  if (m.id === 'Espresso') {
+                    setCups(c => Math.min(2, c));
+                    setManualWaterMl(36);
+                  } else if (m.id === 'Moka Italiana') {
+                    setCups(c => Math.min(3, c));
+                    setManualWaterMl(180);
+                  } else if (manualWaterMl < 100) {
+                    setManualWaterMl(200);
+                  }
+                }}
+                style={{
+                  flex: '0 0 auto',
+                  minHeight: '44px',
+                  padding: '6px 12px',
+                  borderRadius: 'var(--r-pill)',
+                  border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                  background: active ? 'var(--accent-bg)' : 'var(--raised)',
+                  color: active ? 'var(--accent-text)' : 'var(--ink-2)',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer'
+                }}
+              >
+                <MethodIcon method={m.id} size={14} />
+                <span>{m.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Molino / Tipo de café */}
+        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', margin: '8px 0 6px' }}>Molienda / Molino</div>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: grinderMode === 'specialty' ? '8px' : '12px' }}>
+          {[{ id: 'specialty', label: 'Moliendo café' }, ...EVERYDAY_GRIND_MODES].map((gm) => {
+            const active = grinderMode === gm.id;
+            return (
+              <button
+                key={gm.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setGrinderMode(gm.id)}
+                style={{
+                  minHeight: '44px',
+                  padding: '6px 12px',
+                  borderRadius: 'var(--r-pill)',
+                  border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                  background: active ? 'var(--accent-bg)' : 'var(--fill)',
+                  color: active ? 'var(--accent-text)' : 'var(--ink-2)',
+                  fontSize: '12px',
+                  fontWeight: active ? 700 : 500,
+                  cursor: 'pointer'
+                }}
+              >
+                {gm.label}
+              </button>
+            );
+          })}
+        </div>
+        {grinderMode === 'specialty' && (
+          <select
+            className="candy-input"
+            aria-label="Seleccionar molino"
+            value={grinder}
+            onChange={(e) => setGrinder(e.target.value)}
+            style={{ margin: '0 0 12px 0', minHeight: '44px', fontSize: '16px', width: '100%' }}
+          >
+            {GRINDERS.map((g) => (
+              <option key={g.id} value={g.id}>{expertMode ? `${g.name} (${g.stepDesc})` : g.name}</option>
+            ))}
+          </select>
+        )}
+
+        {/* Selector Por Tazas vs Manual */}
+        <div className="bt-seg" role="radiogroup" aria-label="Modo de volumen" style={{ marginBottom: '12px' }}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={outputMode === 'cups'}
+            className={`bt-seg-btn${outputMode === 'cups' ? ' is-active' : ''}`}
+            onClick={() => { setOutputMode('cups'); setDoseOverride(null); }}
+          >
+            {isEspresso ? 'Por shots' : `Por tazas (${CUP_ML} ml)`}
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={outputMode === 'manual'}
+            className={`bt-seg-btn${outputMode === 'manual' ? ' is-active' : ''}`}
+            onClick={() => setOutputMode('manual')}
+          >
+            Manual (ml / g)
+          </button>
+        </div>
+
+        {outputMode === 'cups' ? (
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${maxCups}, minmax(0, 1fr))`, gap: '6px', marginBottom: '12px' }}>
+            {Array.from({ length: maxCups }, (_, idx) => idx + 1).map((n) => {
+              const active = safeCups === n;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => { setCups(n); setDoseOverride(null); }}
+                  style={{
+                    minHeight: '46px',
+                    borderRadius: 'var(--r-control)',
+                    border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                    background: active ? 'var(--accent-bg)' : 'var(--raised)',
+                    color: active ? 'var(--accent-text)' : 'var(--ink)',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    lineHeight: 1.25
+                  }}
+                >
+                  <span>{isEspresso ? (n === 1 ? '1 shot (Simple)' : '2 shots (Doble)') : `${n} ${n === 1 ? 'taza' : 'tazas'}`}</span>
+                  <small style={{ fontSize: '11.5px', opacity: 0.78, fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
+                    {isEspresso ? `${n * 18}g` : (isMoka ? `${n * 120} ml` : `${n * CUP_ML} ml`)}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 'var(--r-control)', background: 'var(--fill)', marginBottom: '10px' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Droplet size={14} />
+              <span>{isEspresso ? 'Yield objetivo' : 'Agua objetivo'}</span>
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, textAlign: 'right' }}>
+                {targetWaterMl} {isEspresso ? 'g' : 'ml'}
+              </span>
+              <div className="bt-stepper-pill is-inline">
+                <button
+                  type="button"
+                  aria-label="Restar agua"
+                  onClick={() => setManualWaterMl(v => Math.max(isEspresso ? 20 : 100, v - (isEspresso ? 4 : 20)))}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  aria-label="Sumar agua"
+                  onClick={() => setManualWaterMl(v => Math.min(isEspresso ? 90 : 1200, v + (isEspresso ? 4 : 20)))}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Aviso físico de cámara / bypass */}
+        {needsBypass && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px',
+            padding: '9px 11px',
+            borderRadius: 'var(--r-control)',
+            background: 'var(--warn-bg)',
+            color: 'var(--warn-text)',
+            fontSize: '12px',
+            lineHeight: 1.35,
+            marginBottom: '10px'
+          }}>
+            <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
+            <span>
+              <strong>{activeMethodObj.label}</strong> tiene cámara de ~{activeMethodObj.chamberMax} ml. La IA diseñará extracción concentrada + <strong>bypass de +{bypassWaterG} ml</strong> de agua caliente al final.
+            </span>
+          </div>
+        )}
+
+        {/* Dosis: Auto (IA optimiza mínimo consumo) o ajuste manual */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 'var(--r-control)', background: 'var(--fill)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Coffee size={14} />
+              <span>{doseOverride === null ? 'Dosis mínima (IA)' : 'Dosis manual'}</span>
+            </span>
+            {doseOverride !== null && (
+              <button
+                type="button"
+                onClick={() => setDoseOverride(null)}
+                style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', fontSize: '11px', color: 'var(--accent-text)', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Volver a Auto (IA)
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, textAlign: 'right', color: doseOverride === null ? 'var(--accent-text)' : 'var(--ink)' }}>
+              {doseOverride === null ? (aiRecipe?.dose_in_g ? `${aiRecipe.dose_in_g}g` : 'Auto') : `${doseInG}g`}
+            </span>
+            <div className="bt-stepper-pill is-inline">
+              <button
+                type="button"
+                aria-label="Restar 0.5g"
+                onClick={() => setDoseOverride(Math.max(5, Math.round((doseInG - 0.5) * 10) / 10))}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                aria-label="Sumar 0.5g"
+                onClick={() => setDoseOverride(Math.round((doseInG + 0.5) * 10) / 10)}
+              >
+                +
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Perfil sensorial objetivo (Claridad · Balance · Cuerpo) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginTop: '10px', padding: '8px 12px', borderRadius: 'var(--r-control)', background: 'var(--fill)' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)' }}>Perfil de taza</span>
+          <div style={{ display: 'inline-flex', gap: '5px' }} role="radiogroup" aria-label="Perfil de taza para la receta IA">
+            {[
+              { id: 'clarity', label: 'Claridad' },
+              { id: 'balanced', label: 'Balance' },
+              { id: 'body', label: 'Cuerpo' }
+            ].map((opt) => {
+              const active = cupStyle === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setCupStyle(opt.id)}
+                  style={{
+                    minHeight: '44px',
+                    padding: '0 14px',
+                    borderRadius: 'var(--r-pill)',
+                    border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                    background: active ? 'var(--accent-bg)' : 'var(--surface)',
+                    color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
+                    fontSize: '12px',
+                    fontWeight: active ? 700 : 500,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Temperatura de servicio: Caliente vs Flash Brew (Hielo) */}
+        {!isEspresso && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginTop: '8px', padding: '8px 12px', borderRadius: 'var(--r-control)', background: 'var(--fill)' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Snowflake size={14} style={{ color: brewMode === 'iced' ? 'var(--cryo-text, var(--accent-text))' : 'var(--ink-muted)' }} aria-hidden="true" />
+              <span>Servicio</span>
+            </span>
+            <div style={{ display: 'inline-flex', gap: '5px' }} role="radiogroup" aria-label="Modo de extracción caliente o con hielo">
+              {[
+                { id: 'hot', label: 'Caliente' },
+                { id: 'iced', label: expertMode ? 'Flash Brew (Hielo)' : 'Con hielo' }
+              ].map((opt) => {
+                const active = brewMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setBrewMode(opt.id)}
+                    style={{
+                      minHeight: '44px',
+                      padding: '0 12px',
+                      borderRadius: 'var(--r-pill)',
+                      border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                      background: active ? 'var(--accent-bg)' : 'var(--surface)',
+                      color: active ? 'var(--accent-text)' : 'var(--ink-muted)',
+                      fontSize: '12px',
+                      fontWeight: active ? 700 : 500,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Recetas de Campeones (12) */}
+      <section className="bt-section" style={{ marginBottom: '12px' }}>
+        <div className="bt-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
+          <h3 className="bt-section-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <Trophy size={15} style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
+            <span>Recetas de Campeones</span>
+          </h3>
+          <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--ink-muted)', fontWeight: 700 }}>
+            {FAMOUS_RECIPES.length} plantillas
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px', scrollbarWidth: 'none' }} className="hide-scrollbar">
+          {sortedFamousRecipes.map((f) => {
+            const isActive = aiRecipe?._model === `Campeón · ${f.name}`;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => handleApplyFamousRecipe(f)}
+                style={{
+                  flex: '0 0 auto',
+                  minHeight: '44px',
+                  padding: '7px 12px',
+                  borderRadius: 'var(--r-control)',
+                  border: isActive ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                  background: isActive ? 'var(--accent-bg)' : 'var(--raised)',
+                  color: isActive ? 'var(--accent-text)' : 'var(--ink)',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px',
+                  maxWidth: '205px'
+                }}
+              >
+                <span style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%' }}>
+                  {f.name}
+                </span>
+                <span style={{ fontSize: '11px', color: isActive ? 'var(--accent-text)' : 'var(--ink-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%' }}>
+                  {String(f.method || '').replace(/\s*\(.*\)\s*$/, '')} · {f.defaultDose}g · {f.ratio}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Generate CTA */}
+      <button
+        type="button"
+        disabled={aiLoading}
+        onClick={() => handleGenerateRecipe(false)}
+        className="barista-btn-primary"
+        style={{ width: '100%', minHeight: '48px', fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: (aiLoading || aiError) ? '8px' : '16px' }}
+      >
+        {aiLoading ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
+        <span>{aiLoading ? 'Calculando receta con IA…' : 'Generar Receta Recomendada (IA)'}</span>
+      </button>
+
+      {(aiLoading || aiError) && (
+        <div style={{ marginBottom: '16px' }}>
+          <AiBrewLoader
+            loading={aiLoading}
+            method={method}
+            error={aiError}
+            onCancel={handleCancelGenerateRecipe}
+            onRetry={() => handleGenerateRecipe(true)}
+            onUseChampion={() => {
+              if (sortedFamousRecipes[0]) handleApplyFamousRecipe(sortedFamousRecipes[0]);
+              setAiError('');
+            }}
+          />
+        </div>
+      )}
+
+      {/* 3. Resultado IA (Hoja editorial continua, elevación tonal sin ruido de bordes) */}
+      {aiRecipe && syntheticRecipe && (
+        <section ref={resultRef} className="bt-editorial-sheet soft-fade-in" style={{ opacity: aiLoading ? 0.55 : 1, transition: 'opacity 180ms ease' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+            <h3 className="bt-section-title" style={{ margin: 0 }}>Receta Recomendada</h3>
+            {expertMode && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                {(aiRecipe._localCache || aiRecipe._cache === 'HIT') && (
+                  <button
+                    type="button"
+                    disabled={aiLoading}
+                    onClick={() => handleGenerateRecipe(true)}
+                    style={{
+                      minHeight: '44px',
+                      fontSize: '11px',
+                      fontFamily: 'var(--font-mono)',
+                      padding: '3px 12px',
+                      borderRadius: 'var(--r-pill)',
+                      background: 'var(--fill)',
+                      color: 'var(--ink-2)',
+                      border: '1px solid var(--line)',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    En caché · Recalcular
+                  </button>
+                )}
+                <span style={{
+                  fontSize: '11px',
+                  fontFamily: 'var(--font-mono)',
+                  padding: '3px 9px',
+                  borderRadius: 'var(--r-pill)',
+                  background: aiRecipe._source === 'barista_fallback' ? 'var(--warn-bg)' : 'var(--accent-bg)',
+                  color: aiRecipe._source === 'barista_fallback' ? 'var(--warn-text)' : 'var(--accent-text)',
+                  fontWeight: 700
+                }}>
+                  {aiRecipe._source === 'barista_fallback' ? 'Motor Barista Local' : (aiRecipe._model || 'Barista IA')}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {isRecipeStale && (
+            <div style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: '10px',
-              cursor: 'pointer',
-              textAlign: 'left'
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0, flex: 1 }}>
-              <MethodIcon method={method} size={17} />
-              <span style={{ fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {activeMethodObj.label} · {grinderMode === 'preground' ? 'Café molido' : activeGrinderMeta.name} · {cupStyle === 'clarity' ? 'Claridad' : (cupStyle === 'body' ? 'Cuerpo' : 'Balance')}{!isEspresso && brewMode === 'iced' ? ' · Hielo' : ''}
+              flexWrap: 'wrap',
+              padding: '9px 11px',
+              borderRadius: 'var(--r-control)',
+              background: 'var(--warn-bg)',
+              color: 'var(--warn-text)',
+              fontSize: '12px',
+              lineHeight: 1.35
+            }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flex: '1 1 180px' }}>
+                <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                <span>Cambiaste equipo, volumen o perfil. Recalcula para actualizar dial y vertidos.</span>
               </span>
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 700, color: 'var(--accent-text)', flexShrink: 0 }}>
-              <span>Cambiar</span>
-              <ChevronRight size={15} />
-            </span>
-          </button>
-
-          {/* CTA primario único */}
-          <button
-            type="button"
-            disabled={aiLoading}
-            onClick={() => {
-              if (aiRecipe && !isRecipeStale) {
-                setIsEditingSetup(false);
-                return;
-              }
-              handleGenerateRecipe(false);
-            }}
-            className="barista-btn-primary"
-            style={{ width: '100%', minHeight: '50px', fontSize: '15px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: (aiLoading || aiError) ? '10px' : '0' }}
-          >
-            {aiLoading ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
-            <span>{aiLoading ? 'Calculando receta…' : 'Ver receta'}</span>
-          </button>
-
-          {(aiLoading || aiError) && (
-            <div style={{ marginTop: '10px' }}>
-              <AiBrewLoader
-                loading={aiLoading}
-                method={method}
-                error={aiError}
-                onCancel={handleCancelGenerateRecipe}
-                onRetry={() => handleGenerateRecipe(true)}
-                onUseChampion={() => {
-                  if (sortedFamousRecipes[0]) handleApplyFamousRecipe(sortedFamousRecipes[0]);
-                  setAiError('');
+              <button
+                type="button"
+                disabled={aiLoading}
+                onClick={() => handleGenerateRecipe(true)}
+                style={{
+                  minHeight: '44px',
+                  padding: '6px 14px',
+                  borderRadius: 'var(--r-pill)',
+                  border: '1px solid currentColor',
+                  background: 'var(--surface)',
+                  color: 'var(--warn-text)',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer'
                 }}
-              />
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          {/* Estado 2 · Receta lista (píldora editable arriba + hoja aplanada + sticky CTA) */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px',
-            padding: '8px 12px',
-            borderRadius: 'var(--r-tile)',
-            background: 'var(--fill)',
-            marginBottom: '12px'
-          }}>
-            <button
-              type="button"
-              onClick={() => setShowConfigSheet(true)}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                minHeight: '36px',
-                border: 0,
-                background: 'transparent',
-                padding: 0,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-                color: 'var(--ink)',
-                fontSize: '12.5px',
-                fontWeight: 600,
-                fontVariantNumeric: 'tabular-nums',
-                cursor: 'pointer',
-                textAlign: 'left'
-              }}
-            >
-              <MethodIcon method={method} size={15} />
-              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {outputMode === 'cups' ? `${safeCups} ${isEspresso ? (safeCups === 1 ? 'shot' : 'shots') : (safeCups === 1 ? 'taza' : 'tazas')}` : `${targetWaterMl}${isEspresso ? 'g' : 'ml'}`} · {activeMethodObj.label} · {syntheticRecipe.dose_in_g}g → {syntheticRecipe.water_total_g}ml
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsEditingSetup(true)}
-              style={{
-                flexShrink: 0,
-                minHeight: '36px',
-                padding: '0 10px',
-                border: 0,
-                borderRadius: 'var(--r-pill)',
-                background: 'var(--surface)',
-                color: 'var(--accent-text)',
-                fontSize: '12px',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              Editar
-            </button>
-          </div>
-
-          {(aiLoading || aiError) && (
-            <div style={{ marginBottom: '12px' }}>
-              <AiBrewLoader
-                loading={aiLoading}
-                method={method}
-                error={aiError}
-                onCancel={handleCancelGenerateRecipe}
-                onRetry={() => handleGenerateRecipe(true)}
-                onUseChampion={() => {
-                  if (sortedFamousRecipes[0]) handleApplyFamousRecipe(sortedFamousRecipes[0]);
-                  setAiError('');
-                }}
-              />
+              >
+                {aiLoading ? 'Calculando…' : 'Recalcular'}
+              </button>
             </div>
           )}
 
-          <section ref={resultRef} className="bt-editorial-sheet soft-fade-in" style={{ opacity: aiLoading ? 0.55 : 1, transition: 'opacity 180ms ease' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-              <h3 className="bt-section-title" style={{ margin: 0 }}>
-                {bean.name ? bean.name : 'Receta Recomendada'}
-              </h3>
-              {expertMode && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                  {(aiRecipe._localCache || aiRecipe._cache === 'HIT') && (
-                    <button
-                      type="button"
-                      disabled={aiLoading}
-                      onClick={() => handleGenerateRecipe(true)}
-                      style={{
-                        minHeight: '36px',
-                        fontSize: '11px',
-                        fontFamily: 'var(--font-mono)',
-                        padding: '3px 10px',
-                        borderRadius: 'var(--r-pill)',
-                        background: 'var(--fill)',
-                        color: 'var(--ink-2)',
-                        border: 0,
-                        fontWeight: 700,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Recalcular
-                    </button>
-                  )}
-                  <span style={{
-                    fontSize: '11px',
-                    fontFamily: 'var(--font-mono)',
-                    padding: '3px 9px',
-                    borderRadius: 'var(--r-pill)',
-                    background: aiRecipe._source === 'barista_fallback' ? 'var(--warn-bg)' : 'var(--accent-bg)',
-                    color: aiRecipe._source === 'barista_fallback' ? 'var(--warn-text)' : 'var(--accent-text)',
-                    fontWeight: 700
-                  }}>
-                    {aiRecipe._source === 'barista_fallback' ? 'Barista Local' : (aiRecipe._model || 'Barista IA')}
-                  </span>
+          {/* Grilla 2x2 tonal sin bordes pesados */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
+              <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>Dosis café</div>
+              <div style={{ fontFamily: (expertMode || isEspresso) ? 'var(--font-mono)' : 'var(--font-body)', fontSize: (expertMode || isEspresso) ? '18px' : '15px', fontWeight: 700, color: 'var(--accent-text)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.25 }}>
+                {(expertMode || isEspresso) ? `${syntheticRecipe.dose_in_g}g` : (gramsToSpoonsLabel(syntheticRecipe.dose_in_g) || `${syntheticRecipe.dose_in_g}g`)}
+              </div>
+            </div>
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
+              <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>
+                {syntheticRecipe.brew_mode === 'iced' && syntheticRecipe.ice_g
+                  ? `${syntheticRecipe.ice_g}g hielo + ${syntheticRecipe.hot_water_g}g agua`
+                  : (expertMode ? `Agua · Ratio ${syntheticRecipe.ratio}` : (isEspresso ? 'Extracción (yield)' : 'Agua total'))}
+              </div>
+              <div style={{ fontFamily: (expertMode || isEspresso) ? 'var(--font-mono)' : 'var(--font-body)', fontSize: (expertMode || isEspresso) ? '18px' : '15px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.25 }}>
+                {(expertMode || isEspresso) ? `${syntheticRecipe.water_total_g}g` : waterToCupsLabel(syntheticRecipe.water_total_g)}
+              </div>
+            </div>
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
+              <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>Temperatura</div>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
+                {syntheticRecipe.temperature}°C
+              </div>
+              {!expertMode && (
+                <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px', lineHeight: 1.3 }}>
+                  {tempToEverydayCue(syntheticRecipe.temperature)}
                 </div>
               )}
             </div>
-
-            {isRecipeStale && (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px',
-                padding: '8px 10px',
-                borderRadius: 'var(--r-control)',
-                background: 'var(--warn-bg)',
-                color: 'var(--warn-text)',
-                fontSize: '12px'
-              }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-                  <span>Parámetros modificados.</span>
-                </span>
-                <button
-                  type="button"
-                  disabled={aiLoading}
-                  onClick={() => handleGenerateRecipe(true)}
-                  style={{
-                    minHeight: '36px',
-                    padding: '4px 12px',
-                    borderRadius: 'var(--r-pill)',
-                    border: '1px solid currentColor',
-                    background: 'var(--surface)',
-                    color: 'var(--warn-text)',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {aiLoading ? 'Calculando…' : 'Recalcular'}
-                </button>
-              </div>
-            )}
-
-            {/* Grilla 2x2 tonal */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
-              <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
-                <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>Dosis café</div>
-                <div style={{ fontFamily: (expertMode || isEspresso) ? 'var(--font-mono)' : 'var(--font-body)', fontSize: (expertMode || isEspresso) ? '18px' : '15px', fontWeight: 700, color: 'var(--accent-text)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.25 }}>
-                  {(expertMode || isEspresso) ? `${syntheticRecipe.dose_in_g}g` : (gramsToSpoonsLabel(syntheticRecipe.dose_in_g) || `${syntheticRecipe.dose_in_g}g`)}
-                </div>
-              </div>
-              <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
-                <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>
-                  {syntheticRecipe.brew_mode === 'iced' && syntheticRecipe.ice_g
-                    ? `${syntheticRecipe.ice_g}g hielo + ${syntheticRecipe.hot_water_g}g agua`
-                    : (expertMode ? `Agua · ${syntheticRecipe.ratio}` : (isEspresso ? 'Extracción' : 'Agua'))}
-                </div>
-                <div style={{ fontFamily: (expertMode || isEspresso) ? 'var(--font-mono)' : 'var(--font-body)', fontSize: (expertMode || isEspresso) ? '18px' : '15px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.25 }}>
-                  {(expertMode || isEspresso) ? `${syntheticRecipe.water_total_g}g` : waterToCupsLabel(syntheticRecipe.water_total_g)}
-                </div>
-              </div>
-              <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
-                <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>Temperatura</div>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
-                  {syntheticRecipe.temperature}°C
-                </div>
-                {!expertMode && (
-                  <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px', lineHeight: 1.3 }}>
-                    {tempToEverydayCue(syntheticRecipe.temperature)}
-                  </div>
-                )}
-              </div>
-              <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
-                <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>Tiempo objetivo</div>
-                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
-                  {syntheticRecipe.brew_time}
-                </div>
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
+              <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>Tiempo objetivo</div>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
+                {syntheticRecipe.brew_time}
               </div>
             </div>
+          </div>
 
-            <hr className="bt-editorial-divider" />
-
-            {/* Molino en línea plana */}
+          {/* Bloque de Molino (Moliendo café vs Café molido) */}
+          <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
             {grinderMode === 'preground' ? (
-              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ink-2)' }}>
-                Café ya molido · Sin ajuste de molino
-              </div>
+              <>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Café molido</div>
+                <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--ink)', marginTop: '2px' }}>
+                  Sin ajuste de molino · Sigue el agua, la temperatura y los tiempos de esta receta.
+                </div>
+              </>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>
-                  {aiRecipe.active_grinder_dial?.grinder_name || activeGrinderMeta.name}
-                </span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '14.5px', fontWeight: 700, color: 'var(--accent-text)' }}>
+              <>
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>
+                    {aiRecipe.active_grinder_dial?.grinder_name || activeGrinderMeta.name}
+                  </span>
+                  {expertMode && cleanMicrons && (
+                    <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--ink-muted)' }}>{cleanMicrons}</span>
+                  )}
+                </div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, color: 'var(--accent-text)', marginTop: '2px' }}>
                   {aiRecipe.active_grinder_dial?.dial || syntheticRecipe.grind}
-                  {expertMode && cleanMicrons ? ` · ${cleanMicrons}` : ''}
-                </span>
-              </div>
-            )}
-
-            {expertMode && (aiRecipe.notes || aiRecipe.water_profile) && (
-              <>
-                <hr className="bt-editorial-divider" />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', color: 'var(--ink-2)', lineHeight: 1.4 }}>
-                  {aiRecipe.notes && <div><strong style={{ color: 'var(--ink)' }}>Estrategia: </strong>{aiRecipe.notes}</div>}
-                  {aiRecipe.water_profile && <div style={{ color: 'var(--ink-muted)' }}><strong>Agua: </strong>{aiRecipe.water_profile}</div>}
                 </div>
               </>
             )}
+          </div>
 
-            {/* Vertidos compactos sin cajas ni párrafos */}
-            {Array.isArray(syntheticRecipe.pours) && syntheticRecipe.pours.length > 0 && (
-              <>
-                <hr className="bt-editorial-divider" />
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  {syntheticRecipe.pours.map((p, idx) => {
-                    const isDry = !p.water_g || Number(p.water_g) <= 0;
-                    return (
-                      <div
-                        key={idx}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '8px',
-                          padding: '8px 0',
-                          borderBottom: idx < syntheticRecipe.pours.length - 1 ? '1px solid var(--line)' : '0'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexWrap: 'wrap' }}>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', fontWeight: 700, color: 'var(--accent-text)', minWidth: '38px' }}>
-                            {p.time}
-                          </span>
-                          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ink)' }}>
-                            {p.label || p.title}
-                          </span>
-                          {p.valve && p.valve !== 'none' && (
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                                padding: '2px 6px',
-                                borderRadius: 'var(--r-pill)',
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                background: p.valve === 'closed'
-                                  ? 'var(--valve-closed-bg)'
-                                  : (p.valve === 'half' ? 'var(--valve-half-bg)' : 'var(--valve-open-bg)'),
-                                color: p.valve === 'closed'
-                                  ? 'var(--valve-closed-text)'
-                                  : (p.valve === 'half' ? 'var(--valve-half-text)' : 'var(--valve-open-text)')
-                              }}
-                            >
-                              {p.valve === 'closed' ? <Lock size={9} /> : (p.valve === 'half' ? <Zap size={9} /> : <Unlock size={9} />)}
-                              <span>{p.valve === 'closed' ? 'Cerrada' : (p.valve === 'half' ? '50%' : 'Abierta')}</span>
-                            </span>
-                          )}
-                        </div>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>
-                          {isDry ? `Acum ${p.total_water_g}g` : <><strong style={{ color: 'var(--ink)' }}>+{p.water_g}g</strong> ({p.total_water_g}g)</>}
-                        </span>
-                      </div>
-                    );
-                  })}
+          {/* Estrategia del Barista IA + Perfil de Agua (solo Modo Barista Experto) */}
+          {expertMode && (aiRecipe.notes || aiRecipe.water_profile) && (
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {aiRecipe.notes && (
+                <div style={{ fontSize: '12.5px', color: 'var(--ink-2)', lineHeight: 1.45 }}>
+                  <strong style={{ color: 'var(--ink)', fontWeight: 700 }}>Estrategia: </strong>
+                  {aiRecipe.notes}
                 </div>
-              </>
-            )}
-
-            <hr className="bt-editorial-divider" />
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={handleSaveToBitacora}
-                disabled={savingHistory}
-                className="barista-btn-secondary"
-                style={{ minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', margin: 0, padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
-              >
-                {savingHistory ? <Loader2 size={14} className="spin" /> : savedRecipeId ? <Check size={14} /> : <CheckCircle2 size={14} />}
-                <span>{savingHistory ? 'Guardando' : savedRecipeId ? 'Guardada' : 'Historial'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSaveToInventory}
-                disabled={savingBatch}
-                className="barista-btn-secondary"
-                style={{ minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', margin: 0, padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
-              >
-                {savingBatch ? <Loader2 size={14} className="spin" /> : savedToCava ? <Check size={14} /> : <BookmarkPlus size={14} />}
-                <span>{savingBatch ? 'Guardando' : savedToCava ? 'En cafés' : 'Mis cafés'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => renderExportCard(shareTemplate, stickerTransparent, stickerOrientation, shareIncludeRecipe)}
-                className="barista-btn-secondary"
-                style={{ minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', margin: 0, padding: '0 8px', fontSize: '12px', fontWeight: 600 }}
-              >
-                <Share2 size={14} />
-                <span>Tarjeta</span>
-              </button>
+              )}
+              {expertMode && aiRecipe.water_profile && (
+                <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', lineHeight: 1.35 }}>
+                  <strong style={{ color: 'var(--ink-2)', fontWeight: 600 }}>Agua: </strong>
+                  {aiRecipe.water_profile}
+                </div>
+              )}
             </div>
-          </section>
-        </>
-      )}
+          )}
 
-      {/* CTA sticky inferior en Estado 2 */}
-      {typeof document !== 'undefined' && showRecipeView && !brewOpen && !showConfigSheet && !shareImage && createPortal(
-        <div className="bt-brewbar">
+          {/* Preparación previa (antes de 0:00) */}
+          <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
+            <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: '3px' }}>
+              Antes de 0:00 · Preparación ({activeMethodObj.label})
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--ink-2)', lineHeight: 1.4 }}>
+              {activeMethodObj.prep}
+            </div>
+          </div>
+
+          {/* Pasos cronometrados detallados */}
+          {Array.isArray(syntheticRecipe.pours) && syntheticRecipe.pours.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {syntheticRecipe.pours.map((p, idx) => {
+                const isDry = !p.water_g || Number(p.water_g) <= 0;
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 'var(--r-tile)',
+                      background: 'var(--fill)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                        <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ink)' }}>
+                          {idx + 1}. {p.label || p.title}
+                        </span>
+                        {p.valve && p.valve !== 'none' && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px',
+                              padding: '2px 7px',
+                              borderRadius: 'var(--r-pill)',
+                              fontSize: '11.5px',
+                              fontWeight: 700,
+                              background: p.valve === 'closed'
+                                ? 'var(--valve-closed-bg)'
+                                : (p.valve === 'half' ? 'var(--valve-half-bg)' : 'var(--valve-open-bg)'),
+                              color: p.valve === 'closed'
+                                ? 'var(--valve-closed-text)'
+                                : (p.valve === 'half' ? 'var(--valve-half-text)' : 'var(--valve-open-text)')
+                            }}
+                          >
+                            {p.valve === 'closed' ? <Lock size={10} /> : (p.valve === 'half' ? <Zap size={10} /> : <Unlock size={10} />)}
+                            <span>{p.valve === 'closed' ? 'Cerrada' : (p.valve === 'half' ? 'Válvula 50%' : 'Abierta')}</span>
+                          </span>
+                        )}
+                      </div>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', fontWeight: 700, color: 'var(--accent-text)', whiteSpace: 'nowrap' }}>
+                        {p.time}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--ink-muted)' }}>
+                      {isDry ? (
+                        <span>Sin vertido · Acum: {p.total_water_g}g</span>
+                      ) : (
+                        <span>
+                          <strong style={{ color: 'var(--ink)' }}>+{p.water_g}g</strong> → Acum: {p.total_water_g}g
+                        </span>
+                      )}
+                    </div>
+
+                    {p.description && (
+                      <div style={{ fontSize: '12px', color: 'var(--ink-2)', lineHeight: 1.4, marginTop: '2px' }}>
+                        {p.description}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Acción principal clara + secundarias */}
           <button
             type="button"
-            className="bt-brewbar-btn"
             onClick={() => setBrewOpen(true)}
+            className="barista-btn-primary"
+            style={{ width: '100%', minHeight: '48px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '14.5px', fontWeight: 700 }}
           >
             <Play size={17} fill="currentColor" aria-hidden="true" />
             <span>Empezar preparación</span>
-            <span className="bt-brewbar-meta">{syntheticRecipe.brew_time}</span>
           </button>
-        </div>,
-        document.body
-      )}
 
-      {/* Bottom Sheet de Equipo, Estilo y Campeones */}
-      {typeof document !== 'undefined' && showConfigSheet && createPortal(
-        <div
-          className="bt-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Equipo y estilo"
-          onClick={(e) => { if (e.target === e.currentTarget) setShowConfigSheet(false); }}
-          onKeyDown={(e) => { if (e.key === 'Escape') setShowConfigSheet(false); }}
-        >
-          <div className="bt-modal-sheet" style={{ alignSelf: 'flex-end' }}>
-            <div className="bt-modal-head">
-              <div>
-                <h3 className="bt-modal-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
-                  <SlidersHorizontal size={16} />
-                  <span>Equipo y estilo</span>
-                </h3>
-              </div>
-              <button type="button" className="bt-modal-close" aria-label="Cerrar" onClick={() => setShowConfigSheet(false)}>
-                <X size={18} />
-              </button>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={handleSaveToBitacora}
+              disabled={savingHistory}
+              className="barista-btn-secondary"
+              style={{
+                minHeight: '44px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '5px',
+                margin: 0,
+                padding: '0 8px',
+                fontSize: '12px',
+                fontWeight: 600
+              }}
+            >
+              {savingHistory ? <Loader2 size={14} className="spin" /> : savedRecipeId ? <Check size={14} /> : <CheckCircle2 size={14} />}
+              <span>{savingHistory ? 'Guardando' : savedRecipeId ? 'Guardada' : 'Historial'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSaveToInventory}
+              disabled={savingBatch}
+              className="barista-btn-secondary"
+              style={{
+                minHeight: '44px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '5px',
+                margin: 0,
+                padding: '0 8px',
+                fontSize: '12px',
+                fontWeight: 600
+              }}
+            >
+              {savingBatch ? <Loader2 size={14} className="spin" /> : savedToCava ? <Check size={14} /> : <BookmarkPlus size={14} />}
+              <span>{savingBatch ? 'Guardando' : savedToCava ? 'En cafés' : 'Mis cafés'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => renderExportCard(shareTemplate, stickerTransparent, stickerOrientation, shareIncludeRecipe)}
+              className="barista-btn-secondary"
+              style={{
+                minHeight: '44px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '5px',
+                margin: 0,
+                padding: '0 8px',
+                fontSize: '12px',
+                fontWeight: 600
+              }}
+            >
+              <Share2 size={14} />
+              <span>Tarjeta</span>
+            </button>
+          </div>
+
+          {/* Ajuste rápido post-taza (sensoryTuner — después de probar) */}
+          <div style={{
+            padding: '12px',
+            borderRadius: 'var(--r-tile)',
+            background: 'var(--fill)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
+              <Sliders size={13} aria-hidden="true" />
+              <span>¿Cómo quedó la taza? Ajuste rápido</span>
             </div>
-
-            <div className="bt-modal-body">
-              {/* Método */}
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)' }}>Método</span>
-                  {!expertMode && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px' }}>
+              {QUICK_TASTE_PRESETS.map((preset) => {
+                const active = quickTasteId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleQuickTaste(preset)}
+                    style={{
+                      minHeight: '44px',
+                      padding: '6px 10px',
+                      borderRadius: 'var(--r-pill)',
+                      border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`,
+                      background: active ? 'color-mix(in oklab, var(--accent) 14%, var(--surface))' : 'var(--surface)',
+                      color: active ? 'var(--accent-text, var(--ink))' : 'var(--ink)',
+                      fontSize: '12px',
+                      fontWeight: active ? 700 : 500,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            {tunerPreview && (
+              <div style={{
+                padding: '10px',
+                borderRadius: 'var(--r-tile)',
+                background: 'var(--surface)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '13px', fontWeight: 700, color: 'var(--ink)' }}>
+                    {tunerPreview.newGrindText} · {tunerPreview.newTemp}°C
+                  </span>
+                  {tunerPreview.diagnosis !== 'balanced' && (
                     <button
                       type="button"
-                      onClick={() => setShowAllMethods((v) => !v)}
-                      style={{ background: 'none', border: 'none', padding: '4px 6px', fontSize: '12px', fontWeight: 600, color: 'var(--accent-text)', cursor: 'pointer' }}
+                      className="barista-btn-primary"
+                      onClick={handleApplyTuning}
+                      style={{ minHeight: '44px', padding: '8px 14px', fontSize: '12px', margin: 0 }}
                     >
-                      {showAllMethods ? 'Menos' : 'Ver todos'}
+                      Aplicar ajuste
                     </button>
                   )}
                 </div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  {visibleMethods.map((m) => {
-                    const active = method === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          setMethod(m.id);
-                          setDoseOverride(null);
-                          if (m.id === 'Espresso') {
-                            setCups(c => Math.min(2, c));
-                            setManualWaterMl(36);
-                          } else if (m.id === 'Moka Italiana') {
-                            setCups(c => Math.min(3, c));
-                            setManualWaterMl(180);
-                          } else if (manualWaterMl < 100) {
-                            setManualWaterMl(200);
-                          }
-                        }}
-                        style={{
-                          minHeight: '42px',
-                          padding: '6px 12px',
-                          borderRadius: 'var(--r-pill)',
-                          border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                          background: active ? 'var(--accent-bg)' : 'var(--fill)',
-                          color: active ? 'var(--accent-text)' : 'var(--ink-2)',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <MethodIcon method={m.id} size={14} />
-                        <span>{m.label}</span>
-                      </button>
-                    );
-                  })}
+                <div style={{ fontSize: '12px', color: 'var(--ink-2)', lineHeight: 1.4 }}>
+                  {tunerPreview.explanation}
                 </div>
               </div>
-
-              {/* Molienda / Molino */}
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}>Molienda</div>
-                <div className="bt-seg" role="radiogroup" aria-label="Modo de molienda" style={{ marginBottom: grinderMode === 'specialty' ? '8px' : '0' }}>
-                  {[{ id: 'specialty', label: 'Moliendo café' }, ...EVERYDAY_GRIND_MODES].map((gm) => (
-                    <button
-                      key={gm.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={grinderMode === gm.id}
-                      className={`bt-seg-btn${grinderMode === gm.id ? ' is-active' : ''}`}
-                      onClick={() => setGrinderMode(gm.id)}
-                    >
-                      {gm.label}
-                    </button>
-                  ))}
-                </div>
-                {grinderMode === 'specialty' && (
-                  <select
-                    className="candy-input"
-                    aria-label="Seleccionar molino"
-                    value={grinder}
-                    onChange={(e) => setGrinder(e.target.value)}
-                    style={{ margin: 0, minHeight: '44px', fontSize: '15px', width: '100%' }}
-                  >
-                    {GRINDERS.map((g) => (
-                      <option key={g.id} value={g.id}>{expertMode ? `${g.name} (${g.stepDesc})` : g.name}</option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              {/* Volumen Manual vs Tazas + Dosis */}
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}>Volumen y dosis</div>
-                <div className="bt-seg" role="radiogroup" aria-label="Modo de volumen" style={{ marginBottom: '8px' }}>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={outputMode === 'cups'}
-                    className={`bt-seg-btn${outputMode === 'cups' ? ' is-active' : ''}`}
-                    onClick={() => { setOutputMode('cups'); setDoseOverride(null); }}
-                  >
-                    {isEspresso ? 'Por shots' : 'Por tazas'}
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={outputMode === 'manual'}
-                    className={`bt-seg-btn${outputMode === 'manual' ? ' is-active' : ''}`}
-                    onClick={() => setOutputMode('manual')}
-                  >
-                    Manual (ml / g)
-                  </button>
-                </div>
-
-                {outputMode === 'manual' && (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 'var(--r-control)', background: 'var(--fill)', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <Droplet size={14} />
-                      <span>{isEspresso ? 'Yield' : 'Agua'}: <strong style={{ fontFamily: 'var(--font-mono)', color: 'var(--ink)' }}>{targetWaterMl} {isEspresso ? 'g' : 'ml'}</strong></span>
-                    </span>
-                    <div className="bt-stepper-pill is-inline">
-                      <button type="button" aria-label="Restar agua" onClick={() => setManualWaterMl(v => Math.max(isEspresso ? 20 : 100, v - (isEspresso ? 4 : 20)))}>−</button>
-                      <button type="button" aria-label="Sumar agua" onClick={() => setManualWaterMl(v => Math.min(isEspresso ? 90 : 1200, v + (isEspresso ? 4 : 20)))}>+</button>
-                    </div>
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 'var(--r-control)', background: 'var(--fill)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Coffee size={14} />
-                    <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-2)' }}>
-                      Dosis: <strong style={{ fontFamily: 'var(--font-mono)', color: doseOverride === null ? 'var(--accent-text)' : 'var(--ink)' }}>{doseOverride === null ? 'Auto' : `${doseInG}g`}</strong>
-                    </span>
-                    {doseOverride !== null && (
-                      <button
-                        type="button"
-                        onClick={() => setDoseOverride(null)}
-                        style={{ background: 'none', border: 'none', padding: 0, fontSize: '11px', color: 'var(--accent-text)', fontWeight: 700, cursor: 'pointer' }}
-                      >
-                        Auto
-                      </button>
-                    )}
-                  </div>
-                  <div className="bt-stepper-pill is-inline">
-                    <button type="button" aria-label="Restar 0.5g" onClick={() => setDoseOverride(Math.max(5, Math.round((doseInG - 0.5) * 10) / 10))}>−</button>
-                    <button type="button" aria-label="Sumar 0.5g" onClick={() => setDoseOverride(Math.round((doseInG + 0.5) * 10) / 10)}>+</button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Perfil de taza + Servicio en .bt-seg */}
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}>Perfil de taza</div>
-                <div className="bt-seg" role="radiogroup" aria-label="Perfil de taza">
-                  {[
-                    { id: 'clarity', label: 'Claridad' },
-                    { id: 'balanced', label: 'Balance' },
-                    { id: 'body', label: 'Cuerpo' }
-                  ].map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={cupStyle === opt.id}
-                      className={`bt-seg-btn${cupStyle === opt.id ? ' is-active' : ''}`}
-                      onClick={() => setCupStyle(opt.id)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {!isEspresso && (
-                <div>
-                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}>Servicio</div>
-                  <div className="bt-seg" role="radiogroup" aria-label="Servicio">
-                    {[
-                      { id: 'hot', label: 'Caliente' },
-                      { id: 'iced', label: 'Con hielo', icon: true }
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={brewMode === opt.id}
-                        className={`bt-seg-btn${brewMode === opt.id ? ' is-active' : ''}`}
-                        onClick={() => setBrewMode(opt.id)}
-                      >
-                        {opt.icon && <Snowflake size={13} />}
-                        <span>{opt.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Grano opcional (Tueste, Origen, Proceso) */}
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}>Tueste y detalles del grano</div>
-                <div className="bt-seg" role="radiogroup" aria-label="Nivel de tueste" style={{ marginBottom: '8px' }}>
-                  {['Claro', 'Medio', 'Oscuro'].map((lvl) => {
-                    const active = (bean.roast_level || 'Medio').toLowerCase().includes(lvl.toLowerCase());
-                    return (
-                      <button
-                        key={lvl}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={`bt-seg-btn${active ? ' is-active' : ''}`}
-                        onClick={() => setBean(b => ({ ...b, roast_level: lvl }))}
-                      >
-                        {lvl}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  <input
-                    type="text"
-                    className="candy-input"
-                    placeholder="Origen (opcional)"
-                    value={bean.origin}
-                    onChange={(e) => setBean(b => ({ ...b, origin: e.target.value }))}
-                    style={{ margin: 0, minHeight: '42px', fontSize: '14px' }}
-                  />
-                  <input
-                    type="text"
-                    className="candy-input"
-                    placeholder="Proceso (opcional)"
-                    value={bean.process}
-                    onChange={(e) => setBean(b => ({ ...b, process: e.target.value }))}
-                    style={{ margin: 0, minHeight: '42px', fontSize: '14px' }}
-                  />
-                </div>
-              </div>
-
-              {/* Recetas de Campeones */}
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}>
-                  <Trophy size={13} style={{ color: 'var(--accent-text)' }} />
-                  <span>Recetas de Campeones</span>
-                </div>
-                <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px', scrollbarWidth: 'none' }} className="hide-scrollbar">
-                  {sortedFamousRecipes.map((f) => {
-                    const isActive = aiRecipe?._model === `Campeón · ${f.name}`;
-                    return (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => handleApplyFamousRecipe(f)}
-                        style={{
-                          flex: '0 0 auto',
-                          minHeight: '44px',
-                          padding: '7px 12px',
-                          borderRadius: 'var(--r-control)',
-                          border: isActive ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                          background: isActive ? 'var(--accent-bg)' : 'var(--fill)',
-                          color: isActive ? 'var(--accent-text)' : 'var(--ink)',
-                          textAlign: 'left',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '2px',
-                          maxWidth: '195px'
-                        }}
-                      >
-                        <span style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%' }}>
-                          {f.name}
-                        </span>
-                        <span style={{ fontSize: '11px', color: isActive ? 'var(--accent-text)' : 'var(--ink-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', width: '100%' }}>
-                          {String(f.method || '').replace(/\s*\(.*\)\s*$/, '')} · {f.defaultDose}g · {f.ratio}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="bt-modal-foot">
-              <button
-                type="button"
-                className="barista-btn-primary"
-                onClick={() => setShowConfigSheet(false)}
-                style={{ width: '100%', minHeight: '46px', margin: 0 }}
-              >
-                Listo
-              </button>
-            </div>
+            )}
           </div>
-        </div>,
-        document.body
+        </section>
       )}
 
       {/* Exportar Tarjeta / Sticker Modal */}
