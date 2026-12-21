@@ -18,6 +18,7 @@ import BatchHeaderCard from './batch/BatchHeaderCard';
 import StickerShareModal from './StickerShareModal';
 import RecipeParamsGrid from './batch/RecipeParamsGrid';
 import GrinderSyncMatrix from './batch/GrinderSyncMatrix';
+import RecipeStepsCard from './brew/RecipeStepsCard';
 
 const BrewGuideModal = lazy(() => import('./BrewGuideModal'));
 const BatchRackAssignModal = lazy(() => import('./BatchRackAssignModal'));
@@ -543,9 +544,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     };
     setDoseAdjustmentFeedback(null);
 
-    if (Array.isArray(rec.pours) && rec.pours.length > 0) {
-      setAppliedAiPours({ method: rec.method || targetMethod, pours: rec.pours });
-    }
+    setAppliedAiPours({
+      method: rec.method || targetMethod,
+      pours: Array.isArray(rec.pours) ? rec.pours : []
+    });
     setAiAppliedSummary({
       method: rec.method || targetMethod,
       model: rec._source === 'barista_fallback' ? 'Barista Local' : (rec._model || 'Barista IA'),
@@ -554,7 +556,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       time: rec.brew_time || brewTime,
       brew_mode: rec.brew_mode || 'hot',
       ice_g: rec.ice_g ?? null,
-      hot_water_g: rec.hot_water_g ?? null
+      hot_water_g: rec.hot_water_g ?? null,
+      notes: rec.notes || '',
+      water_profile: rec.water_profile || ''
     });
     setAiRecommendation(null);
   };
@@ -759,6 +763,19 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       notes: famous.notes
     });
 
+    setAppliedAiPours({ method: famous.method, pours: calculatedPours });
+    setAiAppliedSummary({
+      method: famous.method,
+      model: famous.name,
+      ratio: famous.ratio,
+      temp: parseInt(famous.temperature) || waterTemp,
+      time: famous.brewTime || brewTime,
+      brew_mode: 'hot',
+      ice_g: null,
+      hot_water_g: null,
+      notes: famous.notes || '',
+      water_profile: ''
+    });
     setSelectedFamousRecipe(famous.id);
   };
 
@@ -2074,31 +2091,27 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
                 <span>{aiLoading ? `Calibrando (${method})…` : `Calibrar con IA (${method})`}</span>
               </button>
 
-              {aiAppliedSummary && !aiLoading && (
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '8px',
-                  padding: '8px 12px',
-                  borderRadius: 'var(--r-control)',
-                  background: 'var(--accent-bg)',
-                  color: 'var(--accent-text)',
-                  fontSize: '12px',
-                  fontWeight: 600
-                }}>
-                  <span style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    IA lista · {aiAppliedSummary.ratio} · {aiAppliedSummary.temp}°C · {aiAppliedSummary.time}
-                    {aiAppliedSummary.ice_g ? ` · ${aiAppliedSummary.ice_g}g hielo` : ''}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleAiRecommend(null, null, true)}
-                    style={{ background: 'none', border: 0, padding: '2px 6px', fontSize: '11.5px', fontWeight: 700, color: 'var(--accent-text)', cursor: 'pointer', flexShrink: 0 }}
-                  >
-                    Recalcular
-                  </button>
-                </div>
+              {aiAppliedSummary && aiAppliedSummary.method === method && !aiLoading && (
+                <RecipeStepsCard
+                  recipe={{
+                    method,
+                    dose_in_g: doseInG,
+                    water_total_g: method === 'Espresso' ? doseOutG : Math.round(doseInG * ratioVal),
+                    ratio: aiAppliedSummary.ratio,
+                    temperature: aiAppliedSummary.temp,
+                    brew_time: aiAppliedSummary.time,
+                    brew_mode: aiAppliedSummary.brew_mode,
+                    ice_g: aiAppliedSummary.ice_g,
+                    hot_water_g: aiAppliedSummary.hot_water_g,
+                    pours: appliedAiPours?.method === method ? appliedAiPours.pours : []
+                  }}
+                  pours={appliedAiPours?.method === method ? appliedAiPours.pours : []}
+                  title="Paso a paso"
+                  summaryMeta={`${aiAppliedSummary.model ? `${aiAppliedSummary.model} · ` : ''}${aiAppliedSummary.ratio} · ${aiAppliedSummary.temp}°C · ${aiAppliedSummary.time}${aiAppliedSummary.ice_g ? ` · ${aiAppliedSummary.ice_g}g hielo` : ''}`}
+                  notes={aiAppliedSummary.notes}
+                  onRecalculate={() => handleAiRecommend(null, null, true)}
+                  recalcDisabled={aiLoading}
+                />
               )}
 
               <AiBrewLoader

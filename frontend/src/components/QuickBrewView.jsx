@@ -7,6 +7,7 @@ import {
 import { apiUrl, apiFetchJson } from '../utils/api';
 import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe } from '../utils/aiRecipeCache';
 import AiBrewLoader from './AiBrewLoader';
+import RecipeStepsCard from './brew/RecipeStepsCard';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { GRINDERS, EVERYDAY_GRIND_MODES, getGrinderConfig } from '../utils/grinders';
@@ -1689,88 +1690,17 @@ export default function QuickBrewView({
             </div>
           )}
 
-          {/* Preparación previa (antes de 0:00) */}
-          <div style={{ padding: '10px 12px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>
-            <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: '3px' }}>
-              Antes de 0:00 · Preparación ({activeMethodObj.label})
-            </div>
-            <div style={{ fontSize: '12px', color: 'var(--ink-2)', lineHeight: 1.4 }}>
-              {syntheticRecipe.brew_mode === 'iced' && !isEspresso
+          {/* Guía paso a paso unificada (siempre visible, con fallback parseStages) */}
+          <RecipeStepsCard
+            recipe={syntheticRecipe}
+            pours={syntheticRecipe.pours}
+            title="Paso a paso"
+            prepNote={
+              syntheticRecipe.brew_mode === 'iced' && !isEspresso
                 ? 'Enjuaga el filtro aparte, desecha esa agua y coloca los cubos de hielo en la jarra fría antes de empezar.'
-                : activeMethodObj.prep}
-            </div>
-          </div>
-
-          {/* Pasos cronometrados detallados */}
-          {Array.isArray(syntheticRecipe.pours) && syntheticRecipe.pours.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {syntheticRecipe.pours.map((p, idx) => {
-                const isDry = !p.water_g || Number(p.water_g) <= 0;
-                return (
-                  <div
-                    key={idx}
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: 'var(--r-tile)',
-                      background: 'var(--fill)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                        <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ink)' }}>
-                          {idx + 1}. {p.label || p.title}
-                        </span>
-                        {p.valve && p.valve !== 'none' && (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '3px',
-                              padding: '2px 7px',
-                              borderRadius: 'var(--r-pill)',
-                              fontSize: '11.5px',
-                              fontWeight: 700,
-                              background: p.valve === 'closed'
-                                ? 'var(--valve-closed-bg)'
-                                : (p.valve === 'half' ? 'var(--valve-half-bg)' : 'var(--valve-open-bg)'),
-                              color: p.valve === 'closed'
-                                ? 'var(--valve-closed-text)'
-                                : (p.valve === 'half' ? 'var(--valve-half-text)' : 'var(--valve-open-text)')
-                            }}
-                          >
-                            {p.valve === 'closed' ? <Lock size={10} /> : (p.valve === 'half' ? <Zap size={10} /> : <Unlock size={10} />)}
-                            <span>{p.valve === 'closed' ? 'Cerrada' : (p.valve === 'half' ? 'Válvula 50%' : 'Abierta')}</span>
-                          </span>
-                        )}
-                      </div>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '12px', fontWeight: 700, color: 'var(--accent-text)', whiteSpace: 'nowrap' }}>
-                        {p.time}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', color: 'var(--ink-muted)' }}>
-                      {isDry ? (
-                        <span>Sin vertido · Acum: {p.total_water_g}g</span>
-                      ) : (
-                        <span>
-                          <strong style={{ color: 'var(--ink)' }}>+{p.water_g}g</strong> → Acum: {p.total_water_g}g
-                        </span>
-                      )}
-                    </div>
-
-                    {p.description && (
-                      <div style={{ fontSize: '12px', color: 'var(--ink-2)', lineHeight: 1.4, marginTop: '2px' }}>
-                        {p.description}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                : activeMethodObj.prep
+            }
+          />
 
           {/* Acción principal clara + secundarias */}
           <button
