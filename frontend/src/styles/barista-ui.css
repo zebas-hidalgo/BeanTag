@@ -1727,7 +1727,7 @@ body.keyboard-open .bt-sticky-cta {
   border-color: transparent;
 }
 
-/* Tago Companion Kinetic Animations (smooth ease curves, zero bounce) */
+/* ── A1 Companion Editorial Motion (composite-only, Apple-craft restraint) ── */
 .tago-companion {
   display: inline-flex;
   align-items: center;
@@ -1736,179 +1736,54 @@ body.keyboard-open .bt-sticky-cta {
   position: relative;
 }
 .tago-interactive {
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-tap-highlight-color: transparent;
 }
 .tago-interactive:active {
   transform: scale(0.94);
+  transition-duration: 100ms;
+  transition-timing-function: ease-out;
 }
-.tago-companion .tago-body {
-  transform-origin: 55px 56px;
-  animation: tagoBreathe 4s ease-in-out infinite;
+.bt-comp-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: btCompEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.tago-mood-thinking .tago-body {
-  animation: tagoThink 2.4s ease-in-out infinite;
-}
-.tago-mood-happy .tago-body,
-.tago-mood-streak .tago-body {
-  animation: tagoBreathe 3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-.tago-companion .tago-eyes {
-  transform-origin: 55px 49px;
-  animation: tagoBlink 5.2s ease-in-out infinite;
-}
-.tago-companion .tago-steam {
-  animation: tagoSteam 2.6s ease-in-out infinite;
-}
-.tago-mood-thinking .tago-dots circle {
-  animation: tagoDot 1.4s ease-in-out infinite;
-}
-.tago-mood-thinking .tago-dots circle:nth-child(2) { animation-delay: 0.2s; }
-.tago-mood-thinking .tago-dots circle:nth-child(3) { animation-delay: 0.4s; }
-
-@keyframes tagoBreathe {
-  0%, 100% { transform: translateY(0px) scale(1); }
-  50% { transform: translateY(-2px) scale(1.028); }
-}
-
-@keyframes tagoThink {
-  0%, 100% { transform: rotate(-2deg) translateY(0px); }
-  50% { transform: rotate(3deg) translateY(-1.5px); }
-}
-
-@keyframes tagoBlink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  96% { transform: scaleY(0.12); }
-}
-
-@keyframes tagoSteam {
-  0%, 100% { transform: translateY(1px); opacity: 0.55; }
-  50% { transform: translateY(-3px); opacity: 0.9; }
-}
-
-@keyframes tagoDot {
-  0%, 100% { opacity: 0.35; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(-2.5px); }
-}
-
-.tago-companion .tago-sprite {
-  transform-origin: 50% 88%;
-  animation: tagoSpriteIdle 3.6s ease-in-out infinite;
-  will-change: transform;
-}
-.tago-mood-happy .tago-sprite {
-  animation: tagoSpriteHappy 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-.tago-mood-thinking .tago-sprite {
-  animation: tagoSpriteThink 2.6s ease-in-out infinite;
-}
-.tago-mood-streak .tago-sprite {
-  animation: tagoSpriteHappy 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-  filter: drop-shadow(0 6px 14px rgba(133, 206, 209, 0.35));
-}
-.tago-mood-sleepy .tago-sprite {
-  animation: tagoSpriteSleepy 4.8s ease-in-out infinite;
-}
-.tago-companion .tago-sprite.is-popping {
-  animation: tagoSpritePop 520ms cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-
-@keyframes tagoSpriteIdle {
-  0%, 100% { transform: translateY(0px) scaleY(1) scaleX(1); }
-  50% { transform: translateY(-2.5px) scaleY(1.022) scaleX(0.985); }
-}
-
-@keyframes tagoSpriteHappy {
-  0%, 100% { transform: translateY(0px) scale(1); }
-  45% { transform: translateY(-4.5px) scale(1.03); }
-  70% { transform: translateY(0px) scaleY(0.96) scaleX(1.03); }
-}
-
-@keyframes tagoSpriteThink {
-  0%, 100% { transform: rotate(-2deg) translateY(0px); }
-  50% { transform: rotate(2.5deg) translateY(-2px); }
-}
-
-@keyframes tagoSpriteSleepy {
-  0%, 100% { transform: translateY(0px) scaleY(1); }
-  50% { transform: translateY(1.5px) scaleY(0.975) scaleX(1.015); }
-}
-
-@keyframes tagoSpritePop {
-  0% { transform: scale(1); }
-  25% { transform: scale(1.12, 0.9); }
-  58% { transform: scale(0.95, 1.08) translateY(-5px); }
-  100% { transform: scale(1); }
-}
-
-/* ── A1 Companion 2D Ambient Animation Overlays & OLED Legibility Halo ── */
-.bt-comp-overlay {
-  position: absolute;
-  inset: -4%;
-  width: 108%;
-  height: 108%;
+.bt-comp-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
   pointer-events: none;
-  overflow: visible;
-  z-index: 2;
+  position: relative;
+  z-index: 1;
 }
-.bt-comp-aura-ring {
-  fill: none;
-  stroke: var(--accent, #85CED1);
-  stroke-width: 1.8;
-  opacity: 0.42;
-  transform-origin: 50px 54px;
-  animation: btCompAura 2.8s ease-in-out infinite;
+.tago-mood-thinking .bt-comp-stage {
+  animation: btCompThink 1.8s ease-in-out infinite;
 }
-.bt-comp-aura-ring.is-inner {
-  stroke-dasharray: 6 6;
-  opacity: 0.28;
-  animation: btCompOrbit 14s linear infinite;
+.tago-mood-sleepy .bt-comp-img {
+  opacity: 0.78;
 }
-.bt-comp-orbit {
-  fill: none;
-  stroke: var(--accent, #85CED1);
-  stroke-width: 1.6;
-  stroke-dasharray: 12 10;
-  opacity: 0.52;
-  transform-origin: 50px 52px;
-  animation: btCompOrbit 9s linear infinite;
-}
-.bt-comp-dot {
-  fill: var(--accent, #85CED1);
-  animation: btCompDot 1.4s ease-in-out infinite;
-}
-.bt-comp-dot.d2 { animation-delay: 0.22s; }
-.bt-comp-dot.d3 { animation-delay: 0.44s; }
-
-.bt-comp-steam {
-  fill: none;
-  stroke: var(--accent-text, #0F6B70);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  opacity: 0;
-  animation: btCompSteam 3.2s ease-in-out infinite;
-}
-.bt-comp-steam.s2 { animation-delay: 1.1s; stroke: #C23B22; }
-
-.bt-comp-spark {
-  fill: var(--accent, #85CED1);
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: btCompSpark 1.9s ease-in-out infinite;
-}
-.bt-comp-spark.sp2 {
-  fill: #C23B22;
-  animation-delay: 0.6s;
+.bt-comp-aura {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--accent, #85CED1) 34%, transparent) 0%,
+    transparent 72%
+  );
+  z-index: 0;
+  pointer-events: none;
+  animation: btCompAura 3.2s ease-in-out infinite;
 }
 
-.bt-comp-zzz {
-  font: 700 10px/1 var(--font-mono);
-  fill: var(--ink-muted, #8AAAB0);
-  opacity: 0;
-  animation: btCompZzz 3.4s ease-in-out infinite;
-}
-.bt-comp-zzz.z2 { font-size: 13px; animation-delay: 0.9s; }
-
-/* Subtle crisp halo on dark / OLED themes so dark silhouettes (Kuro & Noctis) stand out cleanly */
+/* Static crisp halo on dark / OLED themes so dark silhouettes (Kuro & Noctis) separate cleanly */
 :root[data-theme="dark"] .bt-comp-img,
 :root[data-theme="espresso"] .bt-comp-img,
 :root[data-theme="aqua-dark"] .bt-comp-img,
@@ -1917,65 +1792,39 @@ body.keyboard-open .bt-sticky-cta {
 :root[data-theme="cobre"] .bt-comp-img,
 :root[data-theme="borgona"] .bt-comp-img,
 :root[data-theme="indigo"] .bt-comp-img {
-  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.32)) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.52));
-}
-:root[data-theme="dark"] .tago-mood-streak .bt-comp-img,
-:root[data-theme="espresso"] .tago-mood-streak .bt-comp-img,
-:root[data-theme="aqua-dark"] .tago-mood-streak .bt-comp-img,
-:root[data-theme="kissaten"] .tago-mood-streak .bt-comp-img,
-:root[data-theme="bosque"] .tago-mood-streak .bt-comp-img,
-:root[data-theme="cobre"] .tago-mood-streak .bt-comp-img,
-:root[data-theme="borgona"] .tago-mood-streak .bt-comp-img,
-:root[data-theme="indigo"] .tago-mood-streak .bt-comp-img {
-  filter: drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.38)) drop-shadow(0 6px 16px rgba(133, 206, 209, 0.42));
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.34));
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="auto"] .bt-comp-img,
   :root:not([data-theme]) .bt-comp-img {
-    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.32)) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.52));
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.34));
   }
 }
 
+@keyframes btCompEnter {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes btCompThink {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.02); opacity: 0.86; }
+}
 @keyframes btCompAura {
-  0%, 100% { transform: scale(0.96); opacity: 0.28; }
-  50% { transform: scale(1.04); opacity: 0.58; }
-}
-@keyframes btCompOrbit {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-@keyframes btCompDot {
-  0%, 100% { opacity: 0.25; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(-2.5px); }
-}
-@keyframes btCompSteam {
-  0% { opacity: 0; transform: translateY(4px); }
-  35% { opacity: 0.65; }
-  100% { opacity: 0; transform: translateY(-9px); }
-}
-@keyframes btCompSpark {
-  0%, 100% { opacity: 0.22; transform: scale(0.7) rotate(0deg); }
-  50% { opacity: 0.95; transform: scale(1.1) rotate(22deg); }
-}
-@keyframes btCompZzz {
-  0% { opacity: 0; transform: translate(0, 4px) scale(0.85); }
-  40% { opacity: 0.85; }
-  100% { opacity: 0; transform: translate(6px, -11px) scale(1.05); }
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.8; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tago-companion .tago-body,
-  .tago-companion .tago-eyes,
-  .tago-companion .tago-steam,
-  .tago-mood-thinking .tago-dots circle,
-  .tago-companion .tago-sprite,
-  .tago-companion .tago-sprite.is-popping,
-  .bt-comp-aura-ring,
-  .bt-comp-orbit,
-  .bt-comp-dot,
-  .bt-comp-steam,
-  .bt-comp-spark,
-  .bt-comp-zzz {
+  .bt-comp-stage,
+  .tago-mood-thinking .bt-comp-stage,
+  .bt-comp-aura {
     animation: none !important;
+  }
+  .tago-interactive {
+    transition: opacity 150ms ease;
+  }
+  .tago-interactive:active {
+    transform: none;
+    opacity: 0.78;
   }
 }

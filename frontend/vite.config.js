@@ -12,6 +12,15 @@ export default defineConfig({
   },
   build: {
     outDir: '../backend/public',
-    emptyOutDir: true
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three/')) {
+            return 'three-vendor'
+          }
+        }
+      }
+    }
   }
 })

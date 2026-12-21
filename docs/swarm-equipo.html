@@ -978,7 +978,7 @@
         manifesto: 'Cada píxel debe oler a bolsa de especialidad de Tokio o Copenhague, nunca a software corporativo genérico.',
         responsibilities: ['Mantener los 8 estilos exportables y pasar el gate 81/81 de verify_cards_render.mjs.', 'Cuidar CoffeeIcons.jsx (vectorial coherente, sin emojis en UI).', 'Dirección de arte de Wrapped2026Modal y temas.'],
         files: ['frontend/src/utils/stickerCards.js & storyCards.js', 'frontend/src/utils/theme.js', 'frontend/src/components/icons/**', 'Wrapped2026Modal.jsx & StickerShareModal.jsx', 'frontend/public/** (imágenes) & DESIGN.md'],
-        skills: ['beantag-brand', 'writing-anti-ai'],
+        skills: ['beantag-brand', 'humanizer', 'milo-art-director', 'ux-copy'],
         boardRule: 'Se convoca cuando la misión toca marca, iconos, tarjetas exportables, temas o assets de App Store/iOS.',
         briefTemplate: 'Convoca a marca con /reunion para revisar [tarjetas / iconos / Wrapped] asegurando contraste y verify_cards_render.mjs (81/81).',
         icon: 'layers'
@@ -997,7 +997,7 @@
         manifesto: 'Elevación tonal antes que bordes; tipografía variable y cifras tabulares antes que cajas anidadas.',
         responsibilities: ['Aplicar pbakaus/impeccable (critique, audit, distill, polish, adapt) y ui-ux-pro-max en cada rediseño.', 'Ejecutar el detector anti-slop (62 reglas determinísticas) y leer craft-floor.md antes de editar UI.', 'Respetar tokens CSS en los 17 temas y rendimiento de animaciones.'],
         files: ['frontend/src/styles/**', 'frontend/src/index.css', 'Componentes visuales (ver propiedad.json)'],
-        skills: ['impeccable (pbakaus · 24 comandos + 62 reglas)', 'ui-ux-pro-max', 'emil-design-eng', 'animation-performance', 'review-animations'],
+        skills: ['impeccable (pbakaus · 24 comandos + 62 reglas)', 'ui-ux-pro-max', 'animation-performance', 'apple-design'],
         boardRule: 'Solo edita su propiedad; tras terminar, el verifier revisa el diff contra el acta.',
         briefTemplate: 'Convoca a ui con /reunion para rediseñar [vista/componente] con impeccable (critique/distill/polish), 390×844 y los 17 temas.',
         icon: 'sparkles',
@@ -1015,7 +1015,7 @@
         manifesto: 'A las 7:30 AM con las manos mojadas, cada toque y cada píxel de scroll extra es fricción.',
         responsibilities: ['Auditar fricción y legibilidad con impeccable (critique, onboard, clarify, adapt).', 'Reducir scroll antes del CTA y asegurar zonas táctiles ≥44px.', 'Cuidar la integración global de la báscula BLE.'],
         files: ['Vistas y flujos (ver propiedad.json)'],
-        skills: ['impeccable', 'ui-ux-pro-max', 'mobile-native', 'wcag-audit-patterns'],
+        skills: ['impeccable', 'ui-ux-pro-max', 'accessibility (addyosmani · WCAG)', 'ux-copy'],
         boardRule: 'Solo edita su propiedad; convocar ante nuevos flujos, navegación o formularios.',
         briefTemplate: 'Convoca a ux-ritual con /reunion para auditar el flujo [pantalla] a 390×844 con manos mojadas.',
         icon: 'smartphone'
@@ -1033,7 +1033,7 @@
         manifesto: 'Escanear un frasco ajeno debe sentirse como leer una carta de especialidad impecable, nunca un muro de login.',
         responsibilities: ['Proteger el flujo público /batch/:id (solo lectura, cero acciones destructivas).', 'Cuidar etiquetas NFC/QR y flujos de compartir.', 'Comprobar el salto beantag:// sin afectar a invitados sin la app.'],
         files: ['Rutas /batch/:id y modo invitado (ver propiedad.json)', 'NfcToolsModal.jsx'],
-        skills: ['beantag-guest-nfc'],
+        skills: ['beantag-guest-nfc', 'frontend-design (anthropic)', 'ux-copy', 'humanizer'],
         boardRule: 'Se convoca solo cuando la misión toca rutas /batch/:id, modo invitado, NFC, QR o compartir.',
         briefTemplate: 'Convoca a invitado-nfc con /reunion para revisar [flujo de invitado / etiqueta NFC] sin muro de login.',
         icon: 'shield'
@@ -1051,7 +1051,7 @@
         manifesto: 'El código más pequeño que resuelve el problema real, verificado con scripts y libre de bugs en iOS WebKit.',
         responsibilities: ['Mantener build-ios.yml, Info.plist validado con plutil -lint y deep link beantag://.', 'Blindaje WebKit: createPortal en sticky bars, toggles React en vez de <details>.', 'Minimizar cambios nativos para no forzar reinstalar BeanTag.ipa.'],
         files: ['frontend/ios/**', 'frontend/capacitor.config.*', '.github/workflows/**', 'deploy.sh & scripts/**'],
-        skills: ['beantag-webkit-ios', 'react-best-practices', 'github-actions-templates', 'security-review'],
+        skills: ['beantag-webkit-ios', 'vercel-react-best-practices', 'security-review (sentry)', 'systematic-debugging', 'zerker'],
         boardRule: 'Se convoca ante cambios de backend, APIs IA, Capacitor/iOS, despliegue VPS o bugs de rendimiento/WebKit.',
         briefTemplate: 'Convoca a arquitectura-ios con /reunion para [cambio de backend / iOS / CI] y valida plutil -lint y build-frontend.',
         icon: 'compass'
@@ -1069,7 +1069,7 @@
         manifesto: 'Nunca asume que algo compila o rinde bien hasta ver la salida real de pruebas después del último edit.',
         responsibilities: ['Comprobar que el diff cumple el acta y las verificaciones del SOP.', 'Ejecutar npm run build-frontend, verify_grinders.mjs, verify_cards_render.mjs y pruebas backend.', 'Devolver hallazgos concretos al autor o dar el visto bueno al moderador.'],
         files: ['Solo lectura + ejecución de tests (scripts/**)', 'npm run build-frontend'],
-        skills: ['webapp-testing', 'superpowers:requesting-code-review'],
+        skills: ['webapp-testing (anthropic)', 'ponytail-review', 'systematic-debugging', 'find-skills'],
         boardRule: 'No edita features ni opina en reuniones de decisión; revisa lo que un especialista terminó.',
         briefTemplate: 'Verifier: revisa el diff de [tarea AG-NNN] contra el acta, ejecuta build-frontend + suites y confirma cero regresiones.',
         icon: 'pulse'
