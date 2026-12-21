@@ -21,15 +21,14 @@ const COMPANION_TIMING = {
 function resolveAvailableFrame(desired, readyFrames) {
   if (desired === 'idle') return 'idle';
   if (readyFrames[desired]) return desired;
-  if (desired === 'happy' && readyFrames.blink) return 'blink';
-  if (desired === 'curious' && readyFrames.blink) return 'blink';
+  if ((desired === 'happy' || desired === 'curious') && readyFrames.blink) return 'blink';
   return 'idle';
 }
 
 /**
  * BeanTag Companion Component — renders the user's selected A1 Nanobanana 2D animal companion
- * with a real 4-frame living sprite state machine (idle, blink, curious, happy) and animated
- * coffee accessories. Zero mug distortion, zero sticker overlays.
+ * with a real 4-frame living cel-sprite state machine (idle, blink, curious, happy) and animated
+ * coffee accessories. Mutually exclusive frame visibility prevents any double-image ghosting.
  */
 export default function TagoCompanion({
   mood = 'idle',
@@ -45,9 +44,14 @@ export default function TagoCompanion({
   const companion = getCompanionById(activeId);
   const [imgFailed, setImgFailed] = useState(false);
   const [readyFrames, setReadyFrames] = useState({ blink: false, curious: false, happy: false });
+  const readyFramesRef = useRef(readyFrames);
   const [activeFrame, setActiveFrame] = useState('idle');
   const [tapActive, setTapActive] = useState(false);
   const tapTimerRef = useRef(null);
+
+  useEffect(() => {
+    readyFramesRef.current = readyFrames;
+  }, [readyFrames]);
 
   useEffect(() => {
     if (companionId) return undefined;
@@ -64,23 +68,38 @@ export default function TagoCompanion({
   }, [companionId]);
 
   useEffect(() => {
+    const reset = { blink: false, curious: false, happy: false };
+    readyFramesRef.current = reset;
     setImgFailed(false);
-    setReadyFrames({ blink: false, curious: false, happy: false });
+    setReadyFrames(reset);
     setActiveFrame('idle');
   }, [companion.id]);
 
   const markFrameReady = useCallback((frameKey, isReady) => {
-    setReadyFrames((prev) => (prev[frameKey] === isReady ? prev : { ...prev, [frameKey]: isReady }));
+    setReadyFrames((prev) => {
+      if (prev[frameKey] === isReady) return prev;
+      const next = { ...prev, [frameKey]: isReady };
+      readyFramesRef.current = next;
+      return next;
+    });
   }, []);
 
+  const handleImgRef = useCallback((frameKey) => (el) => {
+    if (el && el.complete && el.naturalWidth > 0) {
+      markFrameReady(frameKey, true);
+    }
+  }, [markFrameReady]);
+
+  const anyFrameReady = readyFrames.blink || readyFrames.curious || readyFrames.happy;
+
   // 4-frame living acting-beat state machine (disabled under prefers-reduced-motion)
+  // Depends only on anyFrameReady (boolean) so loading subsequent frames never restarts the cadence.
   useEffect(() => {
-    const anyReady = readyFrames.blink || readyFrames.curious || readyFrames.happy;
     if (safeMood === 'sleepy') {
-      setActiveFrame(readyFrames.blink ? 'blink' : 'idle');
+      setActiveFrame(readyFramesRef.current.blink ? 'blink' : 'idle');
       return undefined;
     }
-    if (!anyReady) {
+    if (!anyFrameReady) {
       setActiveFrame('idle');
       return undefined;
     }
@@ -128,13 +147,13 @@ export default function TagoCompanion({
     const advance = () => {
       const step = steps[stepIndex % steps.length];
       stepIndex += 1;
-      setActiveFrame(resolveAvailableFrame(step.frame, readyFrames));
+      setActiveFrame(resolveAvailableFrame(step.frame, readyFramesRef.current));
       timerId = setTimeout(advance, step.ms);
     };
 
     timerId = setTimeout(advance, safeMood === 'thinking' ? 280 : timing.delay);
     return () => clearTimeout(timerId);
-  }, [readyFrames, safeMood, companion.id]);
+  }, [anyFrameReady, safeMood, companion.id]);
 
   useEffect(() => () => {
     if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
@@ -157,11 +176,16 @@ export default function TagoCompanion({
   const isDecorative = !isInteractive && !label;
   const imgAlt = isDecorative ? '' : (label || `${companion.name}, ${companion.species}`);
 
-  const visibleFrame = tapActive
+  const rawVisibleFrame = tapActive
     ? resolveAvailableFrame('happy', readyFrames)
     : safeMood === 'sleepy'
       ? (readyFrames.blink ? 'blink' : 'idle')
       : activeFrame;
+
+  // Guarantee mutually exclusive visibility and never leave all 4 frames hidden
+  const visibleFrame = rawVisibleFrame !== 'idle' && readyFrames[rawVisibleFrame]
+    ? rawVisibleFrame
+    : 'idle';
 
   const visual = (
     <span key={companion.id} className="bt-comp-stage">
@@ -175,11 +199,12 @@ export default function TagoCompanion({
             height={size}
             draggable={false}
             decoding="async"
-            className="bt-comp-img"
+            className={`bt-comp-img is-base${visibleFrame === 'idle' ? ' is-visible' : ''}`}
             onError={() => setImgFailed(true)}
           />
           {blinkSrc && (
             <img
+              ref={handleImgRef('blink')}
               src={blinkSrc}
               alt=""
               aria-hidden="true"
@@ -194,6 +219,7 @@ export default function TagoCompanion({
           )}
           {curiousSrc && (
             <img
+              ref={handleImgRef('curious')}
               src={curiousSrc}
               alt=""
               aria-hidden="true"
@@ -208,6 +234,7 @@ export default function TagoCompanion({
           )}
           {happySrc && (
             <img
+              ref={handleImgRef('happy')}
               src={happySrc}
               alt=""
               aria-hidden="true"
