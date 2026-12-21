@@ -166,7 +166,7 @@ export const COMPANIONS = [
     trait: 'Pausado y profundo',
     tagline: 'Amante del cuerpo denso, tuestes medios y mañanas sin prisa.',
     accent: '#6D4C3D',
-    imageFile: 'companion-cat.webp',
+    imageFile: 'companion-bear.webp',
     emptyTitle: 'Kuma calienta el agua mientras llegan tus granos',
     streakNote: 'Paciencia y fuego bajo dan la mejor taza.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -199,7 +199,7 @@ export const COMPANIONS = [
     trait: 'Ágil y observador',
     tagline: 'Detallista con la molienda, el aroma en seco y el primer sorbo.',
     accent: '#2B414D',
-    imageFile: 'companion-owl.webp',
+    imageFile: 'companion-crow.webp',
     emptyTitle: 'Sora vigila la barra esperando tu próximo lote',
     streakNote: 'El ojo atento nota lo que el apuro esconde.',
     getGreeting: ({ method, grinderName, grinderMode }) => (

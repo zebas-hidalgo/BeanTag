@@ -9,9 +9,9 @@ import {
 const VALID_MOODS = new Set(['idle', 'happy', 'thinking', 'streak', 'sleepy']);
 
 /**
- * BeanTag Companion Component — renders the user's selected A1 2D layered SVG companion
+ * BeanTag Companion Component — renders the user's selected A1 Nanobanana 2D animal companion
  * (Kuro / Cat, Ren / Fox, Mochi / Shiba, Noctis / Owl, Kuma / Bear, Sora / Crow)
- * with subtle composite-only motion (natural eye blink, aligned steam, static coffee vessel).
+ * with calm, composite-only Apple-craft motion (zero mug distortion, zero sticker overlays).
  */
 export default function TagoCompanion({
   mood = 'idle',
@@ -25,6 +25,7 @@ export default function TagoCompanion({
   const [selectedId, setSelectedId] = useState(() => getActiveCompanionId());
   const activeId = companionId || selectedId;
   const companion = getCompanionById(activeId);
+  const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     if (companionId) return undefined;
@@ -40,12 +41,33 @@ export default function TagoCompanion({
     };
   }, [companionId]);
 
+  useEffect(() => {
+    setImgFailed(false);
+  }, [companion.id]);
+
+  const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/beantag/';
+  const spriteSrc = `${base}mascot/${companion.imageFile}`;
   const isInteractive = typeof onClick === 'function';
+  const isDecorative = !isInteractive && !label;
+  const imgAlt = isDecorative ? '' : (label || `${companion.name}, ${companion.species}`);
 
   const visual = (
     <span key={companion.id} className="bt-comp-stage">
       {safeMood === 'streak' && <span className="bt-comp-aura" aria-hidden="true" />}
-      <CompanionSvg id={companion.id} mood={safeMood} size={size} />
+      {!imgFailed ? (
+        <img
+          src={spriteSrc}
+          alt={imgAlt}
+          width={size}
+          height={size}
+          draggable={false}
+          decoding="async"
+          className="bt-comp-img"
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        <CompanionSvg id={companion.id} mood={safeMood} size={size} />
+      )}
     </span>
   );
 
