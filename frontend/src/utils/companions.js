@@ -35,6 +35,7 @@ export const COMPANIONS = [
     tagline: 'Pausa, agua limpia y buen criterio de barra.',
     accent: '#0F6B70',
     imageFile: 'companion-cat.webp',
+    blinkFile: 'companion-cat-blink.webp',
     emptyTitle: 'Kuro te espera con la barra lista',
     streakNote: 'El ritual tranquilo es el que perdura.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -68,6 +69,7 @@ export const COMPANIONS = [
     tagline: 'Caza notas florales, tuestes claros y claridad en taza.',
     accent: '#C23B22',
     imageFile: 'companion-fox.webp',
+    blinkFile: 'companion-fox-blink.webp',
     emptyTitle: 'Ren busca el próximo origen',
     streakNote: 'Cada taza revela una nota distinta.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -101,6 +103,7 @@ export const COMPANIONS = [
     tagline: 'Tu ritual diario de café, simple y sin estrés.',
     accent: '#C88A55',
     imageFile: 'companion-shiba.webp',
+    blinkFile: 'companion-shiba-blink.webp',
     emptyTitle: 'Mochi guarda sitio para tu primer café',
     streakNote: 'Un buen hábito empieza con una sola taza.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -134,6 +137,7 @@ export const COMPANIONS = [
     tagline: 'Temperatura estable, tiempos exactos y cada click medido.',
     accent: '#3E2720',
     imageFile: 'companion-owl.webp',
+    blinkFile: 'companion-owl-blink.webp',
     emptyTitle: 'Sin registros todavía en la barra',
     streakNote: 'Consistencia térmica, resultado repetible.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -167,6 +171,7 @@ export const COMPANIONS = [
     tagline: 'Amante del cuerpo denso, tuestes medios y mañanas sin prisa.',
     accent: '#6D4C3D',
     imageFile: 'companion-bear.webp',
+    blinkFile: 'companion-bear-blink.webp',
     emptyTitle: 'Kuma calienta el agua mientras llegan tus granos',
     streakNote: 'Paciencia y fuego bajo dan la mejor taza.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -200,6 +205,7 @@ export const COMPANIONS = [
     tagline: 'Detallista con la molienda, el aroma en seco y el primer sorbo.',
     accent: '#2B414D',
     imageFile: 'companion-crow.webp',
+    blinkFile: 'companion-crow-blink.webp',
     emptyTitle: 'Sora vigila la barra esperando tu próximo lote',
     streakNote: 'El ojo atento nota lo que el apuro esconde.',
     getGreeting: ({ method, grinderName, grinderMode }) => (

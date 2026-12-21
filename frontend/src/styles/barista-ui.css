@@ -1764,6 +1764,15 @@ body.keyboard-open .bt-sticky-cta {
   position: relative;
   z-index: 1;
 }
+.bt-comp-img.is-blink {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+}
+.bt-comp-img.is-blink.is-visible {
+  opacity: 1;
+}
 .tago-mood-thinking .bt-comp-stage {
   animation: btCompThink 1.8s ease-in-out infinite;
 }
