@@ -1,98 +1,50 @@
 import React, { useId, useState, useCallback, useEffect, useRef } from 'react';
+import {
+  COMPANION_EVENT,
+  getActiveCompanionId,
+  getCompanionById
+} from '../utils/companions';
 
 function TagoSvgFallback({ mood, size }) {
   const uid = useId().replace(/:/g, '');
   const gradId = `tago-fb-${uid}`;
-  const leafLightId = `tago-leaf-l-${uid}`;
-  const leafDarkId = `tago-leaf-d-${uid}`;
   const isHappy = mood === 'happy' || mood === 'streak';
-  const isThinking = mood === 'thinking';
   const isSleepy = mood === 'sleepy';
-  const isStreak = mood === 'streak';
 
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 110 114"
+      viewBox="0 0 110 110"
       width={size}
       height={size}
       style={{ display: 'block', overflow: 'visible' }}
     >
       <defs>
-        <radialGradient id={gradId} cx="35%" cy="30%" r="72%">
-          <stop offset="0%" stopColor="color-mix(in oklab, var(--brand, #C84B31) 70%, #FFF2EB)" />
-          <stop offset="56%" stopColor="var(--brand, #C84B31)" />
-          <stop offset="100%" stopColor="color-mix(in oklab, var(--brand, #C84B31) 66%, #1C0A06)" />
-        </radialGradient>
-        <linearGradient id={leafLightId} x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#388940" />
-          <stop offset="100%" stopColor="#5EC468" />
-        </linearGradient>
-        <linearGradient id={leafDarkId} x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#2B6E32" />
-          <stop offset="100%" stopColor="#4DA656" />
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#181412" />
+          <stop offset="100%" stopColor="#0F6B70" />
         </linearGradient>
       </defs>
-
-      <ellipse cx="55" cy="104" rx="28" ry="5.5" fill="rgba(12, 31, 34, 0.2)" />
-
       <g className="tago-body">
-        {isStreak && (
-          <g aria-hidden="true">
-            <circle cx="55" cy="60" r="41" fill="none" stroke="#85CED1" strokeWidth="2.5" opacity="0.45" />
-            <path d="M93 26 L95 31 L100 33 L95 35 L93 40 L91 35 L86 33 L91 31 Z" fill="#85CED1" />
-          </g>
-        )}
-
-        {isThinking && (
-          <g aria-hidden="true">
-            <circle cx="88" cy="24" r="3" fill="#85CED1" opacity="0.7" />
-            <circle cx="95" cy="17" r="4.5" fill="#85CED1" opacity="0.92" />
-          </g>
-        )}
-
-        <g>
-          <path d="M52 24 C45 14 34 11 29 15 C32 23 42 27 52 25 Z" fill={`url(#${leafDarkId})`} />
-          <path d="M54 24 C57 11 69 7 76 12 C73 21 63 26 54 25 Z" fill={`url(#${leafLightId})`} />
-          <path d="M53 27 Q54 21 53 16" stroke="#2B6E32" strokeWidth="2.4" strokeLinecap="round" fill="none" />
-        </g>
-
-        <path
-          d="M55 22 C73 22 88 37 90 61 C92 85 77 98 55 98 C33 98 18 85 20 61 C22 37 37 22 55 22 Z"
-          fill={`url(#${gradId})`}
-        />
-
-        <path
-          d="M78 33 C86 43 89 56 87 72 C85 83 78 91 68 94"
-          fill="none"
-          stroke="#85CED1"
-          strokeWidth="3.2"
-          strokeLinecap="round"
-          opacity="0.7"
-        />
-
-        <ellipse cx="34" cy="64" rx="5.5" ry="3.4" fill="#FF9F94" opacity="0.62" />
-        <ellipse cx="76" cy="64" rx="5.5" ry="3.4" fill="#FF9F94" opacity="0.62" />
-
+        <circle cx="55" cy="56" r="34" fill={`url(#${gradId})`} />
+        <path d="M36 33 L42 18 L52 29 Z" fill="#181412" />
+        <path d="M74 33 L68 18 L58 29 Z" fill="#181412" />
+        <path d="M34 68 L55 82 L76 68 L72 60 L55 71 L38 60 Z" fill="#85CED1" />
+        <circle cx="63" cy="70" r="2.6" fill="#C23B22" />
         {isSleepy ? (
-          <g fill="none" stroke="#FFF9F7" strokeWidth="3.4" strokeLinecap="round">
-            <path d="M38 55 Q44 59.5 50 55" />
-            <path d="M60 55 Q66 59.5 72 55" />
-            <path d="M50 67 Q55 70 60 67" strokeWidth="2.8" opacity="0.9" />
+          <g fill="none" stroke="#FAF9F7" strokeWidth="3" strokeLinecap="round">
+            <path d="M40 50 Q45 54 50 50" />
+            <path d="M60 50 Q65 54 70 50" />
           </g>
         ) : isHappy ? (
-          <g>
-            <path d="M38 56 Q44 49.5 50 56" fill="none" stroke="#FFF9F7" strokeWidth="3.6" strokeLinecap="round" />
-            <path d="M60 56 Q66 49.5 72 56" fill="none" stroke="#FFF9F7" strokeWidth="3.6" strokeLinecap="round" />
-            <path d="M47 64 Q55 72.5 63 64" fill="none" stroke="#FFF9F7" strokeWidth="3.4" strokeLinecap="round" />
+          <g fill="none" stroke="#FAF9F7" strokeWidth="3" strokeLinecap="round">
+            <path d="M40 52 Q45 47 50 52" />
+            <path d="M60 52 Q65 47 70 52" />
           </g>
         ) : (
-          <g className="tago-eyes">
-            <circle cx="44" cy="54" r="6" fill="#FFF9F7" />
-            <circle cx="66" cy="54" r="6" fill="#FFF9F7" />
-            <circle cx="45" cy="54.3" r="3.3" fill="#180D0B" />
-            <circle cx="67" cy="54.3" r="3.3" fill="#180D0B" />
-            <path d="M49 66 Q55 71 61 66" fill="none" stroke="#FFF9F7" strokeWidth="3.2" strokeLinecap="round" />
+          <g fill="#FAF9F7" className="tago-eyes">
+            <ellipse cx="45" cy="50" rx="4" ry="3" />
+            <ellipse cx="65" cy="50" rx="4" ry="3" />
           </g>
         )}
       </g>
@@ -101,147 +53,110 @@ function TagoSvgFallback({ mood, size }) {
 }
 
 /**
- * Tago P01-C: mascota barista de grano de café antropomórfico.
- * Motor de sprites WebP transparentes con precarga sin parpadeo, parpadeo natural, puente de transición y bucles por estado.
+ * Ambient animated overlays (CSS/SVG 60fps, zero extra image quota required).
+ * Adapts to every companion mood: idle, thinking, happy, streak, sleepy.
  */
-const preloadedFrames = new Set();
-const failedFrames = new Set();
-const pendingFrameLoads = new Map();
+function CompanionMoodOverlay({ mood, isPopping }) {
+  const showSteam = mood === 'idle' || mood === 'happy';
+  const showThinking = mood === 'thinking';
+  const showStreak = mood === 'streak';
+  const showSparkles = mood === 'happy' || mood === 'streak' || isPopping;
+  const showSleepy = mood === 'sleepy';
 
-function preloadFrame(base, frameName, onReady) {
-  if (typeof Image === 'undefined' || !frameName) return;
-  if (preloadedFrames.has(frameName)) {
-    onReady?.();
-    return;
-  }
-  if (failedFrames.has(frameName)) return;
+  return (
+    <svg
+      className="bt-comp-overlay"
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {showStreak && (
+        <g className="bt-comp-aura-group">
+          <circle cx="50" cy="54" r="40" className="bt-comp-aura-ring" />
+          <circle cx="50" cy="54" r="33" className="bt-comp-aura-ring is-inner" />
+        </g>
+      )}
 
-  let callbacks = pendingFrameLoads.get(frameName);
-  if (callbacks) {
-    if (onReady) callbacks.push(onReady);
-    return;
-  }
+      {showThinking && (
+        <g className="bt-comp-think-group">
+          <circle cx="50" cy="52" r="42" className="bt-comp-orbit" />
+          <circle cx="77" cy="18" r="2.6" className="bt-comp-dot d1" />
+          <circle cx="85" cy="13" r="3.4" className="bt-comp-dot d2" />
+          <circle cx="93" cy="9" r="2.2" className="bt-comp-dot d3" />
+        </g>
+      )}
 
-  callbacks = onReady ? [onReady] : [];
-  pendingFrameLoads.set(frameName, callbacks);
-  const img = new Image();
-  img.onload = () => {
-    preloadedFrames.add(frameName);
-    const list = pendingFrameLoads.get(frameName) || [];
-    pendingFrameLoads.delete(frameName);
-    list.forEach((cb) => cb());
-  };
-  img.onerror = () => {
-    failedFrames.add(frameName);
-    pendingFrameLoads.delete(frameName);
-  };
-  img.src = `${base}mascot/tago-${frameName}.webp`;
+      {showSteam && (
+        <g className="bt-comp-steam-group">
+          <path d="M22 46 C19 39, 25 34, 21 26" className="bt-comp-steam s1" />
+          <path d="M28 49 C25 42, 31 37, 27 30" className="bt-comp-steam s2" />
+        </g>
+      )}
+
+      {showSparkles && (
+        <g className="bt-comp-spark-group">
+          <path
+            d="M84 18 L86 24 L92 26 L86 28 L84 34 L82 28 L76 26 L82 24 Z"
+            className="bt-comp-spark sp1"
+          />
+          <path
+            d="M17 19 L18.5 23 L22.5 24.5 L18.5 26 L17 30 L15.5 26 L11.5 24.5 L15.5 23 Z"
+            className="bt-comp-spark sp2"
+          />
+        </g>
+      )}
+
+      {showSleepy && (
+        <g className="bt-comp-zzz-group">
+          <text x="72" y="29" className="bt-comp-zzz z1">z</text>
+          <text x="81" y="20" className="bt-comp-zzz z2">Z</text>
+        </g>
+      )}
+    </svg>
+  );
 }
 
+const VALID_MOODS = new Set(['idle', 'happy', 'thinking', 'streak', 'sleepy']);
+const failedCompanions = new Set();
+
+/**
+ * BeanTag Companion Component — renders the user's selected A1 2D animal companion
+ * (Kuro / Cat, Ren / Fox, Mochi / Shiba, Noctis / Owl) with lightweight 2D state animations.
+ */
 export default function TagoCompanion({
   mood = 'idle',
   size = 64,
+  companionId = null,
   className = '',
-  label = '',
-  onClick
+  onClick,
+  label
 }) {
-  const safeMood = ['idle', 'happy', 'thinking', 'streak', 'sleepy'].includes(mood) ? mood : 'idle';
-  const [imgFailed, setImgFailed] = useState(false);
-  const [activeFrame, setActiveFrame] = useState(safeMood);
+  const safeMood = VALID_MOODS.has(mood) ? mood : 'idle';
+  const [selectedId, setSelectedId] = useState(() => getActiveCompanionId());
+  const activeId = companionId || selectedId;
+  const companion = getCompanionById(activeId);
+
+  const [imgFailed, setImgFailed] = useState(() => failedCompanions.has(companion.id));
   const [isPopping, setIsPopping] = useState(false);
-  const [cacheRev, setCacheRev] = useState(0);
-  const [tapBridgeTick, setTapBridgeTick] = useState(0);
-  const prevMoodRef = useRef(safeMood);
   const popTimerRef = useRef(null);
 
-  const reducedMotion = typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/beantag/';
-
   useEffect(() => {
-    setImgFailed(Boolean(failedFrames.has(safeMood)));
-  }, [safeMood]);
-
-  // Preload motion & transition frames without blocking initial paint
-  useEffect(() => {
-    let mounted = true;
-    const notify = () => {
-      if (mounted) setCacheRev((v) => v + 1);
+    if (companionId) return undefined;
+    const onChanged = (e) => {
+      const nextId = e?.detail?.id || getActiveCompanionId();
+      setSelectedId(nextId);
     };
-    preloadFrame(base, safeMood, notify);
-    preloadFrame(base, 'idle-wave', notify);
-    if (safeMood === 'idle') preloadFrame(base, 'idle-blink', notify);
+    window.addEventListener(COMPANION_EVENT, onChanged);
+    window.addEventListener('storage', onChanged);
     return () => {
-      mounted = false;
+      window.removeEventListener(COMPANION_EVENT, onChanged);
+      window.removeEventListener('storage', onChanged);
     };
-  }, [base, safeMood]);
+  }, [companionId]);
 
-  // Mood transition bridge + frame-by-frame motion loops
   useEffect(() => {
-    const prevMood = prevMoodRef.current;
-    prevMoodRef.current = safeMood;
-
-    let cancelled = false;
-    const timers = [];
-    const schedule = (fn, ms) => {
-      const id = setTimeout(() => {
-        if (!cancelled) fn();
-      }, ms);
-      timers.push(id);
-      return id;
-    };
-
-    const hasWave = preloadedFrames.has('idle-wave') && !failedFrames.has('idle-wave');
-    const hasBlink = preloadedFrames.has('idle-blink') && !failedFrames.has('idle-blink');
-    const wantsBridge = hasWave && (
-      tapBridgeTick > 0 ||
-      (prevMood !== safeMood && (
-        ['happy', 'streak'].includes(safeMood) || ['happy', 'streak'].includes(prevMood)
-      ))
-    );
-
-    const startLoop = () => {
-      if (safeMood === 'idle' && hasBlink) {
-        const scheduleBlinkCycle = () => {
-          setActiveFrame('idle');
-          schedule(() => {
-            setActiveFrame('idle-blink');
-            schedule(() => {
-              scheduleBlinkCycle();
-            }, 160);
-          }, 3200);
-        };
-        scheduleBlinkCycle();
-      } else if (safeMood === 'happy' && !reducedMotion && hasWave) {
-        const scheduleHappyCycle = () => {
-          setActiveFrame('happy');
-          schedule(() => {
-            setActiveFrame('idle-wave');
-            schedule(() => {
-              scheduleHappyCycle();
-            }, 260);
-          }, 460);
-        };
-        scheduleHappyCycle();
-      } else {
-        setActiveFrame(safeMood);
-      }
-    };
-
-    if (wantsBridge) {
-      setActiveFrame('idle-wave');
-      schedule(startLoop, tapBridgeTick > 0 ? 220 : 180);
-    } else {
-      startLoop();
-    }
-
-    return () => {
-      cancelled = true;
-      timers.forEach(clearTimeout);
-    };
-  }, [safeMood, cacheRev, reducedMotion, tapBridgeTick]);
+    setImgFailed(failedCompanions.has(companion.id));
+  }, [companion.id]);
 
   useEffect(() => () => {
     if (popTimerRef.current) clearTimeout(popTimerRef.current);
@@ -250,60 +165,56 @@ export default function TagoCompanion({
   const handleTap = useCallback((e) => {
     if (popTimerRef.current) clearTimeout(popTimerRef.current);
     setIsPopping(true);
-    popTimerRef.current = setTimeout(() => setIsPopping(false), 520);
-    if (preloadedFrames.has('idle-wave') && !failedFrames.has('idle-wave')) {
-      setTapBridgeTick((t) => t + 1);
-    }
+    popTimerRef.current = setTimeout(() => setIsPopping(false), 540);
     if (typeof onClick === 'function') onClick(e);
   }, [onClick]);
 
-  const resolvedFrame = failedFrames.has(activeFrame) ? safeMood : activeFrame;
-  const spriteSrc = `${base}mascot/tago-${resolvedFrame}.webp`;
+  const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/beantag/';
+  const spriteSrc = `${base}mascot/${companion.imageFile}`;
+  const showOverlay = size >= 44;
 
-  const handleImgError = () => {
-    failedFrames.add(resolvedFrame);
-    if (resolvedFrame !== safeMood) {
-      setActiveFrame(safeMood);
-    } else {
-      setImgFailed(true);
-    }
-  };
-
-  const handleImgLoad = () => {
-    preloadedFrames.add(resolvedFrame);
-  };
-
-  const visual = !imgFailed ? (
-    <img
-      src={spriteSrc}
-      alt={label || 'Tago'}
-      width={size}
-      height={size}
-      draggable={false}
-      decoding="async"
-      className={`tago-sprite${isPopping ? ' is-popping' : ''}`}
-      onLoad={handleImgLoad}
-      onError={handleImgError}
-      style={{
-        width: '100%',
-        height: '100%',
-        objectFit: 'contain',
-        display: 'block',
-        userSelect: 'none',
-        pointerEvents: 'none'
-      }}
-    />
-  ) : (
-    <TagoSvgFallback mood={safeMood} size={size} />
+  const visual = (
+    <>
+      {showOverlay && <CompanionMoodOverlay mood={safeMood} isPopping={isPopping} />}
+      {!imgFailed ? (
+        <img
+          src={spriteSrc}
+          alt={label || `${companion.name}, ${companion.species}`}
+          width={size}
+          height={size}
+          draggable={false}
+          decoding="async"
+          className={`tago-sprite bt-comp-img${isPopping ? ' is-popping' : ''}`}
+          onError={() => {
+            failedCompanions.add(companion.id);
+            setImgFailed(true);
+          }}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            display: 'block',
+            userSelect: 'none',
+            pointerEvents: 'none',
+            position: 'relative',
+            zIndex: 1
+          }}
+        />
+      ) : (
+        <TagoSvgFallback mood={safeMood} size={size} />
+      )}
+    </>
   );
+
+  const cls = `tago-companion bt-comp-id-${companion.id}${typeof onClick === 'function' ? ' tago-interactive' : ''} tago-mood-${safeMood}${className ? ` ${className}` : ''}`;
 
   if (typeof onClick === 'function') {
     return (
       <button
         type="button"
         onClick={handleTap}
-        aria-label={label || 'Tago, tu compañero barista'}
-        className={`tago-companion tago-interactive tago-mood-${safeMood}${className ? ` ${className}` : ''}`}
+        aria-label={label || `${companion.name}, tu compañero barista`}
+        className={cls}
         style={{
           width: `${size}px`,
           height: `${size}px`,
@@ -321,7 +232,7 @@ export default function TagoCompanion({
   const a11yProps = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' };
   return (
     <span
-      className={`tago-companion tago-mood-${safeMood}${className ? ` ${className}` : ''}`}
+      className={cls}
       style={{ width: `${size}px`, height: `${size}px` }}
       {...a11yProps}
     >

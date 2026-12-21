@@ -117,9 +117,10 @@
   --brand: #C23B22; --focus: #8E5226;
 }
 
-/* ── Kissa Aqua 2027 (auto dark) — system dark unless user picked a light theme ── */
+/* ── Kissa Aqua 2027 (auto dark) — system dark only when user chose auto or unset ── */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="matcha"]):not([data-theme="gesha"]):not([data-theme="nordic"]):not([data-theme="terracotta"]):not([data-theme="lavanda"]):not([data-theme="sakura"]):not([data-theme="yuzu"]):not([data-theme="porcelana"]):not([data-theme="aqua"]) {
+  :root[data-theme="auto"],
+  :root:not([data-theme]) {
     color-scheme: dark;
     --bg: #0A1315; --surface: #111F22; --raised: #182B2F;
     --fill: rgba(133, 206, 209, 0.08); --fill-strong: rgba(133, 206, 209, 0.14); --fill-solid: #162428;

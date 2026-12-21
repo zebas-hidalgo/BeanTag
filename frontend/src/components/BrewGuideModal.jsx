@@ -46,11 +46,51 @@ import {
 } from '../utils/baristaAudio.js';
 import { computeSensoryCorrection } from '../utils/sensoryTuner.js';
 import { getGrinderConfig } from '../utils/grinders.js';
+import { getUserBrewProfile } from '../utils/userProfile';
 
 import { parseTimeToSeconds, formatTime, parseStages } from '../utils/brewStages.js';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 import { MethodIcon, CoffeeScaleIcon } from './icons/CoffeeIcons';
 import BrewDiagnostic from './brew/BrewDiagnostic';
+
+function buildPregroundCorrection(fb, baseTemp = 93) {
+  const taste = fb?.taste || 'balanced';
+  const body = fb?.body || 'balanced';
+  if (taste === 'sour') {
+    return {
+      diagnosis: 'sour',
+      newGrindText: 'Café molido',
+      newTemp: Math.min(98, Math.round(baseTemp + 2)),
+      explanation: 'Café pre-molido: sube +2°C el agua, extiende 20 s el reposo o usa un poco más de café la próxima vez.',
+      rating: 3
+    };
+  }
+  if (taste === 'bitter') {
+    return {
+      diagnosis: 'bitter',
+      newGrindText: 'Café molido',
+      newTemp: Math.max(85, Math.round(baseTemp - 2)),
+      explanation: 'Café pre-molido: baja −2°C el agua, acorta 15–20 s la extracción o reduce ligeramente la dosis.',
+      rating: 3
+    };
+  }
+  if (body === 'thin') {
+    return {
+      diagnosis: 'thin',
+      newGrindText: 'Café molido',
+      newTemp: baseTemp,
+      explanation: 'Para más cuerpo con el mismo café molido: agrega 1–2 g extra de café o usa 10% menos de agua.',
+      rating: 4
+    };
+  }
+  return {
+    diagnosis: 'balanced',
+    newGrindText: 'Café molido',
+    newTemp: baseTemp,
+    explanation: '¡Taza equilibrada! Mantén exactamente esta dosis, agua y tiempo.',
+    rating: 5
+  };
+}
 
 /**
  * Fullscreen Interactive Barista Guide Modal Component
@@ -146,7 +186,12 @@ export default function BrewGuideModal({
     return Math.max(0, Math.ceil(currentStage.endSec - elapsedSeconds));
   }, [currentStage, elapsedSeconds]);
 
-  // Suggested flow rate & live pour pacing for active stage
+  // Suggested flow rate & live pour pacing for active stage (flow g/s only on manual pour-over)
+  const isManualPourMethod = useMemo(() => {
+    const m = String(recipe?.method || '').toLowerCase();
+    return !m.includes('prensa') && !m.includes('francesa') && !m.includes('moka') && !m.includes('italiana') && !m.includes('goteo') && !m.includes('drip') && !m.includes('espresso') && !m.includes('aero');
+  }, [recipe?.method]);
+
   const { suggestedFlowRate, liveTargetWaterG, isPouringActiveWindow } = useMemo(() => {
     const prevTotal = currentStageIndex > 0 ? (stages[currentStageIndex - 1]?.total_water_g || 0) : 0;
     if (!currentStage || currentStage.water_g <= 0) {
@@ -161,11 +206,11 @@ export default function BrewGuideModal({
     const ratio = Math.max(0, Math.min(1, stageElapsed / pourDuration));
     const currentG = Math.round(prevTotal + currentStage.water_g * ratio);
     return {
-      suggestedFlowRate: (currentStage.water_g / pourDuration).toFixed(1),
+      suggestedFlowRate: isManualPourMethod ? (currentStage.water_g / pourDuration).toFixed(1) : null,
       liveTargetWaterG: currentG,
       isPouringActiveWindow: stageElapsed < pourDuration
     };
-  }, [currentStage, currentStageIndex, stages, elapsedSeconds]);
+  }, [currentStage, currentStageIndex, stages, elapsedSeconds, isManualPourMethod]);
 
   // Dynamic Real-time Voice Coach instruction generator (natural phrasing & pacing)
   const getStageSpeechText = useCallback((stageIndex, stage) => {
@@ -288,10 +333,13 @@ export default function BrewGuideModal({
     return 93;
   }, [recipe]);
 
+  const isPreground = recipe?.grinder_id === 'preground' || (!recipe?.grinder_id && getUserBrewProfile().grinderMode === 'preground');
+
   // Compute live sensory correction
   const sensoryCorrection = useMemo(() => {
+    if (isPreground) return buildPregroundCorrection(feedback, currentWaterTemp);
     return computeSensoryCorrection(activeGrinderId, currentDialText, currentWaterTemp, feedback, { method: recipe?.method });
-  }, [activeGrinderId, currentDialText, currentWaterTemp, feedback, recipe?.method]);
+  }, [isPreground, activeGrinderId, currentDialText, currentWaterTemp, feedback, recipe?.method]);
 
   const activeGrinderConfig = useMemo(() => {
     return getGrinderConfig(activeGrinderId);
@@ -602,7 +650,9 @@ export default function BrewGuideModal({
   const handleSaveTuned = async (fbOverride = null) => {
     const fb = fbOverride || feedback;
     const corr = fbOverride
-      ? computeSensoryCorrection(activeGrinderId, currentDialText, currentWaterTemp, fb, { method: recipe?.method })
+      ? (isPreground
+        ? buildPregroundCorrection(fb, currentWaterTemp)
+        : computeSensoryCorrection(activeGrinderId, currentDialText, currentWaterTemp, fb, { method: recipe?.method }))
       : sensoryCorrection;
     if (typeof onSaveTunedRecipe !== 'function') {
       return { success: true, guestLocal: true, deducted: false, correction: corr, undo: null };

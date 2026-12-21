@@ -21,6 +21,7 @@ import { computeSensoryCorrection } from '../utils/sensoryTuner';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
 import { MethodIcon } from './icons/CoffeeIcons';
 import TagoCompanion from './TagoCompanion';
+import { COMPANION_EVENT, getActiveCompanion } from '../utils/companions';
 import StickerShareModal from './StickerShareModal';
 import {
   DEFAULT_CARD_STYLE,
@@ -202,6 +203,13 @@ export default function QuickBrewView({
   const [method, setMethod] = useState(() => initialDraft?.method || initialProfile.method || (expertMode ? 'V60 (Filtrado)' : 'Prensa Francesa'));
   const [showAllMethods, setShowAllMethods] = useState(false);
   const [tagoTipIdx, setTagoTipIdx] = useState(-1);
+  const [companion, setCompanion] = useState(() => getActiveCompanion());
+
+  useEffect(() => {
+    const onCompanionChange = () => setCompanion(getActiveCompanion());
+    window.addEventListener(COMPANION_EVENT, onCompanionChange);
+    return () => window.removeEventListener(COMPANION_EVENT, onCompanionChange);
+  }, []);
   const [grinderMode, setGrinderMode] = useState(() => {
     const raw = initialDraft?.grinderMode || initialProfile.grinderMode || 'specialty';
     return raw === 'preground' ? 'preground' : 'specialty';
@@ -706,7 +714,7 @@ export default function QuickBrewView({
     setDoseOverride(targetDose);
     setBrewMode('hot');
     setAiRecipe(builtRecipe);
-    setRecipeSpecKey(`${famous.method}|${grinder}|${waterTotal}|${targetDose}|${cupStyle}|hot`);
+    setRecipeSpecKey(`${famous.method}|${grinderMode}|${grinder}|${waterTotal}|${targetDose}|${cupStyle}|hot`);
     setSavedRecipeId(null);
     setTunerPreview(null);
     setQuickTasteId(null);
@@ -752,11 +760,17 @@ export default function QuickBrewView({
   const syntheticRecipe = useMemo(() => {
     if (!aiRecipe) return null;
     const effectiveDose = (doseOverride === null && aiRecipe.dose_in_g) ? aiRecipe.dose_in_g : doseInG;
+    const effectiveWater = aiRecipe.water_total_g || targetWaterMl;
+    const rawRatioNum = (effectiveDose > 0 && effectiveWater > 0)
+      ? Math.round((effectiveWater / effectiveDose) * 10) / 10
+      : activeMethodObj.baseRatio;
+    const consistentRatio = `1:${Number.isInteger(rawRatioNum) ? rawRatioNum : rawRatioNum.toFixed(1)}`;
+    const isPreground = grinderMode === 'preground';
     return {
       method,
       dose_in_g: effectiveDose,
-      water_total_g: aiRecipe.water_total_g || targetWaterMl,
-      ratio: aiRecipe.ratio || `1:${activeMethodObj.baseRatio}`,
+      water_total_g: effectiveWater,
+      ratio: consistentRatio,
       temperature: parseFloat(String(aiRecipe.temperature || 93).replace(/[^0-9.]/g, '')) || 93,
       brew_time: aiRecipe.brew_time || '3:00 min',
       brew_mode: aiRecipe.brew_mode || (isEspresso ? 'hot' : brewMode),
@@ -764,13 +778,13 @@ export default function QuickBrewView({
       hot_water_g: aiRecipe.hot_water_g ?? null,
       _source: aiRecipe._source || null,
       _model: aiRecipe._model || null,
-      grinder_id: grinder,
-      active_grinder_dial: aiRecipe.active_grinder_dial || null,
-      grind: aiRecipe.active_grinder_dial?.dial || aiRecipe.grind || '',
+      grinder_id: isPreground ? 'preground' : grinder,
+      active_grinder_dial: isPreground ? null : (aiRecipe.active_grinder_dial || null),
+      grind: isPreground ? 'Café molido' : (aiRecipe.active_grinder_dial?.dial || aiRecipe.grind || ''),
       pours: aiRecipe.pours || [],
       notes: aiRecipe.notes || ''
     };
-  }, [aiRecipe, doseOverride, method, doseInG, targetWaterMl, activeMethodObj.baseRatio, grinder, isEspresso, brewMode]);
+  }, [aiRecipe, doseOverride, method, doseInG, targetWaterMl, activeMethodObj.baseRatio, grinder, grinderMode, isEspresso, brewMode]);
 
   const renderExportCard = async (
     styleId = shareTemplate,
@@ -812,47 +826,10 @@ export default function QuickBrewView({
     return METHODS.filter((m) => m.popular || m.id === method);
   }, [expertMode, showAllMethods, method]);
 
-  const tagoTips = useMemo(() => {
-    const thirdTip = grinderMode === 'specialty'
-      ? (isEspresso
-        ? 'Si el shot sale muy rápido o ácido, cierra 1–2 clicks en tu molino.'
-        : 'Si tu taza quedó ácida, cierra 2 clicks; si quedó amarga, abre 2 clicks.')
-      : 'Si quedó muy intensa o amarga, agrega un chorrito de agua caliente al servir.';
-
-    if (isMoka) {
-      return [
-        'Llena la base con agua ya caliente justo debajo de la válvula para evitar sabor quemado.',
-        'Llena el filtro al ras sin aplastar el café y cocina siempre a fuego bajo.',
-        'Retira la Moka del fuego apenas empiece a burbujear y enfría la base.'
-      ];
-    }
-    if (method === 'Prensa Francesa') {
-      return [
-        'Deja reposar el café con calma y no agites de más al servir para evitar sedimento en tu taza.',
-        'Deja reposar 4 minutos, rompe suavemente la costra superior y baja el émbolo despacio.',
-        thirdTip
-      ];
-    }
-    if (isEspresso) {
-      return [
-        'Precalienta la taza y el portafiltro para mantener estabilidad térmica en la extracción.',
-        'Busca un balance clásico 1:2 (ej. 18 g de café para 36 g en taza) en 25–30 segundos.',
-        thirdTip
-      ];
-    }
-    if (method === 'Cafetera de Goteo') {
-      return [
-        'Usa agua limpia y mide cucharadas o gramos de forma constante cada mañana.',
-        'Sirve tu café pronto en vez de dejarlo mucho tiempo sobre la placa caliente.',
-        thirdTip
-      ];
-    }
-    return [
-      'Un primer vertido suave humedece parejo todo el café y despierta los aromas.',
-      'Vierte despacio en círculos sin subir demasiado por las paredes del filtro.',
-      thirdTip
-    ];
-  }, [method, isMoka, isEspresso, grinderMode]);
+  const tagoTips = useMemo(
+    () => companion.getTips({ method, isMoka, isEspresso, grinderMode }),
+    [companion, method, isMoka, isEspresso, grinderMode]
+  );
 
   return (
     <div className="soft-fade-in" style={{ paddingBottom: '24px' }}>
@@ -890,7 +867,7 @@ export default function QuickBrewView({
           : 'Elige tu cafetera, tu molino y cuántas tazas quieres para guiarte paso a paso.'}
       </p>
 
-      {/* Mascota Tago en portada de Preparar */}
+      {/* Compañero barista en portada de Preparar */}
       <div
         style={{
           display: 'flex',
@@ -904,31 +881,30 @@ export default function QuickBrewView({
         }}
       >
         <TagoCompanion
+          companionId={companion.id}
           mood={aiLoading ? 'thinking' : (aiRecipe || tagoTipIdx >= 0 ? 'happy' : 'idle')}
           size={88}
-          label="Tago, tu guía de café"
+          label={`${companion.name}, ${companion.trait.toLowerCase()}`}
           onClick={() => setTagoTipIdx((idx) => (idx + 1) % tagoTips.length)}
         />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--accent-text)', marginBottom: '2px' }}>
             {aiLoading
-              ? `Tago está calibrando ${activeMethodObj.label}…`
+              ? companion.getLoadingLine({ method: activeMethodObj.label })
               : (aiRecipe
                 ? `¡Receta lista para ${activeMethodObj.label}!`
                 : (tagoTipIdx >= 0
-                  ? `Tip de Tago · ${activeMethodObj.label}`
-                  : 'Hola, soy Tago'))}
+                  ? `Tip de ${companion.name} · ${activeMethodObj.label}`
+                  : `${companion.name} · ${companion.trait}`))}
           </div>
           <div style={{ fontSize: '12.5px', color: 'var(--ink-2)', lineHeight: 1.38 }}>
             {aiLoading
               ? 'Calculando temperatura, agua y clicks exactos para tu extracción.'
               : (aiRecipe
-                ? 'Toca Empezar preparación abajo y te acompaño segundo a segundo.'
+                ? companion.getReadyLine({ method: activeMethodObj.label })
                 : (tagoTipIdx >= 0
-                  ? `${tagoTips[tagoTipIdx]} (Toca a Tago para otro tip)`
-                  : (grinderMode === 'specialty'
-                    ? `Listo para ajustar ${activeMethodObj.label} en ${activeGrinderMeta.name}. Tócame si quieres un tip.`
-                    : `Elige tu receta para ${activeMethodObj.label} abajo y te guío paso a paso.`)))}
+                  ? `${tagoTips[tagoTipIdx]} (Toca a ${companion.name} para otro tip)`
+                  : `${companion.getGreeting({ method: activeMethodObj.label, grinderName: activeGrinderMeta.name, grinderMode })} Toca para un tip.`))}
           </div>
         </div>
       </div>
@@ -1259,7 +1235,7 @@ export default function QuickBrewView({
             className={`bt-seg-btn${outputMode === 'cups' ? ' is-active' : ''}`}
             onClick={() => { setOutputMode('cups'); setDoseOverride(null); }}
           >
-            {isEspresso ? 'Por shots' : `Por tazas (${CUP_ML} ml)`}
+            {isEspresso ? 'Por shots' : (isMoka ? 'Por tazas (120 ml)' : `Por tazas (${CUP_ML} ml)`)}
           </button>
           <button
             type="button"
@@ -1642,7 +1618,9 @@ export default function QuickBrewView({
               <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginBottom: '2px' }}>
                 {syntheticRecipe.brew_mode === 'iced' && syntheticRecipe.ice_g
                   ? `${syntheticRecipe.ice_g}g hielo + ${syntheticRecipe.hot_water_g}g agua`
-                  : (expertMode ? `Agua · Ratio ${syntheticRecipe.ratio}` : (isEspresso ? 'Extracción (yield)' : 'Agua total'))}
+                  : (expertMode
+                    ? `${isEspresso ? 'Extracción' : 'Agua'} · Ratio ${syntheticRecipe.ratio}`
+                    : (isEspresso ? 'Extracción (yield)' : 'Agua total'))}
               </div>
               <div style={{ fontFamily: (expertMode || isEspresso) ? 'var(--font-mono)' : 'var(--font-body)', fontSize: (expertMode || isEspresso) ? '18px' : '15px', fontWeight: 700, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums', lineHeight: 1.25 }}>
                 {(expertMode || isEspresso) ? `${syntheticRecipe.water_total_g}g` : waterToCupsLabel(syntheticRecipe.water_total_g)}
@@ -1717,7 +1695,9 @@ export default function QuickBrewView({
               Antes de 0:00 · Preparación ({activeMethodObj.label})
             </div>
             <div style={{ fontSize: '12px', color: 'var(--ink-2)', lineHeight: 1.4 }}>
-              {activeMethodObj.prep}
+              {syntheticRecipe.brew_mode === 'iced' && !isEspresso
+                ? 'Enjuaga el filtro aparte, desecha esa agua y coloca los cubos de hielo en la jarra fría antes de empezar.'
+                : activeMethodObj.prep}
             </div>
           </div>
 

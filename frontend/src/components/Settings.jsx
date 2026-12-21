@@ -4,6 +4,8 @@ import { Moon, Sun, Download, Upload, FileSpreadsheet, CheckCircle2, Check, Aler
 import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
 import { WATER_PROFILES, getStoredWaterProfile, setStoredWaterProfile } from '../utils/waterProfiles';
 import { isExpertMode, setExpertMode, getUserBrewProfile } from '../utils/userProfile';
+import { COMPANIONS, COMPANION_EVENT, getActiveCompanionId, setActiveCompanionId } from '../utils/companions';
+import TagoCompanion from './TagoCompanion';
 const Wrapped2026Modal = lazy(() => import('./Wrapped2026Modal'));
 import { apiUrl, apiFetchJson } from '../utils/api';
 import { GRINDERS } from '../utils/grinders';
@@ -21,6 +23,16 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
   const [localExpertMode, setLocalExpertMode] = useState(() => Boolean(expertMode || isExpertMode()));
   const [showAllThemes, setShowAllThemes] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [activeCompanion, setActiveCompanion] = useState(() => getActiveCompanionId());
+
+  useEffect(() => {
+    const onCompanionChange = (e) => {
+      const next = e?.detail?.id || getActiveCompanionId();
+      setActiveCompanion(next);
+    };
+    window.addEventListener(COMPANION_EVENT, onCompanionChange);
+    return () => window.removeEventListener(COMPANION_EVENT, onCompanionChange);
+  }, []);
 
   useEffect(() => {
     setLocalExpertMode(Boolean(expertMode));
@@ -496,6 +508,77 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
         )}
       </section>
 
+      {/* Selector de Compañero Barista (A1 Vector 2D) */}
+      <section className="bt-section" aria-labelledby="bt-companion-title" style={{ marginBottom: '14px' }}>
+        <div className="bt-section-head">
+          <h4 id="bt-companion-title" className="bt-section-title" style={{ margin: 0 }}>
+            <Sparkles size={16} aria-hidden="true" />
+            <span>Tu compañero barista</span>
+          </h4>
+          <p className="bt-section-desc" style={{ margin: '4px 0 0 0' }}>
+            Elige quién te acompaña con tips y ritmo en cada preparación.
+          </p>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Compañero barista"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: '8px',
+            marginTop: '10px'
+          }}
+        >
+          {COMPANIONS.map((c) => {
+            const isActive = activeCompanion === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                onClick={() => {
+                  setActiveCompanionId(c.id);
+                  setActiveCompanion(c.id);
+                  if (showToast) showToast(`Compañero: ${c.name} (${c.trait})`, { type: 'success', duration: 2000 });
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '10px',
+                  minHeight: '72px',
+                  borderRadius: '14px',
+                  border: isActive ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                  background: isActive ? 'var(--accent-bg)' : 'var(--surface)',
+                  color: 'var(--ink)',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  transition: 'border-color 180ms ease, background 180ms ease'
+                }}
+              >
+                <TagoCompanion companionId={c.id} mood={isActive ? 'happy' : 'idle'} size={52} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                    <span style={{ fontSize: '13.5px', fontWeight: 700, color: isActive ? 'var(--accent-text)' : 'var(--ink)' }}>
+                      {c.name}
+                    </span>
+                    {isActive && <Check size={14} style={{ color: 'var(--accent-text)', flexShrink: 0 }} aria-hidden="true" />}
+                  </div>
+                  <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--ink-muted)', marginTop: '1px' }}>
+                    {c.species}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--ink-2)', marginTop: '2px', lineHeight: 1.25 }}>
+                    {c.trait}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Tema de la Aplicación (compacto por familias: Claros / Oscuros / Auto) */}
       <section className="bt-section" aria-labelledby="bt-theme-title" style={{ marginBottom: '14px' }}>
         <div className="bt-section-head">
@@ -740,6 +823,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                   setDefaultGrinder(grinder.id); 
                   localStorage.setItem('default-grinder', grinder.id); 
                   syncPreference({ default_grinder: grinder.id });
+                  try { window.dispatchEvent(new Event('beantag-profile-changed')); } catch (_) {}
                   if (showToast) showToast(`Molino predeterminado: ${grinder.name}`, { type: 'info', duration: 2000 }); 
                 }}
                 style={{

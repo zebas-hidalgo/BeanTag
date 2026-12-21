@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { X, RefreshCw, Trophy, AlertCircle } from 'lucide-react';
 import TagoCompanion from './TagoCompanion';
+import { getActiveCompanion } from '../utils/companions';
 
-function getLoadingStageText(elapsedSec, methodLabel) {
-  if (elapsedSec < 3) return 'Analizando tueste, reposo y perfil de agua…';
+function getLoadingStageText(elapsedSec, methodLabel, companion) {
+  if (elapsedSec < 3) {
+    return companion?.getLoadingLine
+      ? companion.getLoadingLine({ method: methodLabel || 'tu método' })
+      : 'Analizando tueste, reposo y perfil de agua…';
+  }
   if (elapsedSec < 7) return `Calibrando molienda y vertidos para ${methodLabel || 'tu método'}…`;
   if (elapsedSec < 12) return 'Consultando respaldo Barista para asegurar respuesta…';
   return 'Demora inusual de red — puedes cancelar o intentar de nuevo.';
@@ -56,7 +61,7 @@ export default function AiBrewLoader({
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <TagoCompanion mood="thinking" size={32} />
             <span style={{ fontSize: '13px', fontWeight: '600', color: 'var(--ink)' }}>
-              {getLoadingStageText(elapsedSec, method)}
+              {getLoadingStageText(elapsedSec, method, getActiveCompanion())}
             </span>
           </div>
           {onCancel && (

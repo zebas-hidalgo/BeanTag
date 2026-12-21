@@ -3,6 +3,8 @@
  * Stored locally in localStorage so guests get instant personalization before signup.
  */
 
+import { getActiveCompanionId, setActiveCompanionId } from './companions';
+
 const PROFILE_KEY = 'beantag-brew-profile';
 const EXPERT_KEY = 'beantag-expert-mode';
 
@@ -11,7 +13,8 @@ export const DEFAULT_BREW_PROFILE = {
   method: 'Prensa Francesa',
   grinderMode: 'specialty', // 'specialty' | 'preground'
   measurement: 'everyday', // 'everyday' | 'precision'
-  cupStyle: 'balanced' // 'clarity' | 'balanced' | 'body'
+  cupStyle: 'balanced', // 'clarity' | 'balanced' | 'body'
+  companion: 'cat' // 'cat' | 'fox' | 'shiba' | 'owl'
 };
 
 export function emitProfileChanged() {
@@ -31,6 +34,7 @@ export function getUserBrewProfile() {
       ...(parsed && typeof parsed === 'object' ? parsed : {})
     };
     merged.grinderMode = merged.grinderMode === 'preground' ? 'preground' : 'specialty';
+    merged.companion = merged.companion || getActiveCompanionId();
     return merged;
   } catch (_) {
     return { ...DEFAULT_BREW_PROFILE };
@@ -44,6 +48,9 @@ export function saveUserBrewProfile(partial) {
     ...(partial && typeof partial === 'object' ? partial : {})
   };
   next.grinderMode = next.grinderMode === 'preground' ? 'preground' : 'specialty';
+  if (partial && partial.companion) {
+    next.companion = setActiveCompanionId(partial.companion);
+  }
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(PROFILE_KEY, JSON.stringify(next));

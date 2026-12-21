@@ -13,6 +13,7 @@
 
 import { cleanNotesString } from './scaIcons';
 import { GRINDERS } from './grinders';
+import { getActiveCompanion } from './companions';
 import { TREND_STYLES, TREND_THEMES, drawTrendMenu, trendMenuSize } from './trendCards';
 import { STORY_STYLES, drawStoryCard } from './storyCards';
 import { STICKER_SIZES, drawSticker } from './stickerCards';
@@ -951,9 +952,11 @@ export async function generateRitualShareCardImage(ritual = {}, themeId = 'aqua2
     const streakDays = Number(ritual.currentStreakDays) || 0;
     const weekActive = Number(ritual.weekActiveCount) || 0;
     const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/beantag/';
-    const tagoSprite = await loadImageSafe(`${base}mascot/tago-${streakDays > 0 ? 'streak' : 'happy'}.webp`);
+    const companion = getActiveCompanion();
+    const tagoSprite = (await loadImageSafe(`${base}mascot/${companion.imageFile}`))
+      || (await loadImageSafe(`${base}mascot/tago-${streakDays > 0 ? 'streak' : 'happy'}.webp`));
 
-    // Tago Mascot P01-C centered at top (x=540, y=310), with crisp Canvas2D fallback
+    // Active companion sprite centered at top (x=540, y=310), with crisp Canvas2D fallback
     ctx.save();
     ctx.translate(540, 310);
     ctx.fillStyle = palette.highlightBg;
