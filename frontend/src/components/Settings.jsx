@@ -23,6 +23,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
   const [localExpertMode, setLocalExpertMode] = useState(() => Boolean(expertMode || isExpertMode()));
   const [showAllThemes, setShowAllThemes] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const companionSectionRef = useRef(null);
   const [activeCompanion, setActiveCompanion] = useState(() => getActiveCompanionId());
 
   useEffect(() => {
@@ -343,118 +344,172 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
     });
   };
 
+  const brewProfile = getUserBrewProfile();
+  const activeGrinderObj = GRINDERS.find(g => g.id === defaultGrinder) || GRINDERS[0];
+  const heroMethodShort = (brewProfile.method || 'Filtrado').replace(' (Filtrado)', '').replace(' Italiana', '');
+  const heroGrinderLabel = brewProfile.grinderMode === 'preground'
+    ? 'Molido'
+    : (activeGrinderObj?.name || 'J-Max').replace('1Zpresso ', '').replace('Fellow ', '').replace('Baratza ', '');
+
+  const groupLabelStyle = {
+    margin: '18px 4px 8px',
+    fontSize: '11px',
+    fontWeight: 700,
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+    color: 'var(--ink-muted)'
+  };
+
   return (
-    <div style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'hidden' }}>
+    <div style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'hidden', paddingBottom: '20px' }}>
       <h2 className="bt-page-title">
-        Perfil y Equipo
+        Mi Cuenta
       </h2>
 
-      {/* Cuenta & Sesión */}
-      <section className="bt-section" aria-label="Tu cuenta" style={{ marginBottom: '14px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+      {/* Hero Pasaporte Barista 2027 (identidad + métricas tabulares, cero botones destructivos) */}
+      <section
+        className="bt-section"
+        aria-label="Pasaporte Barista"
+        style={{
+          marginBottom: '6px',
+          padding: '18px 18px 16px',
+          background: 'linear-gradient(145deg, color-mix(in oklab, var(--accent-bg) 52%, var(--surface)) 0%, var(--surface) 68%)'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
             {currentUser?.picture ? (
               <img
                 src={currentUser.picture}
                 alt=""
-                style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--line)' }}
+                style={{
+                  width: '52px',
+                  height: '52px',
+                  borderRadius: '50%',
+                  objectFit: 'cover',
+                  flexShrink: 0,
+                  border: '2px solid var(--accent-line)'
+                }}
               />
             ) : (
               <div style={{
-                width: '44px', height: '44px', borderRadius: '50%', flexShrink: 0,
-                background: 'var(--accent-bg)', color: 'var(--accent-text)',
-                display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: '16px'
+                width: '52px',
+                height: '52px',
+                borderRadius: '50%',
+                flexShrink: 0,
+                background: 'var(--accent-bg)',
+                border: '1px solid var(--accent-line)',
+                color: 'var(--accent-text)',
+                display: 'grid',
+                placeItems: 'center',
+                fontWeight: 800,
+                fontSize: '19px'
               }}>
-                {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : <User size={20} />}
+                {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : <User size={22} />}
               </div>
             )}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: '15px', color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {currentUser ? (currentUser.name || 'Barista BeanTag') : 'Modo Invitado'}
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span style={{
+                  fontFamily: 'var(--font-heading)',
+                  fontWeight: 800,
+                  fontSize: '16.5px',
+                  color: 'var(--ink)',
+                  letterSpacing: '-0.02em',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  maxWidth: '100%'
+                }}>
+                  {currentUser ? (currentUser.name || 'Barista BeanTag') : 'Modo Invitado'}
+                </span>
+                <span style={{
+                  padding: '2px 8px',
+                  borderRadius: 'var(--r-pill)',
+                  background: 'var(--accent-bg)',
+                  border: '1px solid var(--accent-line)',
+                  color: 'var(--accent-text)',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  lineHeight: 1.3
+                }}>
+                  {localExpertMode ? 'Experto' : 'Cotidiano'}
+                </span>
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--ink-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {currentUser ? (currentUser.email || 'Sesión activa') : 'Inicia sesión para guardar tu cava y bitácora'}
+              <div style={{
+                fontSize: '12.5px',
+                color: 'var(--ink-muted)',
+                marginTop: '2px',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis'
+              }}>
+                {currentUser ? (currentUser.email || 'Sesión activa') : 'Sincroniza tu cava y bitácora'}
               </div>
             </div>
           </div>
 
-          {currentUser && onLogout ? (
-            <button
-              type="button"
-              className="barista-btn-secondary"
-              style={{ minHeight: '44px', padding: '8px 14px', fontSize: '12.5px', color: 'var(--bad)' }}
-              onClick={async () => {
-                if (await confirmDialog(`¿Cerrar la sesión de ${currentUser.name || 'tu cuenta'}?`, { okText: 'Cerrar sesión' })) {
-                  onLogout();
-                }
-              }}
-            >
-              <LogOut size={14} aria-hidden="true" />
-              <span>Cerrar sesión</span>
-            </button>
-          ) : (
-            onRequireAuth && (
-              <button
-                type="button"
-                className="barista-btn-primary"
-                style={{ minHeight: '44px', padding: '8px 16px', fontSize: '12.5px' }}
-                onClick={onRequireAuth}
-              >
-                <span>Iniciar sesión</span>
-              </button>
-            )
-          )}
+          <TagoCompanion
+            companionId={activeCompanion}
+            mood="happy"
+            size={58}
+            label="Cambiar compañero barista"
+            onClick={() => companionSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+          />
         </div>
-        {currentUser && (
-          <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>Privacidad y cuenta</span>
-            <button
-              type="button"
-              disabled={deletingAccount}
-              onClick={async () => {
-                const confirmed = await confirmDialog(
-                  '¿Eliminar permanentemente tu cuenta, cafés, portatubos y recetas guardadas? Esta acción no se puede deshacer.',
-                  { okText: 'Eliminar cuenta', danger: true }
-                );
-                if (!confirmed) return;
-                setDeletingAccount(true);
-                try {
-                  const res = await fetch(apiUrl('api/auth/account'), {
-                    method: 'DELETE',
-                    headers: authHeaders()
-                  });
-                  const data = await res.json().catch(() => ({}));
-                  if (!res.ok) throw new Error(data.error || 'No se pudo eliminar la cuenta.');
-                  if (showToast) showToast('Tu cuenta y datos han sido eliminados.', { type: 'info', duration: 3000 });
-                  if (onLogout) onLogout();
-                } catch (err) {
-                  if (showToast) showToast(err.message || 'Error al eliminar la cuenta.', { type: 'error', duration: 3500 });
-                } finally {
-                  setDeletingAccount(false);
-                }
-              }}
-              style={{
-                minHeight: '44px',
-                padding: '0 12px',
-                borderRadius: 'var(--r-pill)',
-                border: '1px solid color-mix(in oklab, var(--bad) 32%, transparent)',
-                background: 'transparent',
-                color: 'var(--bad)',
-                fontSize: '12px',
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer'
-              }}
-            >
-              <Trash2 size={14} aria-hidden="true" />
-              <span>{deletingAccount ? 'Eliminando…' : 'Eliminar mi cuenta'}</span>
-            </button>
+
+        {/* Tira compacta de 3 cifras en tabular-nums (elevación tonal + hairlines) */}
+        <div
+          style={{
+            marginTop: '16px',
+            paddingTop: '14px',
+            borderTop: '1px solid var(--line)',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: '8px',
+            textAlign: 'left'
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '10.5px', fontWeight: 600, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Cava
+            </div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: '15px', fontWeight: 700, color: 'var(--ink)', marginTop: '2px' }}>
+              {availableBatches.length} {availableBatches.length === 1 ? 'café' : 'cafés'}
+            </div>
           </div>
+          <div style={{ minWidth: 0, paddingLeft: '8px', borderLeft: '1px solid var(--line)' }}>
+            <div style={{ fontSize: '10.5px', fontWeight: 600, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Método
+            </div>
+            <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--ink)', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {heroMethodShort}
+            </div>
+          </div>
+          <div style={{ minWidth: 0, paddingLeft: '8px', borderLeft: '1px solid var(--line)' }}>
+            <div style={{ fontSize: '10.5px', fontWeight: 600, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Molino
+            </div>
+            <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--ink)', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {heroGrinderLabel}
+            </div>
+          </div>
+        </div>
+
+        {!currentUser && onRequireAuth && (
+          <button
+            type="button"
+            className="barista-btn-primary"
+            style={{ width: '100%', minHeight: '46px', marginTop: '14px', fontSize: '13.5px' }}
+            onClick={onRequireAuth}
+          >
+            <span>Iniciar sesión o crear cuenta</span>
+          </button>
         )}
       </section>
 
+      {/* Grupo 1: TU BARRA */}
+      <div style={groupLabelStyle}>Tu barra</div>
       {/* Modo de experiencia (Cotidiano vs Barista Experto) */}
       <section className="bt-section" aria-labelledby="bt-mode-title" style={{ marginBottom: '14px' }}>
         <div className="bt-section-head">
@@ -508,8 +563,9 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
         )}
       </section>
 
+
       {/* Selector de Compañero Barista (A1 Vector 2D) */}
-      <section className="bt-section" aria-labelledby="bt-companion-title" style={{ marginBottom: '14px' }}>
+      <section ref={companionSectionRef} className="bt-section" aria-labelledby="bt-companion-title" style={{ marginBottom: '14px', scrollMarginTop: '72px' }}>
         <div className="bt-section-head">
           <h4 id="bt-companion-title" className="bt-section-title" style={{ margin: 0 }}>
             <Sparkles size={16} aria-hidden="true" />
@@ -579,6 +635,103 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
         </div>
       </section>
 
+
+      {/* Preferencia de Molino Predeterminado y Agua (Barista Experto directo; plegado en Cotidiano) */}
+      {localExpertMode && (
+      <>
+      <section className="bt-section" style={{ marginBottom: '14px' }}>
+        <h4 className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
+          Molino por defecto
+        </h4>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: '8px' }}>
+          {GRINDERS.map((grinder) => {
+            const isActive = defaultGrinder === grinder.id;
+            return (
+              <button
+                key={grinder.id}
+                type="button"
+                onClick={() => { 
+                  setDefaultGrinder(grinder.id); 
+                  localStorage.setItem('default-grinder', grinder.id); 
+                  syncPreference({ default_grinder: grinder.id });
+                  try { window.dispatchEvent(new Event('beantag-profile-changed')); } catch (_) {}
+                  if (showToast) showToast(`Molino predeterminado: ${grinder.name}`, { type: 'info', duration: 2000 }); 
+                }}
+                style={{
+                  minHeight: '52px',
+                  padding: '8px 6px',
+                  borderRadius: 'var(--r-control)',
+                  border: isActive ? '2px solid var(--color-crimson)' : '1.5px solid var(--border-color)',
+                  backgroundColor: isActive ? 'var(--bg-header)' : 'var(--bg-card)',
+                  color: 'var(--color-text)',
+                  cursor: 'pointer',
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  gap: '3px',
+                  transition: 'var(--transition-ui)'
+                }}
+              >
+                <strong style={{ fontSize: '12px' }}>{grinder.name}</strong>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Agua de Preparación (Química base del motor barista) */}
+      <section className="bt-section" style={{ marginBottom: '14px' }} aria-labelledby="bt-water-title">
+        <h4 id="bt-water-title" className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
+          <Droplet size={16} aria-hidden="true" />
+          <span>Agua de Preparación</span>
+        </h4>
+        <div role="radiogroup" aria-label="Perfil de agua" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '8px' }}>
+          {WATER_PROFILES.map((wp) => {
+            const active = waterProfile === wp.id;
+            return (
+              <button
+                key={wp.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => {
+                  const saved = setStoredWaterProfile(wp.id);
+                  setWaterProfile(saved);
+                  syncPreference({ water_profile: saved });
+                  if (showToast) showToast(`Agua configurada: ${wp.label} (${wp.tdsRange})`, { type: 'success', duration: 2200 });
+                }}
+                style={{
+                  minHeight: '52px',
+                  padding: '10px 12px',
+                  borderRadius: 'var(--r-tile)',
+                  border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
+                  background: active ? 'var(--accent-bg)' : 'var(--raised)',
+                  color: 'var(--ink)',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px'
+                }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                  <strong style={{ fontSize: '12.5px', color: active ? 'var(--accent-text)' : 'var(--ink)' }}>{wp.label}</strong>
+                  <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--ink-muted)' }}>{wp.tdsRange}</span>
+                </span>
+                <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)', lineHeight: 1.25 }}>{wp.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      </>
+      )}
+
+
+      {/* Grupo 2: PERSONALIZACIÓN Y RITUAL */}
+      <div style={groupLabelStyle}>Personalización y ritual</div>
       {/* Tema de la Aplicación (compacto por familias: Claros / Oscuros / Auto) */}
       <section className="bt-section" aria-labelledby="bt-theme-title" style={{ marginBottom: '14px' }}>
         <div className="bt-section-head">
@@ -804,101 +957,9 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
         )}
       </section>
 
-      {/* Preferencia de Molino Predeterminado y Agua (Barista Experto directo; plegado en Cotidiano) */}
-      {localExpertMode && (
-      <>
-      <div className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }}>
-        <h4 className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
-          Molino por defecto
-        </h4>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: '8px' }}>
-          {GRINDERS.map((grinder) => {
-            const isActive = defaultGrinder === grinder.id;
-            return (
-              <button
-                key={grinder.id}
-                type="button"
-                onClick={() => { 
-                  setDefaultGrinder(grinder.id); 
-                  localStorage.setItem('default-grinder', grinder.id); 
-                  syncPreference({ default_grinder: grinder.id });
-                  try { window.dispatchEvent(new Event('beantag-profile-changed')); } catch (_) {}
-                  if (showToast) showToast(`Molino predeterminado: ${grinder.name}`, { type: 'info', duration: 2000 }); 
-                }}
-                style={{
-                  minHeight: '52px',
-                  padding: '8px 6px',
-                  borderRadius: 'var(--r-control)',
-                  border: isActive ? '2px solid var(--color-crimson)' : '1.5px solid var(--border-color)',
-                  backgroundColor: isActive ? 'var(--bg-header)' : 'var(--bg-card)',
-                  color: 'var(--color-text)',
-                  cursor: 'pointer',
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  gap: '3px',
-                  transition: 'var(--transition-ui)'
-                }}
-              >
-                <strong style={{ fontSize: '12px' }}>{grinder.name}</strong>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Agua de Preparación (Química base del motor barista) */}
-      <section className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }} aria-labelledby="bt-water-title">
-        <h4 id="bt-water-title" className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
-          <Droplet size={16} aria-hidden="true" />
-          <span>Agua de Preparación</span>
-        </h4>
-        <div role="radiogroup" aria-label="Perfil de agua" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '8px' }}>
-          {WATER_PROFILES.map((wp) => {
-            const active = waterProfile === wp.id;
-            return (
-              <button
-                key={wp.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => {
-                  const saved = setStoredWaterProfile(wp.id);
-                  setWaterProfile(saved);
-                  syncPreference({ water_profile: saved });
-                  if (showToast) showToast(`Agua configurada: ${wp.label} (${wp.tdsRange})`, { type: 'success', duration: 2200 });
-                }}
-                style={{
-                  minHeight: '52px',
-                  padding: '10px 12px',
-                  borderRadius: 'var(--r-tile)',
-                  border: active ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                  background: active ? 'var(--accent-bg)' : 'var(--raised)',
-                  color: 'var(--ink)',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '2px'
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                  <strong style={{ fontSize: '12.5px', color: active ? 'var(--accent-text)' : 'var(--ink)' }}>{wp.label}</strong>
-                  <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--ink-muted)' }}>{wp.tdsRange}</span>
-                </span>
-                <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)', lineHeight: 1.25 }}>{wp.desc}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-      </>
-      )}
 
       {/* Resumen Anual */}
-      <div className="candy-card static" style={{ padding: '16px 18px', cursor: 'default', marginBottom: '14px' }}>
+      <section className="bt-section" style={{ marginBottom: '14px' }}>
         <h4 className="bt-section-title" style={{ margin: '0 0 10px 0' }}>
           <Sparkles size={16} aria-hidden="true" />
           <span>Resumen anual</span>
@@ -913,52 +974,11 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
           <Sparkles size={15} aria-hidden="true" />
           <span>{wrappedLoading ? 'Cargando…' : 'Ver BeanTag Wrapped 2026'}</span>
         </button>
-      </div>
+      </section>
 
-      {/* Backup and restore section */}
-      <div className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }}>
-        <h4 className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
-          Copia de seguridad
-        </h4>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button 
-              type="button"
-              className="btn-candy" 
-              style={{ margin: 0, fontSize: '12px', padding: '10px 14px', minHeight: '44px', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }} 
-              onClick={handleExportBackup}
-            >
-              <Download size={16} strokeWidth={2.5} />
-              JSON Backup
-            </button>
-            <button 
-              type="button"
-              className="btn-candy" 
-              style={{ margin: 0, fontSize: '12px', padding: '10px 14px', minHeight: '44px', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }} 
-              onClick={handleExportCsv}
-            >
-              <FileSpreadsheet size={16} strokeWidth={2.5} />
-              Exportar CSV
-            </button>
-          </div>
-          <label 
-            className="barista-btn-secondary" 
-            style={{ margin: 0, fontSize: '12px', padding: '12px 14px', minHeight: '44px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', width: '100%', boxSizing: 'border-box', fontWeight: 'bold' }}
-          >
-            <Upload size={18} strokeWidth={2.5} />
-            Cargar Respaldo JSON
-            <input 
-              type="file" 
-              accept=".json" 
-              onChange={handleImportBackup} 
-              style={{ display: 'none' }} 
-            />
-          </label>
-        </div>
-      </div>
 
       {/* Carta de cafés y Sommelier */}
-      <div className="candy-card static" style={{ padding: '18px', cursor: 'default', marginBottom: '14px' }}>
+      <section className="bt-section" style={{ marginBottom: '14px' }}>
         <h4 className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
           <Sparkles size={15} />
           <span>Carta de cafés</span>
@@ -1099,7 +1119,121 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
             )}
           </div>
         )}
-      </div>
+      </section>
+
+
+      {/* Grupo 3: DATOS Y PRIVACIDAD */}
+      <div style={groupLabelStyle}>Datos y privacidad</div>
+      {/* Backup and restore section */}
+      <section className="bt-section" style={{ marginBottom: '14px' }}>
+        <h4 className="bt-section-title" style={{ margin: '0 0 12px 0' }}>
+          Copia de seguridad
+        </h4>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button 
+              type="button"
+              className="btn-candy" 
+              style={{ margin: 0, fontSize: '12px', padding: '10px 14px', minHeight: '44px', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }} 
+              onClick={handleExportBackup}
+            >
+              <Download size={16} strokeWidth={2.5} />
+              JSON Backup
+            </button>
+            <button 
+              type="button"
+              className="btn-candy" 
+              style={{ margin: 0, fontSize: '12px', padding: '10px 14px', minHeight: '44px', flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }} 
+              onClick={handleExportCsv}
+            >
+              <FileSpreadsheet size={16} strokeWidth={2.5} />
+              Exportar CSV
+            </button>
+          </div>
+          <label 
+            className="barista-btn-secondary" 
+            style={{ margin: 0, fontSize: '12px', padding: '12px 14px', minHeight: '44px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', width: '100%', boxSizing: 'border-box', fontWeight: 'bold' }}
+          >
+            <Upload size={18} strokeWidth={2.5} />
+            Cargar Respaldo JSON
+            <input 
+              type="file" 
+              accept=".json" 
+              onChange={handleImportBackup} 
+              style={{ display: 'none' }} 
+            />
+          </label>
+        </div>
+      </section>
+
+
+      {currentUser && (
+        <section className="bt-section" aria-label="Sesión y privacidad" style={{ marginBottom: '14px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {onLogout && (
+              <button
+                type="button"
+                className="barista-btn-secondary"
+                style={{ width: '100%', minHeight: '44px', margin: 0, fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+                onClick={async () => {
+                  if (await confirmDialog(`¿Cerrar la sesión de ${currentUser.name || 'tu cuenta'}?`, { okText: 'Cerrar sesión' })) {
+                    onLogout();
+                  }
+                }}
+              >
+                <LogOut size={15} aria-hidden="true" />
+                <span>Cerrar sesión</span>
+              </button>
+            )}
+            <div style={{ paddingTop: '10px', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>Zona permanente</span>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={async () => {
+                  const confirmed = await confirmDialog(
+                    '¿Eliminar permanentemente tu cuenta, cafés, portatubos y recetas guardadas? Esta acción no se puede deshacer.',
+                    { okText: 'Eliminar cuenta', danger: true }
+                  );
+                  if (!confirmed) return;
+                  setDeletingAccount(true);
+                  try {
+                    const res = await fetch(apiUrl('api/auth/account'), {
+                      method: 'DELETE',
+                      headers: authHeaders()
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.error || 'No se pudo eliminar la cuenta.');
+                    if (showToast) showToast('Tu cuenta y datos han sido eliminados.', { type: 'info', duration: 3000 });
+                    if (onLogout) onLogout();
+                  } catch (err) {
+                    if (showToast) showToast(err.message || 'Error al eliminar la cuenta.', { type: 'error', duration: 3500 });
+                  } finally {
+                    setDeletingAccount(false);
+                  }
+                }}
+                style={{
+                  minHeight: '44px',
+                  padding: '0 12px',
+                  borderRadius: 'var(--r-pill)',
+                  border: '1px solid transparent',
+                  background: 'transparent',
+                  color: 'var(--bad)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer'
+                }}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <span>{deletingAccount ? 'Eliminando…' : 'Eliminar mi cuenta'}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
       {pendingImportData && typeof document !== 'undefined' && createPortal(
         <div

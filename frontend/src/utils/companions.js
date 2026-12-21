@@ -158,6 +158,72 @@ export const COMPANIONS = [
       grindAdjust: 'Modifica una sola variable por tanda: molienda primero, temperatura después.',
       pregroundAdjust: 'Sin molino, calibra extracción variando ±2°C y ±20 s de contacto.'
     })
+  },
+  {
+    id: 'bear',
+    name: 'Kuma',
+    species: 'Oso',
+    trait: 'Pausado y profundo',
+    tagline: 'Amante del cuerpo denso, tuestes medios y mañanas sin prisa.',
+    accent: '#6D4C3D',
+    imageFile: 'companion-cat.webp',
+    emptyTitle: 'Kuma calienta el agua mientras llegan tus granos',
+    streakNote: 'Paciencia y fuego bajo dan la mejor taza.',
+    getGreeting: ({ method, grinderName, grinderMode }) => (
+      grinderMode === 'specialty'
+        ? `Tomémonos un momento. Calibro ${method} en ${grinderName} para cuerpo y dulzor.`
+        : `Calma ante todo. Preparamos ${method} con textura rica y redonda.`
+    ),
+    getLoadingLine: ({ method }) => `Buscando cuerpo y dulzor para ${method}…`,
+    getReadyLine: () => 'Receta lista. Respira hondo, sirve despacio y disfruta el calor.',
+    getTips: (ctx) => buildMethodTips(ctx, {
+      moka1: 'Fuego muy suave y agua tibia-caliente: así logras crema espesa sin amargor.',
+      moka2: 'No presiones el café en el embudo; basta nivelarlo con calma al ras.',
+      french1: 'Una molienda firme y 4 minutos enteros entregan textura achocolatada.',
+      french2: 'Retira la espuma de arriba antes de bajar el émbolo para una taza limpia.',
+      espresso1: 'En tuestes medios, un ratio 1:1.8–1:2 resalta caramelo y cacao.',
+      espresso2: 'Mantén una dosis constante y deja calentar bien el portafiltro.',
+      drip1: 'Proporción clásica 1:15.5–1:16 para una taza con presencia y calidez.',
+      drip2: 'Sirve en taza gruesa precalentada para sostener el cuerpo por más tiempo.',
+      pour1: 'Dos vertidos amplios y pausados entregan más dulzor y textura que muchos pulsos.',
+      pour2: 'Un ligero remolino al final nivela la cama y evita sabores secos.',
+      espressoAdjust: '¿Muy ligero o ácido? Cierra 1–2 clicks para ganar peso en boca.',
+      grindAdjust: '¿Falta cuerpo? Cierra 1–2 clicks. ¿Pesado o seco? Abre 2 clicks.',
+      pregroundAdjust: 'Si la taza se siente corta, usa un poco más de café o agua 2°C más caliente.'
+    })
+  },
+  {
+    id: 'crow',
+    name: 'Sora',
+    species: 'Cuervo',
+    trait: 'Ágil y observador',
+    tagline: 'Detallista con la molienda, el aroma en seco y el primer sorbo.',
+    accent: '#2B414D',
+    imageFile: 'companion-owl.webp',
+    emptyTitle: 'Sora vigila la barra esperando tu próximo lote',
+    streakNote: 'El ojo atento nota lo que el apuro esconde.',
+    getGreeting: ({ method, grinderName, grinderMode }) => (
+      grinderMode === 'specialty'
+        ? `Todo despejado. Ajusto ${method} en ${grinderName} al detalle.`
+        : `Mira el aroma en seco. Arrancamos ${method} paso a paso.`
+    ),
+    getLoadingLine: ({ method }) => `Revisando cada variable de ${method}…`,
+    getReadyLine: () => 'Todo alineado. Sigue los tiempos y anota lo que sientas en taza.',
+    getTips: (ctx) => buildMethodTips(ctx, {
+      moka1: 'Revisa que la junta y el filtro estén limpios antes de cargar la base.',
+      moka2: 'Vigila el sonido del flujo: retira apenas cambie a un borboteo claro.',
+      french1: 'Oler el café seco y húmedo te avisa pronto si necesita ajustar temperatura.',
+      french2: 'Anota tu minuto exacto de servicio; los finos siguen extrayendo si esperas.',
+      espresso1: 'Observa los primeros segundos: si gotea desigual, mejora la distribución.',
+      espresso2: 'Compara tiempo y peso en taza juntos; una cifra sola engaña.',
+      drip1: 'Acomoda el filtro húmedo para que el agua pase por el centro, no por la pared.',
+      drip2: 'Si gotea demasiado lento, abre la molienda o revisa si hay exceso de finos.',
+      pour1: 'Mira cómo sube el lecho en el bloom: si no libera gas, el tueste es más viejo.',
+      pour2: 'Un chorro vertical y constante agita menos que verter desde muy alto.',
+      espressoAdjust: 'Tiempos cortos → cierra 1–2 clicks. Canalización → mejora distribución.',
+      grindAdjust: 'Observa el tiempo total de drenado antes de cambiar clicks o temperatura.',
+      pregroundAdjust: 'Controla el orden del vertido y el tiempo de contacto para afinar claridad.'
+    })
   }
 ];
 
