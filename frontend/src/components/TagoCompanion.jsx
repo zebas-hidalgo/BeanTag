@@ -8,19 +8,28 @@ import {
 
 const VALID_MOODS = new Set(['idle', 'happy', 'thinking', 'streak', 'sleepy']);
 
-// Staggered natural blink intervals per companion so siblings on screen never blink in unison
-const BLINK_TIMING = {
-  cat:   { delay: 1400, interval: 4400 },
-  fox:   { delay: 2100, interval: 4900 },
-  shiba: { delay: 900,  interval: 4100 },
-  owl:   { delay: 2700, interval: 5300 },
-  bear:  { delay: 1800, interval: 5100 },
-  crow:  { delay: 1200, interval: 3900 }
+// Staggered per-companion base cadence so siblings on screen never act in unison
+const COMPANION_TIMING = {
+  cat:   { delay: 1400, rest: 2400 },
+  fox:   { delay: 2100, rest: 2700 },
+  shiba: { delay: 900,  rest: 2200 },
+  owl:   { delay: 2700, rest: 3000 },
+  bear:  { delay: 1800, rest: 2900 },
+  crow:  { delay: 1200, rest: 2100 }
 };
+
+function resolveAvailableFrame(desired, readyFrames) {
+  if (desired === 'idle') return 'idle';
+  if (readyFrames[desired]) return desired;
+  if (desired === 'happy' && readyFrames.blink) return 'blink';
+  if (desired === 'curious' && readyFrames.blink) return 'blink';
+  return 'idle';
+}
 
 /**
  * BeanTag Companion Component — renders the user's selected A1 Nanobanana 2D animal companion
- * with real 2-frame pixel-aligned blinking (zero mug distortion, zero sticker overlays).
+ * with a real 4-frame living sprite state machine (idle, blink, curious, happy) and animated
+ * coffee accessories. Zero mug distortion, zero sticker overlays.
  */
 export default function TagoCompanion({
   mood = 'idle',
@@ -35,9 +44,9 @@ export default function TagoCompanion({
   const activeId = companionId || selectedId;
   const companion = getCompanionById(activeId);
   const [imgFailed, setImgFailed] = useState(false);
-  const [blinkReady, setBlinkReady] = useState(false);
-  const [isBlinking, setIsBlinking] = useState(false);
-  const [isTapSmiling, setIsTapSmiling] = useState(false);
+  const [readyFrames, setReadyFrames] = useState({ blink: false, curious: false, happy: false });
+  const [activeFrame, setActiveFrame] = useState('idle');
+  const [tapActive, setTapActive] = useState(false);
   const tapTimerRef = useRef(null);
 
   useEffect(() => {
@@ -56,41 +65,76 @@ export default function TagoCompanion({
 
   useEffect(() => {
     setImgFailed(false);
-    setBlinkReady(false);
-    setIsBlinking(false);
+    setReadyFrames({ blink: false, curious: false, happy: false });
+    setActiveFrame('idle');
   }, [companion.id]);
 
-  // Natural staggered 2-frame blink (disabled under prefers-reduced-motion)
+  const markFrameReady = useCallback((frameKey, isReady) => {
+    setReadyFrames((prev) => (prev[frameKey] === isReady ? prev : { ...prev, [frameKey]: isReady }));
+  }, []);
+
+  // 4-frame living acting-beat state machine (disabled under prefers-reduced-motion)
   useEffect(() => {
-    if (!blinkReady || safeMood === 'sleepy') {
-      setIsBlinking(false);
+    const anyReady = readyFrames.blink || readyFrames.curious || readyFrames.happy;
+    if (safeMood === 'sleepy') {
+      setActiveFrame(readyFrames.blink ? 'blink' : 'idle');
+      return undefined;
+    }
+    if (!anyReady) {
+      setActiveFrame('idle');
       return undefined;
     }
     if (typeof window === 'undefined') return undefined;
     const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    if (prefersReduced) return undefined;
+    if (prefersReduced) {
+      setActiveFrame('idle');
+      return undefined;
+    }
 
-    const timing = BLINK_TIMING[companion.id] || BLINK_TIMING.cat;
-    const interval = safeMood === 'happy' || safeMood === 'streak' ? 3200 : timing.interval;
-    const duration = safeMood === 'happy' || safeMood === 'streak' ? 340 : 170;
-
-    let closeTimer;
-    let loopTimer;
-
-    const runBlink = () => {
-      setIsBlinking(true);
-      closeTimer = setTimeout(() => {
-        setIsBlinking(false);
-        loopTimer = setTimeout(runBlink, interval);
-      }, duration);
+    const timing = COMPANION_TIMING[companion.id] || COMPANION_TIMING.cat;
+    const sequences = {
+      idle: [
+        { frame: 'blink',   ms: 170 },
+        { frame: 'idle',    ms: timing.rest },
+        { frame: 'curious', ms: 1550 },
+        { frame: 'idle',    ms: timing.rest },
+        { frame: 'blink',   ms: 170 },
+        { frame: 'idle',    ms: Math.round(timing.rest * 1.15) },
+        { frame: 'happy',   ms: 1100 },
+        { frame: 'idle',    ms: Math.round(timing.rest * 1.25) }
+      ],
+      thinking: [
+        { frame: 'curious', ms: 1600 },
+        { frame: 'blink',   ms: 180 }
+      ],
+      happy: [
+        { frame: 'happy', ms: 1600 },
+        { frame: 'idle',  ms: 1800 },
+        { frame: 'blink', ms: 170 },
+        { frame: 'idle',  ms: 1200 }
+      ],
+      streak: [
+        { frame: 'happy', ms: 1600 },
+        { frame: 'idle',  ms: 1800 },
+        { frame: 'blink', ms: 170 },
+        { frame: 'idle',  ms: 1200 }
+      ]
     };
 
-    loopTimer = setTimeout(runBlink, timing.delay);
-    return () => {
-      clearTimeout(closeTimer);
-      clearTimeout(loopTimer);
+    const steps = sequences[safeMood] || sequences.idle;
+    let stepIndex = 0;
+    let timerId;
+
+    const advance = () => {
+      const step = steps[stepIndex % steps.length];
+      stepIndex += 1;
+      setActiveFrame(resolveAvailableFrame(step.frame, readyFrames));
+      timerId = setTimeout(advance, step.ms);
     };
-  }, [blinkReady, safeMood, companion.id]);
+
+    timerId = setTimeout(advance, safeMood === 'thinking' ? 280 : timing.delay);
+    return () => clearTimeout(timerId);
+  }, [readyFrames, safeMood, companion.id]);
 
   useEffect(() => () => {
     if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
@@ -98,18 +142,26 @@ export default function TagoCompanion({
 
   const handleTap = useCallback((e) => {
     if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
-    setIsTapSmiling(true);
-    tapTimerRef.current = setTimeout(() => setIsTapSmiling(false), 460);
+    setTapActive(true);
+    tapTimerRef.current = setTimeout(() => setTapActive(false), 1200);
     if (typeof onClick === 'function') onClick(e);
   }, [onClick]);
 
   const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/beantag/';
   const spriteSrc = `${base}mascot/${companion.imageFile}`;
   const blinkSrc = companion.blinkFile ? `${base}mascot/${companion.blinkFile}` : null;
+  const curiousSrc = companion.curiousFile ? `${base}mascot/${companion.curiousFile}` : null;
+  const happySrc = companion.happyFile ? `${base}mascot/${companion.happyFile}` : null;
+
   const isInteractive = typeof onClick === 'function';
   const isDecorative = !isInteractive && !label;
   const imgAlt = isDecorative ? '' : (label || `${companion.name}, ${companion.species}`);
-  const showBlink = blinkReady && (safeMood === 'sleepy' || isBlinking || isTapSmiling);
+
+  const visibleFrame = tapActive
+    ? resolveAvailableFrame('happy', readyFrames)
+    : safeMood === 'sleepy'
+      ? (readyFrames.blink ? 'blink' : 'idle')
+      : activeFrame;
 
   const visual = (
     <span key={companion.id} className="bt-comp-stage">
@@ -135,9 +187,37 @@ export default function TagoCompanion({
               height={size}
               draggable={false}
               decoding="async"
-              className={`bt-comp-img is-blink${showBlink ? ' is-visible' : ''}`}
-              onLoad={() => setBlinkReady(true)}
-              onError={() => setBlinkReady(false)}
+              className={`bt-comp-img is-frame${readyFrames.blink && visibleFrame === 'blink' ? ' is-visible' : ''}`}
+              onLoad={() => markFrameReady('blink', true)}
+              onError={() => markFrameReady('blink', false)}
+            />
+          )}
+          {curiousSrc && (
+            <img
+              src={curiousSrc}
+              alt=""
+              aria-hidden="true"
+              width={size}
+              height={size}
+              draggable={false}
+              decoding="async"
+              className={`bt-comp-img is-frame${readyFrames.curious && visibleFrame === 'curious' ? ' is-visible' : ''}`}
+              onLoad={() => markFrameReady('curious', true)}
+              onError={() => markFrameReady('curious', false)}
+            />
+          )}
+          {happySrc && (
+            <img
+              src={happySrc}
+              alt=""
+              aria-hidden="true"
+              width={size}
+              height={size}
+              draggable={false}
+              decoding="async"
+              className={`bt-comp-img is-frame${readyFrames.happy && visibleFrame === 'happy' ? ' is-visible' : ''}`}
+              onLoad={() => markFrameReady('happy', true)}
+              onError={() => markFrameReady('happy', false)}
             />
           )}
         </>

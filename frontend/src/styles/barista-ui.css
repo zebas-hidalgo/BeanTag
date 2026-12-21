@@ -1764,13 +1764,14 @@ body.keyboard-open .bt-sticky-cta {
   position: relative;
   z-index: 1;
 }
-.bt-comp-img.is-blink {
+.bt-comp-img.is-frame {
   position: absolute;
   inset: 0;
   z-index: 2;
   opacity: 0;
+  transition: opacity 90ms ease;
 }
-.bt-comp-img.is-blink.is-visible {
+.bt-comp-img.is-frame.is-visible {
   opacity: 1;
 }
 .tago-mood-thinking .bt-comp-stage {
@@ -1840,6 +1841,9 @@ body.keyboard-open .bt-sticky-cta {
   .tago-mood-thinking .bt-comp-stage,
   .bt-comp-aura {
     animation: none !important;
+  }
+  .bt-comp-img.is-frame {
+    transition: none;
   }
   .tago-interactive {
     transition: opacity 150ms ease;

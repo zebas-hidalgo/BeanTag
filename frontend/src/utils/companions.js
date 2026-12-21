@@ -36,6 +36,8 @@ export const COMPANIONS = [
     accent: '#0F6B70',
     imageFile: 'companion-cat.webp',
     blinkFile: 'companion-cat-blink.webp',
+    curiousFile: 'companion-cat-curious.webp',
+    happyFile: 'companion-cat-happy.webp',
     emptyTitle: 'Kuro te espera con la barra lista',
     streakNote: 'El ritual tranquilo es el que perdura.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -70,6 +72,8 @@ export const COMPANIONS = [
     accent: '#C23B22',
     imageFile: 'companion-fox.webp',
     blinkFile: 'companion-fox-blink.webp',
+    curiousFile: 'companion-fox-curious.webp',
+    happyFile: 'companion-fox-happy.webp',
     emptyTitle: 'Ren busca el próximo origen',
     streakNote: 'Cada taza revela una nota distinta.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -104,6 +108,8 @@ export const COMPANIONS = [
     accent: '#C88A55',
     imageFile: 'companion-shiba.webp',
     blinkFile: 'companion-shiba-blink.webp',
+    curiousFile: 'companion-shiba-curious.webp',
+    happyFile: 'companion-shiba-happy.webp',
     emptyTitle: 'Mochi guarda sitio para tu primer café',
     streakNote: 'Un buen hábito empieza con una sola taza.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -138,6 +144,8 @@ export const COMPANIONS = [
     accent: '#3E2720',
     imageFile: 'companion-owl.webp',
     blinkFile: 'companion-owl-blink.webp',
+    curiousFile: 'companion-owl-curious.webp',
+    happyFile: 'companion-owl-happy.webp',
     emptyTitle: 'Sin registros todavía en la barra',
     streakNote: 'Consistencia térmica, resultado repetible.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -172,6 +180,8 @@ export const COMPANIONS = [
     accent: '#6D4C3D',
     imageFile: 'companion-bear.webp',
     blinkFile: 'companion-bear-blink.webp',
+    curiousFile: 'companion-bear-curious.webp',
+    happyFile: 'companion-bear-happy.webp',
     emptyTitle: 'Kuma calienta el agua mientras llegan tus granos',
     streakNote: 'Paciencia y fuego bajo dan la mejor taza.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
@@ -206,6 +216,8 @@ export const COMPANIONS = [
     accent: '#2B414D',
     imageFile: 'companion-crow.webp',
     blinkFile: 'companion-crow-blink.webp',
+    curiousFile: 'companion-crow-curious.webp',
+    happyFile: 'companion-crow-happy.webp',
     emptyTitle: 'Sora vigila la barra esperando tu próximo lote',
     streakNote: 'El ojo atento nota lo que el apuro esconde.',
     getGreeting: ({ method, grinderName, grinderMode }) => (
