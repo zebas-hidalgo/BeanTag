@@ -63,6 +63,12 @@ const odeAdj = scaleGrinderSettingForDose('ode_gen2', 4.2, 15, 20, 'V60 (Filtrad
 assert.equal(Number(odeAdj.newVal.toFixed(1)), 5.0, `Ode Gen 2 should scale to 5.0, got ${odeAdj.newVal}`);
 assert.equal(odeAdj.direction, 'coarser', 'Direction should be coarser');
 
+// DF54: 11 µm/step -> +40 µm / 11 = 3.64 -> +4 steps (55 -> 59)
+const df54Adj = scaleGrinderSettingForDose('df54', 55, 15, 20, 'V60 (Filtrado)');
+assert.equal(df54Adj.newVal, 59, 'DF54 should scale from 55 to 59');
+assert.equal(df54Adj.delta, 4, 'DF54 delta should be +4');
+assert.equal(df54Adj.direction, 'coarser', 'Direction should be coarser');
+
 // Comandante C40: 30 µm/click -> +40 µm / 30 = 1.33 -> +1 click (23 -> 24)
 const comAdj = scaleGrinderSettingForDose('comandante', 23, 15, 20, 'V60 (Filtrado)');
 assert.equal(comAdj.newVal, 24, 'Comandante should scale from 23 to 24 clicks');
@@ -75,11 +81,17 @@ assert.equal(kingAdj.newVal, 95, 'Kingrinder should scale from 92 to 95 clicks')
 assert.equal(kingAdj.delta, 3, 'Kingrinder delta should be +3');
 assert.equal(kingAdj.direction, 'coarser', 'Direction should be coarser');
 
-// Timemore C2/C3: 28 µm/click -> +40 µm / 28 = 1.43 -> +1 click (17 -> 18)
+// Timemore C2: 28 µm/click -> +40 µm / 28 = 1.43 -> +1 click (17 -> 18)
 const timeAdj = scaleGrinderSettingForDose('timemore', 17, 15, 20, 'V60 (Filtrado)');
-assert.equal(timeAdj.newVal, 18, 'Timemore should scale from 17 to 18 clicks');
-assert.equal(timeAdj.delta, 1, 'Timemore delta should be +1');
+assert.equal(timeAdj.newVal, 18, 'Timemore C2 should scale from 17 to 18 clicks');
+assert.equal(timeAdj.delta, 1, 'Timemore C2 delta should be +1');
 assert.equal(timeAdj.direction, 'coarser', 'Direction should be coarser');
+
+// Timemore C3: 25 µm/click -> +40 µm / 25 = 1.6 -> +2 clicks (15 -> 17)
+const timeC3Adj = scaleGrinderSettingForDose('timemore_c3', 15, 15, 20, 'V60 (Filtrado)');
+assert.equal(timeC3Adj.newVal, 17, 'Timemore C3 should scale from 15 to 17 clicks');
+assert.equal(timeC3Adj.delta, 2, 'Timemore C3 delta should be +2');
+assert.equal(timeC3Adj.direction, 'coarser', 'Direction should be coarser');
 
 // Baratza Encore/ESP: 35 µm/step -> +40 µm / 35 = 1.14 -> +1 step (15 -> 16)
 const barAdj = scaleGrinderSettingForDose('baratza', 15, 15, 20, 'V60 (Filtrado)');
@@ -87,7 +99,7 @@ assert.equal(barAdj.newVal, 16, 'Baratza should scale from 15 to 16 steps');
 assert.equal(barAdj.delta, 1, 'Baratza delta should be +1');
 assert.equal(barAdj.direction, 'coarser', 'Direction should be coarser');
 
-console.log('✅ Passed Test 2: Grinder scaling for +5g filter increase verified across all 8 grinders.');
+console.log('✅ Passed Test 2: Grinder scaling for +5g filter increase verified across all 10 grinders.');
 
 // ============================================================================
 // 3. Scaling Down for -3g Decrease in V60 (15g -> 12g, -24 µm)
@@ -155,6 +167,13 @@ assert.equal(odeMax.newVal, 11.0, 'Ode Gen 2 must clamp exactly at max 11.0');
 const odeMin = scaleGrinderSettingForDose('ode_gen2', 1.1, 15, 5, 'V60');
 assert.equal(odeMin.newVal, 1.0, 'Ode Gen 2 must clamp exactly at min 1.0');
 
+// DF54: min 5, max 90
+const df54Max = scaleGrinderSettingForDose('df54', 90, 15, 30, 'V60');
+assert.equal(df54Max.newVal, 90, 'DF54 must clamp at max 90');
+
+const df54Min = scaleGrinderSettingForDose('df54', 5, 15, 5, 'V60');
+assert.equal(df54Min.newVal, 5, 'DF54 must clamp at min 5');
+
 // Comandante: min 6, max 45
 const comMax = scaleGrinderSettingForDose('comandante', 45, 15, 30, 'V60');
 assert.equal(comMax.newVal, 45, 'Comandante must clamp at max 45');
@@ -169,12 +188,19 @@ assert.equal(kingMax.newVal, 180, 'Kingrinder must clamp at max 180');
 const kingMin = scaleGrinderSettingForDose('kingrinder', 12, 15, 5, 'V60');
 assert.equal(kingMin.newVal, 12, 'Kingrinder must clamp at min 12');
 
-// Timemore: min 6, max 36
+// Timemore C2: min 6, max 36
 const timeMax = scaleGrinderSettingForDose('timemore', 36, 15, 30, 'V60');
-assert.equal(timeMax.newVal, 36, 'Timemore must clamp at max 36');
+assert.equal(timeMax.newVal, 36, 'Timemore C2 must clamp at max 36');
 
 const timeMin = scaleGrinderSettingForDose('timemore', 6, 15, 5, 'V60');
-assert.equal(timeMin.newVal, 6, 'Timemore must clamp at min 6');
+assert.equal(timeMin.newVal, 6, 'Timemore C2 must clamp at min 6');
+
+// Timemore C3: min 6, max 30
+const timeC3Max = scaleGrinderSettingForDose('timemore_c3', 30, 15, 30, 'V60');
+assert.equal(timeC3Max.newVal, 30, 'Timemore C3 must clamp at max 30');
+
+const timeC3Min = scaleGrinderSettingForDose('timemore_c3', 6, 15, 5, 'V60');
+assert.equal(timeC3Min.newVal, 6, 'Timemore C3 must clamp at min 6');
 
 // Baratza: min 1, max 40
 const barMax = scaleGrinderSettingForDose('baratza', 40, 15, 30, 'V60');
@@ -183,7 +209,7 @@ assert.equal(barMax.newVal, 40, 'Baratza must clamp at max 40');
 const barMin = scaleGrinderSettingForDose('baratza', 1, 15, 5, 'V60');
 assert.equal(barMin.newVal, 1, 'Baratza must clamp at min 1');
 
-console.log('✅ Passed Test 5: Boundary clamping verified across all 8 grinders.');
+console.log('✅ Passed Test 5: Boundary clamping verified across all 10 grinders.');
 
 // ============================================================================
 // 6. Backend computeOfflineRecipe Physical Bed Depth Compensation

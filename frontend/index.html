@@ -1,12 +1,21 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="aqua">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%logo-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#EDF5F5" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0B1416" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#EBF5F5" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('beantag-theme');
+          document.documentElement.setAttribute('data-theme', saved || 'aqua');
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'aqua');
+        }
+      })();
+    </script>
     <meta name="description" content="BeanTag — Tu copiloto de café en casa: recetas guiadas paso a paso, cronómetro inteligente, historial sensorial y seguimiento de tus bolsas de café." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="BeanTag" />

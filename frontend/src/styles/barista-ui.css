@@ -1820,9 +1820,7 @@ body.keyboard-open .bt-sticky-cta {
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="auto"] .bt-comp-img,
-  :root:not([data-theme]) .bt-comp-img,
-  :root[data-theme="auto"] .bt-comp-svg,
-  :root:not([data-theme]) .bt-comp-svg {
+  :root[data-theme="auto"] .bt-comp-svg {
     filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.34));
   }
 }

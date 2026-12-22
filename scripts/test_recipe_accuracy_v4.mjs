@@ -4,15 +4,17 @@ import {
   micronsToJMax,
   micronsToKUltra,
   micronsToOdeGen2,
+  micronsToDF54,
   micronsToComandante,
   micronsToFemobook,
   micronsToKingrinder,
   micronsToTimemore,
+  micronsToTimemoreC3,
   micronsToBaratza
 } from '../backend/aiEngine.js';
 import { FAMOUS_RECIPES } from '../frontend/src/utils/famousRecipes.js';
 
-console.log('🧪 Running BeanTag v4 Recipe Normalization & 8-Grinder Calibration Test Suite...\n');
+console.log('🧪 Running BeanTag v4 Recipe Normalization & 10-Grinder Calibration Test Suite...\n');
 
 // ---------------------------------------------------------------------------
 // Test 1: Math pour consistency (sum of pour water === water_total_g)
@@ -92,13 +94,23 @@ assert.strictEqual(
   'No apto para espresso',
   `micronsToOdeGen2(260) function must return 'No apto para espresso'`
 );
-console.log(`  ✓ Fellow Ode Gen 2 espresso safety verified: '${espressoRecipe.grinders.ode_gen2}'`);
+assert.match(
+  espressoRecipe.grinders.df54,
+  /^Dial \d+$/,
+  `Espresso recipe DF54 grinder must support espresso with a numeric dial, got '${espressoRecipe.grinders.df54}'`
+);
+assert.match(
+  micronsToDF54(260),
+  /^Dial \d+$/,
+  `micronsToDF54(260) must return a valid espresso dial, got '${micronsToDF54(260)}'`
+);
+console.log(`  ✓ Fellow Ode Gen 2 espresso safety verified: '${espressoRecipe.grinders.ode_gen2}'; DF54 espresso: '${espressoRecipe.grinders.df54}'`);
 console.log('✅ Test 2 Passed: Physical safeguards verified.\n');
 
 // ---------------------------------------------------------------------------
-// Test 3: All 8 grinders present in sample recipe
+// Test 3: All 10 grinders present in sample recipe
 // ---------------------------------------------------------------------------
-console.log('Test 3: All 8 grinders present in sample recipe');
+console.log('Test 3: All 10 grinders present in sample recipe');
 const sampleRecipe = computeOfflineRecipe({ method: 'V60 (Filtrado)', dose_in_g: 15 });
 assert.ok(sampleRecipe.grinders, 'Recipe must contain grinders object');
 
@@ -106,10 +118,12 @@ const expectedBackendGrinders = [
   'jmax',
   'k_ultra',
   'ode_gen2',
+  'df54',
   'comandante',
   'femobook_a2',
   'kingrinder_k6',
   'timemore',
+  'timemore_c3',
   'baratza'
 ];
 
@@ -130,21 +144,31 @@ for (const grinderKey of expectedBackendGrinders) {
   console.log(`  ✓ Grinder '${grinderKey}': "${sampleRecipe.grinders[grinderKey]}"`);
 }
 
-// Verify standalone calibration functions for all 8 grinders
+// Verify active_grinder_dial resolution for df54, timemore_c3 and timemore (no substring collision)
+const df54Recipe = computeOfflineRecipe({ method: 'V60 (Filtrado)', dose_in_g: 15, grinder: 'df54' });
+assert.strictEqual(df54Recipe.active_grinder_dial?.grinder_id, 'df54', `Expected active_grinder_dial.grinder_id === 'df54', got '${df54Recipe.active_grinder_dial?.grinder_id}'`);
+const c3Recipe = computeOfflineRecipe({ method: 'V60 (Filtrado)', dose_in_g: 15, grinder: 'timemore_c3' });
+assert.strictEqual(c3Recipe.active_grinder_dial?.grinder_id, 'timemore_c3', `Expected active_grinder_dial.grinder_id === 'timemore_c3', got '${c3Recipe.active_grinder_dial?.grinder_id}'`);
+const c2Recipe = computeOfflineRecipe({ method: 'V60 (Filtrado)', dose_in_g: 15, grinder: 'timemore' });
+assert.strictEqual(c2Recipe.active_grinder_dial?.grinder_id, 'timemore', `Expected active_grinder_dial.grinder_id === 'timemore', got '${c2Recipe.active_grinder_dial?.grinder_id}'`);
+
+// Verify standalone calibration functions for all 10 grinders
 assert.ok(micronsToJMax(720).display, 'micronsToJMax must return valid display');
 assert.ok(micronsToKUltra(720), 'micronsToKUltra must return valid string');
 assert.ok(micronsToOdeGen2(720), 'micronsToOdeGen2 must return valid string');
+assert.match(micronsToDF54(714), /^Dial \d+$/, 'micronsToDF54 must return valid Dial string');
 assert.ok(micronsToComandante(720), 'micronsToComandante must return valid string');
 assert.ok(micronsToFemobook(720), 'micronsToFemobook must return valid string');
 assert.ok(micronsToKingrinder(720), 'micronsToKingrinder must return valid string');
 assert.ok(micronsToTimemore(720), 'micronsToTimemore must return valid string');
+assert.match(micronsToTimemoreC3(700), /^\d+ clics$/, 'micronsToTimemoreC3 must return valid clics string');
 assert.ok(micronsToBaratza(720), 'micronsToBaratza must return valid string');
-console.log('✅ Test 3 Passed: All 8 grinders present and calibrated in sample recipe.\n');
+console.log('✅ Test 3 Passed: All 10 grinders present and calibrated in sample recipe.\n');
 
 // ---------------------------------------------------------------------------
-// Test 4: Famous recipes include all 8 grinder settings
+// Test 4: Famous recipes include all 10 grinder settings
 // ---------------------------------------------------------------------------
-console.log('Test 4: Famous recipes include all 8 grinder settings');
+console.log('Test 4: Famous recipes include all 10 grinder settings');
 assert.ok(Array.isArray(FAMOUS_RECIPES) && FAMOUS_RECIPES.length > 0, 'FAMOUS_RECIPES must not be empty');
 
 const expectedFamousGrinders = [
@@ -152,9 +176,11 @@ const expectedFamousGrinders = [
   'femobook',
   'k_ultra',
   'ode_gen2',
+  'df54',
   'comandante',
   'kingrinder',
   'timemore',
+  'timemore_c3',
   'baratza'
 ];
 
@@ -178,8 +204,8 @@ for (const fam of FAMOUS_RECIPES) {
       `Famous recipe '${fam.id}' grinder '${g}' must have a valid text property`
     );
   }
-  console.log(`  ✓ Famous recipe '${fam.id}' (${fam.name}) verified for all 8 grinders.`);
+  console.log(`  ✓ Famous recipe '${fam.id}' (${fam.name}) verified for all 10 grinders.`);
 }
 
-console.log('✅ Test 4 Passed: All famous recipes calibrated for 8 grinders.\n');
+console.log('✅ Test 4 Passed: All famous recipes calibrated for 10 grinders.\n');
 console.log('🎉 ALL TESTS PASSED SUCCESSFULLY!');

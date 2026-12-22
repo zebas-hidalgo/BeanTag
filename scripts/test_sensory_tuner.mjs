@@ -57,8 +57,8 @@ assert.strictEqual(perfectRes.newGrindText, '68 clics (~1.7 Rot.)', 'Grind shoul
 assert.strictEqual(perfectRes.newTemp, 93, 'Temperature should remain 93°C');
 console.log('✅ Passed Test 3: Perfect extraction recommendation correct.\n');
 
-// 4. Verification across all 8 grinders + method-aware steps
-console.log('Test 4: Verification across all 8 grinders (Filter vs Espresso)');
+// 4. Verification across all 10 grinders + method-aware steps
+console.log('Test 4: Verification across all 10 grinders (Filter vs Espresso vs Immersion)');
 
 const femoBitter = computeSensoryCorrection('femobook', '68 clics (~1.7 Rot.)', 93, { taste: 'bitter' });
 assert.strictEqual(femoBitter.newGrindText, '70 clics (~1.8 Rot.)');
@@ -95,6 +95,21 @@ assert.strictEqual(odeSour.newGrindText, '4.1');
 assert.strictEqual(odeSour.clickDelta, -1);
 console.log('  ✓ ode_gen2: 4.2 -> 5.0 (bitter), 4.2 -> 4.1 (sour)');
 
+// DF54 (filter ±3, espresso ±1, immersion ±4)
+const df54Bitter = computeSensoryCorrection('df54', 'DF54: Dial 55', 93, { taste: 'bitter' });
+assert.strictEqual(df54Bitter.newGrindText, 'DF54: Dial 58');
+assert.strictEqual(df54Bitter.clickDelta, 3);
+const df54Sour = computeSensoryCorrection('df54', 'DF54: Dial 55', 93, { taste: 'sour' });
+assert.strictEqual(df54Sour.newGrindText, 'DF54: Dial 52');
+assert.strictEqual(df54Sour.clickDelta, -3);
+const df54Esp = computeSensoryCorrection('df54', 'DF54: Dial 15', 92, { taste: 'sour' }, { method: 'Espresso' });
+assert.strictEqual(df54Esp.newGrindText, 'DF54: Dial 14');
+assert.strictEqual(df54Esp.clickDelta, -1);
+const df54Imm = computeSensoryCorrection('df54', 'DF54: Dial 70', 93, { taste: 'bitter' }, { method: 'Prensa Francesa' });
+assert.strictEqual(df54Imm.newGrindText, 'DF54: Dial 74');
+assert.strictEqual(df54Imm.clickDelta, 4);
+console.log('  ✓ df54: 55 -> 58 (filter +3), 55 -> 52 (filter -3), 15 -> 14 (espresso -1), 70 -> 74 (immersion +4)');
+
 // Comandante
 const comBitter = computeSensoryCorrection('comandante', '23 clics', 93, { taste: 'bitter' });
 assert.strictEqual(comBitter.newGrindText, '25 clics');
@@ -110,11 +125,29 @@ assert.strictEqual(kingBitter.newGrindText, '95 clics');
 assert.strictEqual(kingBitter.clickDelta, 3);
 console.log('  ✓ kingrinder: 92 clics -> 95 clics (filter +3)');
 
-// Timemore
+// Timemore C2
 const timeBitter = computeSensoryCorrection('timemore', '17 clics', 93, { taste: 'bitter' });
 assert.strictEqual(timeBitter.newGrindText, '19 clics');
 assert.strictEqual(timeBitter.clickDelta, 2);
-console.log('  ✓ timemore: 17 clics -> 19 clics');
+const timeC2Formatted = computeSensoryCorrection('timemore', 'Timemore C2: 17 clics', 93, { taste: 'bitter' });
+assert.strictEqual(timeC2Formatted.newGrindText, 'Timemore C2: 19 clics');
+assert.strictEqual(timeC2Formatted.clickDelta, 2);
+console.log('  ✓ timemore (C2): 17 clics -> 19 clics');
+
+// Timemore C3 (filter ±1, espresso ±1, immersion ±2)
+const timeC3Bitter = computeSensoryCorrection('timemore_c3', 'Timemore C3: 15 clics', 93, { taste: 'bitter' });
+assert.strictEqual(timeC3Bitter.newGrindText, 'Timemore C3: 16 clics');
+assert.strictEqual(timeC3Bitter.clickDelta, 1);
+const timeC3Sour = computeSensoryCorrection('timemore_c3', 'Timemore C3: 15 clics', 93, { taste: 'sour' });
+assert.strictEqual(timeC3Sour.newGrindText, 'Timemore C3: 14 clics');
+assert.strictEqual(timeC3Sour.clickDelta, -1);
+const timeC3Esp = computeSensoryCorrection('timemore_c3', 'Timemore C3: 9 clics', 92, { taste: 'sour' }, { method: 'Espresso' });
+assert.strictEqual(timeC3Esp.newGrindText, 'Timemore C3: 8 clics');
+assert.strictEqual(timeC3Esp.clickDelta, -1);
+const timeC3Imm = computeSensoryCorrection('timemore_c3', 'Timemore C3: 20 clics', 93, { taste: 'bitter' }, { method: 'Prensa Francesa' });
+assert.strictEqual(timeC3Imm.newGrindText, 'Timemore C3: 22 clics');
+assert.strictEqual(timeC3Imm.clickDelta, 2);
+console.log('  ✓ timemore_c3: 15 -> 16 (filter +1), 15 -> 14 (filter -1), 9 -> 8 (espresso -1), 20 -> 22 (immersion +2)');
 
 // Baratza
 const barBitter = computeSensoryCorrection('baratza', '15', 93, { taste: 'bitter' });
@@ -131,7 +164,7 @@ const odeFormatted = computeSensoryCorrection('ode_gen2', 'Fellow Ode Gen 2: Aju
 assert.strictEqual(odeFormatted.newGrindText, 'Fellow Ode Gen 2: Ajuste 5.0');
 const baratzaFormatted = computeSensoryCorrection('baratza', 'Baratza: Ajuste 15', 93, { taste: 'sour' });
 assert.strictEqual(baratzaFormatted.newGrindText, 'Baratza: Ajuste 14');
-console.log('✅ Passed Test 4: All 8 grinders & method steps calibrated.\n');
+console.log('✅ Passed Test 4: All 10 grinders & method steps calibrated.\n');
 
 // 5. Boundary clamping, channeling (both directions), under-concentrated, safe guards
 console.log('Test 5: Boundary fallback temp, bitter+fast channeling, balanced+thin ratio guidance');

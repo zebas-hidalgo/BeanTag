@@ -9,9 +9,33 @@ const TARGETS = [
   { method: 'French Press', microns: 1050 }
 ];
 
+const EXPECTED_IDS = [
+  'jmax',
+  'k_ultra',
+  'ode_gen2',
+  'df54',
+  'comandante',
+  'femobook',
+  'kingrinder',
+  'timemore',
+  'timemore_c3',
+  'baratza'
+];
+
 // Check that every grinder covers its expected range monotonically without NaN or out-of-bounds
 let failures = 0;
-console.log('🧪 Verifying 8 specialty grinders (micron -> dial -> micron)...\n');
+console.log('🧪 Verifying 10 specialty grinders (micron -> dial -> micron)...\n');
+
+if (GRINDERS.length !== EXPECTED_IDS.length) {
+  console.error(`❌ Expected ${EXPECTED_IDS.length} grinders, found ${GRINDERS.length}.`);
+  failures++;
+}
+for (const id of EXPECTED_IDS) {
+  if (!GRINDERS.some(g => g.id === id)) {
+    console.error(`❌ Missing grinder ID: ${id}`);
+    failures++;
+  }
+}
 
 for (const g of GRINDERS) {
   let prevM = 0;
@@ -46,4 +70,4 @@ if (failures > 0) {
   console.error(`\n❌ ${failures} monotonic/range check(s) failed.`);
   process.exit(1);
 }
-console.log('\n🎉 All 8 grinders verified monotonic and calibrated across all brew methods!');
+console.log('\n🎉 All 10 grinders verified monotonic and calibrated across all brew methods!');

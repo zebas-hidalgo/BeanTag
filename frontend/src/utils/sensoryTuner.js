@@ -17,10 +17,12 @@ const METHOD_STEP_TABLE = {
   jmax: { espresso: 2, filter: 6, immersion: 9 },
   k_ultra: { espresso: 0.1, filter: 0.2, immersion: 0.3 },
   ode_gen2: { espresso: 1, filter: 1, immersion: 2 },
+  df54: { espresso: 1, filter: 3, immersion: 4 },
   comandante: { espresso: 1, filter: 2, immersion: 3 },
   femobook: { espresso: 1, filter: 2, immersion: 3 },
   kingrinder: { espresso: 1, filter: 3, immersion: 4 },
   timemore: { espresso: 1, filter: 2, immersion: 3 },
+  timemore_c3: { espresso: 1, filter: 1, immersion: 2 },
   baratza: { espresso: 1, filter: 1, immersion: 2 }
 };
 
@@ -200,6 +202,23 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
       break;
     }
 
+    case 'df54': {
+      const clean = dialStr.replace(/^.*?DF\s*-?\s*54:?\s*(?:Dial\s*)?|^Dial\s*/i, '');
+      const dfMatch = clean.match(/(\d+(?:\.\d+)?)/);
+      const currentDial = dfMatch ? Math.round(parseFloat(dfMatch[1])) : 55;
+      let deltaDial = 0;
+      if (diagnosis === 'sub-extracted') deltaDial = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') deltaDial = stepMagnitude;
+      const newDial = Math.max(5, Math.min(90, currentDial + deltaDial));
+      clickDelta = newDial - currentDial;
+
+      if (/DF\s*-?\s*54:\s*Dial/i.test(dialStr)) newGrindText = `DF54: Dial ${newDial}`;
+      else if (/DF\s*-?\s*54:/i.test(dialStr)) newGrindText = `DF54: ${newDial}`;
+      else if (/Dial/i.test(dialStr)) newGrindText = `Dial ${newDial}`;
+      else newGrindText = `${newDial}`;
+      break;
+    }
+
     case 'comandante': {
       const clean = dialStr.replace(/^.*?Comandante(?:\s*C40)?:?\s*/i, '');
       const comMatch = clean.match(/(\d+)/);
@@ -272,6 +291,23 @@ export function computeSensoryCorrection(grinderId, currentDialText, currentTemp
 
       const prefix = dialStr.includes('Timemore C2:') ? 'Timemore C2: ' : (dialStr.includes('Timemore C3:') ? 'Timemore C3: ' : (dialStr.includes('Timemore:') ? 'Timemore: ' : ''));
       if (prefix) newGrindText = `${prefix}${newClicks} clics`;
+      else if (dialStr.includes('clic')) newGrindText = `${newClicks} clics`;
+      else newGrindText = `${newClicks}`;
+      break;
+    }
+
+    case 'timemore_c3': {
+      const clean = dialStr.replace(/^.*?Timemore(?:\s*C3)?:?\s*/i, '');
+      const c3Match = clean.match(/(\d+)/);
+      const currentClicks = c3Match ? parseInt(c3Match[1], 10) : 15;
+      let deltaClicks = 0;
+      if (diagnosis === 'sub-extracted') deltaClicks = -stepMagnitude;
+      else if (diagnosis === 'over-extracted') deltaClicks = stepMagnitude;
+      const newClicks = Math.max(6, Math.min(30, currentClicks + deltaClicks));
+      clickDelta = newClicks - currentClicks;
+
+      if (dialStr.includes('Timemore C3:')) newGrindText = `Timemore C3: ${newClicks} clics`;
+      else if (dialStr.includes('Timemore:')) newGrindText = `Timemore: ${newClicks} clics`;
       else if (dialStr.includes('clic')) newGrindText = `${newClicks} clics`;
       else newGrindText = `${newClicks}`;
       break;

@@ -49,8 +49,10 @@ function mapGrinderIdToFamousKey(grinderId) {
   if (id.includes('kingrinder') || id.includes('k6')) return 'kingrinder';
   if (id.includes('k_ultra') || id.includes('k-ultra')) return 'k_ultra';
   if (id.includes('ode')) return 'ode_gen2';
+  if (id.includes('df54')) return 'df54';
   if (id.includes('comandante')) return 'comandante';
-  if (id.includes('timemore')) return 'timemore';
+  if (id.includes('timemore_c3') || id.includes('c3')) return 'timemore_c3';
+  if (id.includes('timemore') || id.includes('c2')) return 'timemore';
   if (id.includes('baratza')) return 'baratza';
   return 'jmax';
 }

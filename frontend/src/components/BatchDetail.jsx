@@ -142,6 +142,39 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       if (Number.isFinite(odeVal)) { setOdeDial(odeVal); updateManualGrinder('ode_gen2', odeVal); }
       return;
     }
+    if (grinderType === 'df54') {
+      const dfClean = str.replace(/^.*?DF54:?\s*(?:Dial\s*)?/i, '');
+      const dfMatch = dfClean.match(/(\d+(?:\.\d+)?)/);
+      const dfVal = dfMatch ? Math.round(parseFloat(dfMatch[1])) : NaN;
+      if (Number.isFinite(dfVal)) {
+        const clamped = Math.max(5, Math.min(90, dfVal));
+        setDf54Dial(clamped);
+        updateManualGrinder('df54', clamped);
+      }
+      return;
+    }
+    if (grinderType === 'timemore_c3') {
+      const c3Clean = str.replace(/^.*?Timemore(?:\s*C3)?:?\s*/i, '');
+      const c3Match = c3Clean.match(/(\d+)\s*clic/i) || c3Clean.match(/(\d+)/);
+      const c3Val = c3Match ? Math.round(parseFloat(c3Match[1])) : NaN;
+      if (Number.isFinite(c3Val)) {
+        const clamped = Math.max(6, Math.min(30, c3Val));
+        setTimemoreC3Clicks(clamped);
+        updateManualGrinder('timemore_c3', clamped);
+      }
+      return;
+    }
+    if (grinderType === 'timemore') {
+      const c2Clean = str.replace(/^.*?Timemore(?:\s*C2)?:?\s*/i, '');
+      const c2Match = c2Clean.match(/(\d+)\s*clic/i) || c2Clean.match(/(\d+)/);
+      const c2Val = c2Match ? Math.round(parseFloat(c2Match[1])) : NaN;
+      if (Number.isFinite(c2Val)) {
+        const clamped = Math.max(6, Math.min(36, c2Val));
+        setTimemoreClicks(clamped);
+        updateManualGrinder('timemore', clamped);
+      }
+      return;
+    }
     if (grinderType === 'baratza') {
       const barClean = str.replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '');
       const barMatch = barClean.match(/(\d+)/) || str.match(/(\d+)/);
@@ -154,7 +187,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     if (grinderType === 'comandante') { const c = Math.round(val); setComandanteClicks(c); updateManualGrinder('comandante', c); }
     else if (grinderType === 'femobook') { const c = Math.round(val); setFemobookClicks(c); updateManualGrinder('femobook', c); }
     else if (grinderType === 'kingrinder') { const c = Math.round(val); setKingrinderClicks(c); updateManualGrinder('kingrinder', c); }
-    else if (grinderType === 'timemore') { const c = Math.round(val); setTimemoreClicks(c); updateManualGrinder('timemore', c); }
   };
 
   const dismissDialInBadge = () => {
@@ -209,7 +241,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
   // Form fields (Default from user brew profile or V60)
   const [method, setMethod] = useState(() => getUserBrewProfile().method || 'V60 (Filtrado)');
   
-  // Grinder Selector State (8 Supported Grinders)
+  // Grinder Selector State (10 Supported Grinders)
   const [grinderType, setGrinderType] = useState(() => localStorage.getItem('default-grinder') || 'jmax');
   
   // 1Zpresso J-Max Steppers (Default: 2.2.5)
@@ -223,6 +255,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
   // Fellow Ode Gen 2 Setting (1.0 - 11.0, default 5.0)
   const [odeDial, setOdeDial] = useState(5.0);
 
+  // DF54 Dial (5 - 90, default 55)
+  const [df54Dial, setDf54Dial] = useState(55);
+
   // Femobook A2 State (0 - 120 clicks, default 60 = 1.5 Rot.)
   const [femobookClicks, setFemobookClicks] = useState(60);
 
@@ -232,8 +267,11 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
   // Kingrinder K6 State (0 - 180 clicks, default 90 = 1.5 Rot.)
   const [kingrinderClicks, setKingrinderClicks] = useState(90);
 
-  // Timemore C2/C3 State (6 - 36 clicks, default 18)
+  // Timemore C2 State (6 - 36 clicks, default 18)
   const [timemoreClicks, setTimemoreClicks] = useState(18);
+
+  // Timemore C3 State (6 - 30 clicks, default 15)
+  const [timemoreC3Clicks, setTimemoreC3Clicks] = useState(15);
 
   // Baratza Encore/ESP State (1 - 40 steps, default 15)
   const [baratzaStep, setBaratzaStep] = useState(15);
@@ -248,10 +286,12 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     jmax: { rot: 2, num: 2, click: 5 },
     k_ultra: 9.0,
     ode_gen2: 5.0,
+    df54: 55,
     femobook: 60,
     comandante: 24,
     kingrinder: 90,
     timemore: 18,
+    timemore_c3: 15,
     baratza: 15
   });
   const [doseAdjustmentFeedback, setDoseAdjustmentFeedback] = useState(null);
@@ -480,6 +520,11 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       const match = odeClean.match(/(\d+(?:\.\d+)?)/);
       if (match) setOdeDial(parseFloat(match[1]) || 5.0);
     }
+    if (rec.grinders?.df54) {
+      const dfClean = String(rec.grinders.df54).replace(/^.*?DF54:?\s*(?:Dial\s*)?/i, '');
+      const match = dfClean.match(/(\d+(?:\.\d+)?)/);
+      if (match) setDf54Dial(Math.max(5, Math.min(90, Math.round(parseFloat(match[1])))) || 55);
+    }
     const femoVal = rec.grinders?.femobook_a2 || rec.grinders?.femobook;
     if (femoVal) {
       const match = String(femoVal).match(/(\d+)\s*clic/i) || String(femoVal).match(/(\d+)/);
@@ -494,9 +539,15 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       const match = String(kingVal).match(/(\d+)\s*clic/i) || String(kingVal).match(/(\d+)/);
       if (match) setKingrinderClicks(parseInt(match[1]) || 90);
     }
+    if (rec.grinders?.timemore_c3) {
+      const c3Clean = String(rec.grinders.timemore_c3).replace(/^.*?Timemore(?:\s*C3)?:?\s*/i, '');
+      const match = c3Clean.match(/(\d+)\s*clic/i) || c3Clean.match(/(\d+)/);
+      if (match) setTimemoreC3Clicks(parseInt(match[1], 10) || 15);
+    }
     if (rec.grinders?.timemore) {
-      const match = String(rec.grinders.timemore).match(/(\d+)\s*clic/i) || String(rec.grinders.timemore).match(/(\d+)/);
-      if (match) setTimemoreClicks(parseInt(match[1]) || 18);
+      const c2Clean = String(rec.grinders.timemore).replace(/^.*?Timemore(?:\s*C2)?:?\s*/i, '');
+      const match = c2Clean.match(/(\d+)\s*clic/i) || c2Clean.match(/(\d+)/);
+      if (match) setTimemoreClicks(parseInt(match[1], 10) || 18);
     }
     if (rec.grinders?.baratza) {
       const barClean = String(rec.grinders.baratza).replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '');
@@ -508,6 +559,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       const gId = rec.active_grinder_dial.grinder_id;
       if (gId === 'femobook_a2' || gId === 'femobook') setGrinderType('femobook');
       else if (gId === 'kingrinder_k6' || gId === 'kingrinder') setGrinderType('kingrinder');
+      else if (gId === 'df54') setGrinderType('df54');
+      else if (gId === 'timemore_c3' || gId === 'c3') setGrinderType('timemore_c3');
+      else if (gId === 'timemore' || gId === 'c2') setGrinderType('timemore');
       else if (GRINDERS.some(g => g.id === gId)) setGrinderType(gId);
     }
 
@@ -536,10 +590,12 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       },
       k_ultra: rec.grinders?.k_ultra ? (parseFloat(String(rec.grinders.k_ultra).replace(/^.*?(?:1Zpresso\s*)?K-Ultra:?\s*/i, '').match(/(\d+(?:\.\d+)?)/)?.[1]) || kUltraDial) : kUltraDial,
       ode_gen2: rec.grinders?.ode_gen2 ? (parseFloat(String(rec.grinders.ode_gen2).replace(/^.*?(?:(?:Fellow\s*)?Ode(?:\s*Gen\s*2)?:?\s*(?:Ajuste\s*)?|Ajuste\s*)/i, '').match(/(\d+(?:\.\d+)?)/)?.[1]) || odeDial) : odeDial,
+      df54: rec.grinders?.df54 ? (Math.max(5, Math.min(90, Math.round(parseFloat(String(rec.grinders.df54).replace(/^.*?DF54:?\s*(?:Dial\s*)?/i, '').match(/(\d+(?:\.\d+)?)/)?.[1])))) || df54Dial) : df54Dial,
       femobook: femoVal ? (parseInt(String(femoVal).match(/(\d+)/)?.[1]) || femobookClicks) : femobookClicks,
       comandante: rec.grinders?.comandante ? (parseInt(String(rec.grinders.comandante).match(/(\d+)/)?.[1]) || comandanteClicks) : comandanteClicks,
       kingrinder: kingVal ? (parseInt(String(kingVal).match(/(\d+)/)?.[1]) || kingrinderClicks) : kingrinderClicks,
-      timemore: rec.grinders?.timemore ? (parseInt(String(rec.grinders.timemore).match(/(\d+)/)?.[1]) || timemoreClicks) : timemoreClicks,
+      timemore: rec.grinders?.timemore ? (parseInt(String(rec.grinders.timemore).replace(/^.*?Timemore(?:\s*C2)?:?\s*/i, '').match(/(\d+)/)?.[1], 10) || timemoreClicks) : timemoreClicks,
+      timemore_c3: rec.grinders?.timemore_c3 ? (parseInt(String(rec.grinders.timemore_c3).replace(/^.*?Timemore(?:\s*C3)?:?\s*/i, '').match(/(\d+)/)?.[1], 10) || timemoreC3Clicks) : timemoreC3Clicks,
       baratza: rec.grinders?.baratza ? (parseInt(String(rec.grinders.baratza).replace(/^.*?(?:Baratza(?:\s*(?:Encore|ESP))?:?\s*)?(?:ESP\s*)?(?:Ajuste\s*)?/i, '').match(/(\d+)/)?.[1]) || baratzaStep) : baratzaStep
     };
     setDoseAdjustmentFeedback(null);
@@ -673,8 +729,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     const famousComandante = famous.grinderSettings?.comandante?.clicks ?? comandanteClicks;
     const famousKUltra = famous.grinderSettings?.k_ultra?.dial ?? famous.grinderSettings?.k_ultra?.clicks ?? kUltraDial;
     const famousOde = famous.grinderSettings?.ode_gen2?.dial ?? odeDial;
+    const famousDf54 = famous.grinderSettings?.df54?.dial ?? famous.grinderSettings?.df54?.step ?? df54Dial;
     const famousKing = famous.grinderSettings?.kingrinder?.clicks ?? famous.grinderSettings?.kingrinder_k6?.clicks ?? kingrinderClicks;
     const famousTimemore = famous.grinderSettings?.timemore?.clicks ?? timemoreClicks;
+    const famousTimemoreC3 = famous.grinderSettings?.timemore_c3?.clicks ?? timemoreC3Clicks;
     const famousBaratza = famous.grinderSettings?.baratza?.step ?? famous.grinderSettings?.baratza?.clicks ?? baratzaStep;
 
     baseGrinderRef.current = {
@@ -683,8 +741,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       comandante: famousComandante,
       k_ultra: famousKUltra,
       ode_gen2: famousOde,
+      df54: famousDf54,
       kingrinder: famousKing,
       timemore: famousTimemore,
+      timemore_c3: famousTimemoreC3,
       baratza: famousBaratza
     };
     setDoseAdjustmentFeedback(null);
@@ -710,8 +770,14 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     if (famous.grinderSettings?.ode_gen2) {
       setOdeDial(famousOde);
     }
+    if (famous.grinderSettings?.df54) {
+      setDf54Dial(famousDf54);
+    }
     if (famous.grinderSettings?.kingrinder || famous.grinderSettings?.kingrinder_k6) {
       setKingrinderClicks(famousKing);
+    }
+    if (famous.grinderSettings?.timemore_c3) {
+      setTimemoreC3Clicks(famousTimemoreC3);
     }
     if (famous.grinderSettings?.timemore) {
       setTimemoreClicks(famousTimemore);
@@ -752,10 +818,12 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
         jmax: famous.grinderSettings?.jmax?.text || (famous.grinderSettings?.jmax ? `${famous.grinderSettings.jmax.rot}.${famous.grinderSettings.jmax.num}.${famous.grinderSettings.jmax.click}` : undefined),
         k_ultra: famous.grinderSettings?.k_ultra?.text,
         ode_gen2: famous.grinderSettings?.ode_gen2?.text,
+        df54: famous.grinderSettings?.df54?.text,
         comandante: famous.grinderSettings?.comandante?.text,
         femobook_a2: famous.grinderSettings?.femobook_a2?.text || famous.grinderSettings?.femobook?.text,
         kingrinder_k6: famous.grinderSettings?.kingrinder_k6?.text || famous.grinderSettings?.kingrinder?.text,
         timemore: famous.grinderSettings?.timemore?.text,
+        timemore_c3: famous.grinderSettings?.timemore_c3?.text,
         baratza: famous.grinderSettings?.baratza?.text
       },
       pours: calculatedPours,
@@ -816,9 +884,11 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
             let loadedFemobook = femobookClicks;
             let loadedKUltra = kUltraDial;
             let loadedOde = odeDial;
+            let loadedDf54 = df54Dial;
             let loadedComandante = comandanteClicks;
             let loadedKingrinder = kingrinderClicks;
             let loadedTimemore = timemoreClicks;
+            let loadedTimemoreC3 = timemoreC3Clicks;
             let loadedBaratza = baratzaStep;
 
             if (targetRecipe.grind) {
@@ -854,14 +924,24 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
                 loadedOde = parseFloat(odeMatch[1]) || 5.0;
                 setOdeDial(loadedOde);
               }
+              const df54Match = gStr.match(/DF54:\s*(?:Dial\s*)?(\d+(?:\.\d+)?)/i);
+              if (df54Match) {
+                loadedDf54 = Math.max(5, Math.min(90, Math.round(parseFloat(df54Match[1])))) || 55;
+                setDf54Dial(loadedDf54);
+              }
               const kinMatch = gStr.match(/Kingrinder(?:\s*K6)?:\s*(\d+)/i);
               if (kinMatch) {
                 loadedKingrinder = parseInt(kinMatch[1]) || 90;
                 setKingrinderClicks(loadedKingrinder);
               }
-              const timeMatch = gStr.match(/Timemore(?:\s*C[23])?:\s*(\d+)/i);
+              const timeC3Match = gStr.match(/Timemore\s*C3:\s*(\d+)/i);
+              if (timeC3Match) {
+                loadedTimemoreC3 = parseInt(timeC3Match[1], 10) || 15;
+                setTimemoreC3Clicks(loadedTimemoreC3);
+              }
+              const timeMatch = gStr.match(/Timemore(?:\s*C2)?:\s*(\d+)/i);
               if (timeMatch) {
-                loadedTimemore = parseInt(timeMatch[1]) || 18;
+                loadedTimemore = parseInt(timeMatch[1], 10) || 18;
                 setTimemoreClicks(loadedTimemore);
               }
               const barMatch = gStr.match(/(?:Baratza(?:\s*(?:Encore|ESP))?:\s*)?(?:ESP\s*)?Ajuste\s*(\d+)|Baratza:\s*(\d+)/i);
@@ -875,10 +955,12 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
               jmax: loadedJmax,
               k_ultra: loadedKUltra,
               ode_gen2: loadedOde,
+              df54: loadedDf54,
               femobook: loadedFemobook,
               comandante: loadedComandante,
               kingrinder: loadedKingrinder,
               timemore: loadedTimemore,
+              timemore_c3: loadedTimemoreC3,
               baratza: loadedBaratza
             };
 
@@ -906,10 +988,12 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
               jmax: { rot: 1, num: 5, click: 0 },
               k_ultra: 9.0,
               ode_gen2: 5.0,
+              df54: 55,
               femobook: 60,
               comandante: 24,
               kingrinder: 90,
               timemore: 18,
+              timemore_c3: 15,
               baratza: 15
             };
             setDoseAdjustmentFeedback(null);
@@ -971,14 +1055,16 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       setRatioVal(16.67);
     }
 
-    // Parse grind settings and synchronize all 8 grinders
+    // Parse grind settings and synchronize all 10 grinders
     let loadedJmax = { rot: jmaxRot, num: jmaxNum, click: jmaxClick };
     let loadedFemobook = femobookClicks;
     let loadedKUltra = kUltraDial;
     let loadedOde = odeDial;
+    let loadedDf54 = df54Dial;
     let loadedComandante = comandanteClicks;
     let loadedKingrinder = kingrinderClicks;
     let loadedTimemore = timemoreClicks;
+    let loadedTimemoreC3 = timemoreC3Clicks;
     let loadedBaratza = baratzaStep;
 
     if (rec.grind) {
@@ -1004,8 +1090,12 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
         setGrinderType('k_ultra');
       } else if (/Ode/i.test(gStr)) {
         setGrinderType('ode_gen2');
+      } else if (/DF54/i.test(gStr)) {
+        setGrinderType('df54');
       } else if (/Kingrinder/i.test(gStr)) {
         setGrinderType('kingrinder');
+      } else if (/Timemore\s*C3|\bC3\b/i.test(gStr)) {
+        setGrinderType('timemore_c3');
       } else if (/Timemore/i.test(gStr)) {
         setGrinderType('timemore');
       } else if (/Baratza|ESP\s*Ajuste|\(ESP:/i.test(gStr)) {
@@ -1032,14 +1122,24 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
         loadedOde = parseFloat(odeMatch[1]) || 5.0;
         setOdeDial(loadedOde);
       }
+      const df54Match = gStr.match(/DF54:\s*(?:Dial\s*)?(\d+(?:\.\d+)?)/i);
+      if (df54Match) {
+        loadedDf54 = Math.max(5, Math.min(90, Math.round(parseFloat(df54Match[1])))) || 55;
+        setDf54Dial(loadedDf54);
+      }
       const kinMatch = gStr.match(/Kingrinder(?:\s*K6)?:\s*(\d+)/i);
       if (kinMatch) {
         loadedKingrinder = parseInt(kinMatch[1]) || 90;
         setKingrinderClicks(loadedKingrinder);
       }
-      const timeMatch = gStr.match(/Timemore:\s*(\d+)/i);
+      const timeC3Match = gStr.match(/Timemore\s*C3:\s*(\d+)/i);
+      if (timeC3Match) {
+        loadedTimemoreC3 = parseInt(timeC3Match[1], 10) || 15;
+        setTimemoreC3Clicks(loadedTimemoreC3);
+      }
+      const timeMatch = gStr.match(/Timemore(?:\s*C2)?:\s*(\d+)/i);
       if (timeMatch) {
-        loadedTimemore = parseInt(timeMatch[1]) || 18;
+        loadedTimemore = parseInt(timeMatch[1], 10) || 18;
         setTimemoreClicks(loadedTimemore);
       }
       const barMatch = gStr.match(/(?:Baratza(?:\s*(?:Encore|ESP))?:\s*)?(?:ESP\s*)?Ajuste\s*(\d+)|Baratza:\s*(\d+)/i);
@@ -1053,10 +1153,12 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       jmax: loadedJmax,
       k_ultra: loadedKUltra,
       ode_gen2: loadedOde,
+      df54: loadedDf54,
       femobook: loadedFemobook,
       comandante: loadedComandante,
       kingrinder: loadedKingrinder,
       timemore: loadedTimemore,
+      timemore_c3: loadedTimemoreC3,
       baratza: loadedBaratza
     };
     setDoseAdjustmentFeedback(null);
@@ -1097,15 +1199,19 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
   const getGrindString = () => {
     const safeKUltra = Number.isFinite(parseFloat(kUltraDial)) ? parseFloat(kUltraDial) : 6.0;
     const safeOde = Number.isFinite(parseFloat(odeDial)) ? parseFloat(odeDial) : 4.0;
+    const safeDf54 = Number.isFinite(parseFloat(df54Dial)) ? Math.round(parseFloat(df54Dial)) : 55;
     const safeFemobook = Number.isFinite(Number(femobookClicks)) ? Number(femobookClicks) : 30;
     const safeKingrinder = Number.isFinite(Number(kingrinderClicks)) ? Number(kingrinderClicks) : 90;
     const safeTimemore = Number.isFinite(Number(timemoreClicks)) ? Number(timemoreClicks) : 18;
+    const safeTimemoreC3 = Number.isFinite(Number(timemoreC3Clicks)) ? Number(timemoreC3Clicks) : 15;
     const safeBaratza = Number.isFinite(Number(baratzaStep)) ? Number(baratzaStep) : 15;
     switch (grinderType) {
       case 'k_ultra':
         return `1Zpresso K-Ultra: ${safeKUltra.toFixed(1)} (${Math.round(safeKUltra * 10)} clics)`;
       case 'ode_gen2':
         return `Fellow Ode Gen 2: Ajuste ${safeOde.toFixed(1)}`;
+      case 'df54':
+        return `DF54: Dial ${safeDf54}`;
       case 'comandante':
         return `Comandante: ${comandanteClicks} clics`;
       case 'femobook': {
@@ -1117,8 +1223,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
         const sub = safeKingrinder % 60;
         return `Kingrinder K6: ${safeKingrinder} clics (~${rot}.${String(sub).padStart(2, '0')})`;
       }
+      case 'timemore_c3':
+        return `Timemore C3: ${safeTimemoreC3} clics`;
       case 'timemore':
-        return `Timemore: ${safeTimemore} clics`;
+        return `Timemore C2: ${safeTimemore} clics`;
       case 'baratza':
         return `Baratza: Ajuste ${safeBaratza}`;
       case 'jmax':
@@ -1423,12 +1531,16 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
         return activeGrinderMeta.calculateMicrons ? activeGrinderMeta.calculateMicrons(kUltraDial) : Math.round(parseFloat(kUltraDial) * 10 * 20);
       case 'ode_gen2':
         return activeGrinderMeta.calculateMicrons ? activeGrinderMeta.calculateMicrons(odeDial) : Math.round(350 + parseFloat(odeDial) * 75);
+      case 'df54':
+        return activeGrinderMeta.calculateMicrons ? activeGrinderMeta.calculateMicrons(df54Dial) : Math.round(200 + df54Dial * 9.5);
       case 'comandante':
         return activeGrinderMeta.calculateMicrons ? activeGrinderMeta.calculateMicrons(comandanteClicks) : Math.round(comandanteClicks * 30);
       case 'femobook':
         return activeGrinderMeta.calculateMicrons ? activeGrinderMeta.calculateMicrons(femobookClicks) : Math.round(femobookClicks * 18);
       case 'kingrinder':
         return activeGrinderMeta.calculateMicrons ? activeGrinderMeta.calculateMicrons(kingrinderClicks) : Math.round(kingrinderClicks * 16);
+      case 'timemore_c3':
+        return activeGrinderMeta.calculateMicrons ? activeGrinderMeta.calculateMicrons(timemoreC3Clicks) : Math.round(timemoreC3Clicks * 38);
       case 'timemore':
         return activeGrinderMeta.calculateMicrons ? activeGrinderMeta.calculateMicrons(timemoreClicks) : Math.round(timemoreClicks * 33);
       case 'baratza':
@@ -1460,7 +1572,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
 
     if (gId === 'k_ultra' || gId === 'ode_gen2') {
       deltaText = `${res.delta > 0 ? '+' : ''}${res.delta.toFixed(1)} dial`;
-    } else if (gId === 'baratza') {
+    } else if (gId === 'baratza' || gId === 'df54') {
       deltaText = `${res.delta > 0 ? '+' : ''}${res.delta} ${Math.abs(res.delta) === 1 ? 'paso' : 'pasos'}`;
     } else {
       deltaText = `${res.delta > 0 ? '+' : ''}${res.delta} ${Math.abs(res.delta) === 1 ? 'clic' : 'clics'}`;
@@ -1491,23 +1603,27 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
         setFemobookClicks(baseGrinderRef.current.femobook);
         setKUltraDial(baseGrinderRef.current.k_ultra);
         setOdeDial(baseGrinderRef.current.ode_gen2);
+        setDf54Dial(baseGrinderRef.current.df54);
         setComandanteClicks(baseGrinderRef.current.comandante);
         setKingrinderClicks(baseGrinderRef.current.kingrinder);
         setTimemoreClicks(baseGrinderRef.current.timemore);
+        setTimemoreC3Clicks(baseGrinderRef.current.timemore_c3);
         setBaratzaStep(baseGrinderRef.current.baratza);
       }
       setDoseAdjustmentFeedback(null);
       return;
     }
 
-    // Scale all 8 grinders relative to the calibrated base dose
+    // Scale all 10 grinders relative to the calibrated base dose
     const resJmax = scaleGrinderSettingForDose('jmax', baseGrinderRef.current.jmax, fromDose, toDose, method);
     const resFemobook = scaleGrinderSettingForDose('femobook', baseGrinderRef.current.femobook, fromDose, toDose, method);
     const resKUltra = scaleGrinderSettingForDose('k_ultra', baseGrinderRef.current.k_ultra, fromDose, toDose, method);
     const resOde = scaleGrinderSettingForDose('ode_gen2', baseGrinderRef.current.ode_gen2, fromDose, toDose, method);
+    const resDf54 = scaleGrinderSettingForDose('df54', baseGrinderRef.current.df54, fromDose, toDose, method);
     const resComandante = scaleGrinderSettingForDose('comandante', baseGrinderRef.current.comandante, fromDose, toDose, method);
     const resKingrinder = scaleGrinderSettingForDose('kingrinder', baseGrinderRef.current.kingrinder, fromDose, toDose, method);
     const resTimemore = scaleGrinderSettingForDose('timemore', baseGrinderRef.current.timemore, fromDose, toDose, method);
+    const resTimemoreC3 = scaleGrinderSettingForDose('timemore_c3', baseGrinderRef.current.timemore_c3, fromDose, toDose, method);
     const resBaratza = scaleGrinderSettingForDose('baratza', baseGrinderRef.current.baratza, fromDose, toDose, method);
 
     setJmaxRot(resJmax.newVal.rot);
@@ -1516,9 +1632,11 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     setFemobookClicks(resFemobook.newVal);
     setKUltraDial(resKUltra.newVal);
     setOdeDial(resOde.newVal);
+    setDf54Dial(resDf54.newVal);
     setComandanteClicks(resComandante.newVal);
     setKingrinderClicks(resKingrinder.newVal);
     setTimemoreClicks(resTimemore.newVal);
+    setTimemoreC3Clicks(resTimemoreC3.newVal);
     setBaratzaStep(resBaratza.newVal);
 
     const deltaMicrons = calculateDoseDeltaMicrons(method, fromDose, toDose);
@@ -2143,6 +2261,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
               setKUltraDial={(v) => { setKUltraDial(v); updateManualGrinder('k_ultra', v); }}
               odeDial={odeDial}
               setOdeDial={(v) => { setOdeDial(v); updateManualGrinder('ode_gen2', v); }}
+              df54Dial={df54Dial}
+              setDf54Dial={(v) => { setDf54Dial(v); updateManualGrinder('df54', v); }}
               comandanteClicks={comandanteClicks}
               setComandanteClicks={(v) => { setComandanteClicks(v); updateManualGrinder('comandante', v); }}
               femobookClicks={femobookClicks}
@@ -2151,6 +2271,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
               setKingrinderClicks={(v) => { setKingrinderClicks(v); updateManualGrinder('kingrinder', v); }}
               timemoreClicks={timemoreClicks}
               setTimemoreClicks={(v) => { setTimemoreClicks(v); updateManualGrinder('timemore', v); }}
+              timemoreC3Clicks={timemoreC3Clicks}
+              setTimemoreC3Clicks={(v) => { setTimemoreC3Clicks(v); updateManualGrinder('timemore_c3', v); }}
               baratzaStep={baratzaStep}
               setBaratzaStep={(v) => { setBaratzaStep(v); updateManualGrinder('baratza', v); }}
               updateManualGrinder={updateManualGrinder}

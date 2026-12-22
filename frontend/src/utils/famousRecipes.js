@@ -1,19 +1,21 @@
 // --- BEANTAG FAMOUS BARISTA RECIPES & LEGENDARY TECHNIQUES ---
 
 /**
- * Helper to calculate calibrated settings for all 8 supported grinders based on target microns (D50).
+ * Helper to calculate calibrated settings for all 10 supported grinders based on target microns (D50).
  *
  * @param {number} microns - Target median particle diameter in micrometers (D50)
  * @param {boolean} isEspresso - Flag for espresso brewing method
  * @param {boolean} isPulsar - Flag for NextLevel Pulsar no-bypass brewer
- * @returns {Object} Complete calibrated settings for all 8 grinders:
+ * @returns {Object} Complete calibrated settings for all 10 grinders:
  *   - jmax: { rot, num, click, text }
  *   - femobook: { clicks, text }
  *   - k_ultra: { dial, clicks, text }
  *   - ode_gen2: { dial, text }
+ *   - df54: { dial, step, text }
  *   - comandante: { clicks, text }
  *   - kingrinder: { clicks, text }
  *   - timemore: { clicks, text }
+ *   - timemore_c3: { clicks, text }
  *   - baratza: { step, text }
  */
 export function get8GrinderSettingsForMicrons(microns, isEspresso = false, isPulsar = false) {
@@ -110,6 +112,24 @@ export function get8GrinderSettingsForMicrons(microns, isEspresso = false, isPul
     };
   }
 
+  // 4b. DF54 (54mm Flat Burrs, continuous dial 5 - 90, espresso & filter)
+  let df54Dial;
+  if (safeM <= 320) {
+    df54Dial = Math.round(10 + ((safeM - 180) / 140) * 10);
+  } else if (safeM <= 620) {
+    df54Dial = Math.round(20 + ((safeM - 320) / 300) * 25);
+  } else if (safeM <= 780) {
+    df54Dial = Math.round(45 + ((safeM - 620) / 160) * 17);
+  } else {
+    df54Dial = Math.round(62 + ((safeM - 780) / 370) * 23);
+  }
+  const clampedDf54 = Math.max(5, Math.min(90, df54Dial));
+  const df54 = {
+    dial: clampedDf54,
+    step: clampedDf54,
+    text: `Dial ${clampedDf54}`
+  };
+
   // 5. Comandante C40 MK3/MK4 (30 µm/click)
   let comClicks;
   if (safeM <= 320) {
@@ -146,7 +166,7 @@ export function get8GrinderSettingsForMicrons(microns, isEspresso = false, isPul
     text: `${clampedKing} clics (${kingRot} Rot. ${kingRem} Clics)`
   };
 
-  // 7. Timemore C2/C3 (S2C Burrs)
+  // 7. Timemore C2 (38mm 5-Core Burrs)
   let timeClicks;
   if (safeM <= 320) {
     timeClicks = Math.round(7 + ((safeM - 180) / 140) * 2);
@@ -161,6 +181,23 @@ export function get8GrinderSettingsForMicrons(microns, isEspresso = false, isPul
   const timemore = {
     clicks: clampedTime,
     text: `${clampedTime} clics`
+  };
+
+  // 7b. Timemore C3 (38mm S2C 660 Burrs)
+  let c3Clicks;
+  if (safeM <= 320) {
+    c3Clicks = Math.round(7 + ((safeM - 180) / 140) * 2);
+  } else if (safeM <= 620) {
+    c3Clicks = Math.round(9 + ((safeM - 320) / 300) * 4);
+  } else if (safeM <= 780) {
+    c3Clicks = Math.round(13 + ((safeM - 620) / 160) * 4);
+  } else {
+    c3Clicks = Math.round(17 + ((safeM - 780) / 370) * 7);
+  }
+  const clampedC3 = Math.max(6, Math.min(30, c3Clicks));
+  const timemore_c3 = {
+    clicks: clampedC3,
+    text: `${clampedC3} clics`
   };
 
   // 8. Baratza Encore / Encore ESP
@@ -192,9 +229,11 @@ export function get8GrinderSettingsForMicrons(microns, isEspresso = false, isPul
     femobook,
     k_ultra,
     ode_gen2,
+    df54,
     comandante,
     kingrinder,
     timemore,
+    timemore_c3,
     baratza
   };
 }

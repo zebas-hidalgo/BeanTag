@@ -1,6 +1,6 @@
 /**
  * Centralized Grinder Specifications and Physical Micron (D50) Conversions for BeanTag V3.0
- * Supports 8 specialty coffee grinders with exact SCA/Kruve particle distributions and manufacturer dials.
+ * Supports 10 specialty coffee grinders with exact SCA/Kruve particle distributions and manufacturer dials.
  */
 
 /**
@@ -102,6 +102,25 @@ export const GRINDERS = [
     formatDial: (dial) => `Ode Gen 2: Ajuste ${parseFloat(dial).toFixed(1)}`
   },
   {
+    id: 'df54',
+    shortName: 'DF54',
+    name: 'DF54',
+    burrs: 'Planas 54mm Acero Inox (Single Dose)',
+    stepDesc: 'Dial continuo 0 - 90 (Espresso y Filtro)',
+    type: 'steps',
+    min: 5,
+    max: 90,
+    defaultVal: 55,
+    calculateMicrons: (dial) => {
+      const d = Number.isFinite(parseFloat(dial)) ? Math.round(parseFloat(dial)) : 55;
+      if (d <= 20) return Math.max(180, Math.round(180 + ((d - 10) / 10) * 140));
+      if (d <= 45) return Math.round(320 + ((d - 20) / 25) * 300);
+      if (d <= 62) return Math.round(620 + ((d - 45) / 17) * 160);
+      return Math.min(1300, Math.round(780 + ((d - 62) / 23) * 370));
+    },
+    formatDial: (dial) => `DF54: Dial ${Math.round(parseFloat(dial))}`
+  },
+  {
     id: 'comandante',
     shortName: 'Comandante',
     name: 'Comandante C40',
@@ -160,10 +179,10 @@ export const GRINDERS = [
   },
   {
     id: 'timemore',
-    shortName: 'Timemore',
-    name: 'Timemore C2/C3',
-    burrs: 'Cónica 38mm Acero (S2C)',
-    stepDesc: 'Muelas cónicas S2C (6 - 36 clics)',
+    shortName: 'Timemore C2',
+    name: 'Timemore C2',
+    burrs: 'Cónica 38mm Acero (5-Core)',
+    stepDesc: 'Muelas cónicas 38mm (6 - 36 clics)',
     type: 'clicks',
     min: 6,
     max: 36,
@@ -175,7 +194,26 @@ export const GRINDERS = [
       if (c <= 19) return Math.round(620 + ((c - 14) / 5) * 160);
       return Math.min(1300, Math.round(780 + ((c - 19) / 7) * 370));
     },
-    formatDial: (clicks) => `Timemore: ${clicks} clics`
+    formatDial: (clicks) => `Timemore C2: ${clicks} clics`
+  },
+  {
+    id: 'timemore_c3',
+    shortName: 'Timemore C3',
+    name: 'Timemore C3',
+    burrs: 'Cónica 38mm S2C 660 (Acero)',
+    stepDesc: 'Muelas S2C Spike-to-Cut (6 - 30 clics)',
+    type: 'clicks',
+    min: 6,
+    max: 30,
+    defaultVal: 15,
+    calculateMicrons: (clicks) => {
+      const c = Number.isFinite(parseInt(clicks, 10)) ? parseInt(clicks, 10) : 15;
+      if (c <= 9) return Math.max(180, Math.round(180 + ((c - 7) / 2) * 140));
+      if (c <= 13) return Math.round(320 + ((c - 9) / 4) * 300);
+      if (c <= 17) return Math.round(620 + ((c - 13) / 4) * 160);
+      return Math.min(1300, Math.round(780 + ((c - 17) / 7) * 370));
+    },
+    formatDial: (clicks) => `Timemore C3: ${clicks} clics`
   },
   {
     id: 'baratza',
@@ -198,10 +236,24 @@ export const GRINDERS = [
   }
 ];
 
-export function getGrinderConfig(id) {
-  if (!id) return GRINDERS[0];
+function findGrinderById(id) {
+  if (!id) return null;
   const cleanId = String(id).toLowerCase().replace(/[^a-z0-9_]/g, '');
-  return GRINDERS.find(g => g.id === cleanId || cleanId.includes(g.id)) || GRINDERS[0];
+  if (!cleanId) return null;
+  const exact = GRINDERS.find(g => g.id === cleanId);
+  if (exact) return exact;
+  if (cleanId.includes('timemore_c3') || cleanId.includes('timemorec3') || cleanId === 'c3' || /(?:^|_)c3(?:$|_)/.test(cleanId)) {
+    return GRINDERS.find(g => g.id === 'timemore_c3') || null;
+  }
+  if (cleanId.includes('df54')) {
+    return GRINDERS.find(g => g.id === 'df54') || null;
+  }
+  const byLengthDesc = [...GRINDERS].sort((a, b) => b.id.length - a.id.length);
+  return byLengthDesc.find(g => cleanId.includes(g.id)) || null;
+}
+
+export function getGrinderConfig(id) {
+  return findGrinderById(id) || GRINDERS[0];
 }
 
 /**
@@ -254,7 +306,7 @@ export function calculateDoseDeltaMicrons(method, fromDose, toDose) {
  */
 export function scaleGrinderSettingForDose(grinderId, currentVal, fromDose, toDose, method) {
   const cleanId = grinderId ? String(grinderId).toLowerCase().replace(/[^a-z0-9_]/g, '') : '';
-  const grinder = GRINDERS.find(g => g.id === cleanId || cleanId.includes(g.id));
+  const grinder = findGrinderById(grinderId);
   const gid = grinder ? grinder.id : cleanId;
   const deltaMicrons = calculateDoseDeltaMicrons(method, fromDose, toDose);
 
@@ -315,6 +367,12 @@ export function scaleGrinderSettingForDose(grinderId, currentVal, fromDose, toDo
       delta = nextIdx === currIdx ? 0 : Number((newVal - curr).toFixed(1));
       break;
     }
+    case 'df54': {
+      delta = Math.round(deltaMicrons / 11);
+      const curr = Number.isFinite(parseFloat(currentVal)) ? Math.round(parseFloat(currentVal)) : 55;
+      newVal = Math.max(5, Math.min(90, curr + delta));
+      break;
+    }
     case 'comandante': {
       delta = Math.round(deltaMicrons / 30);
       const curr = Number.isFinite(parseInt(currentVal, 10)) ? parseInt(currentVal, 10) : 23;
@@ -331,6 +389,12 @@ export function scaleGrinderSettingForDose(grinderId, currentVal, fromDose, toDo
       delta = Math.round(deltaMicrons / 28);
       const curr = Number.isFinite(parseInt(currentVal, 10)) ? parseInt(currentVal, 10) : 17;
       newVal = Math.max(6, Math.min(36, curr + delta));
+      break;
+    }
+    case 'timemore_c3': {
+      delta = Math.round(deltaMicrons / 25);
+      const curr = Number.isFinite(parseInt(currentVal, 10)) ? parseInt(currentVal, 10) : 15;
+      newVal = Math.max(6, Math.min(30, curr + delta));
       break;
     }
     case 'baratza': {
