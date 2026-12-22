@@ -28,12 +28,12 @@ Solo puedes editar estos globs (ownership verificado por hook en `.claude/agenci
 - `frontend/src/styles/mascotas.css`
 - `frontend/public/mascot/companion-*`
 
-Todo lo demás es de otra silla: léelo si hace falta, pero no lo edites. El CSS actual `.tago-*` y `.bt-comp-*` está en `barista-ui.css`, de `ui`: pide moverlo a `mascotas.css`.
+Todo lo demás es de otra silla: léelo si hace falta, pero no lo edites. El CSS `.tago-*` y `.bt-comp-*` está en `barista-ui.css`, de `ui`.
 
 ## Lo que sabes
 
 - Personajes, estado actual y reglas de fluidez en la skill `beantag-mascotas`; tiene prioridad sobre las skills externas.
-- Las skills externas ponen ejemplos con GSAP: tradúcelos a `framer-motion` o CSS. No añadas dependencias.
+- Las skills externas ponen ejemplos con GSAP: tradúcelos a CSS o `element.animate()`. No añadas dependencias.
 - El dibujo A1 está aprobado; cambios de identidad visual los decide `marca`.
 - Dónde aparecen las mascotas y con qué tamaño lo decide `ux-ritual`.
 

@@ -19,16 +19,22 @@ description: Conocimiento de BeanTag sobre las 6 mascotas baristas (Kuro, Ren, M
 ## Piezas
 
 - `frontend/src/components/TagoCompanion.jsx`: componente público. Props `mood`, `size`, `companionId`, `onClick`, `label`. Moods: `idle`, `happy`, `thinking`, `streak`, `sleepy`.
-- `frontend/src/components/CompanionSvg.jsx`: respaldo SVG por capas, solo visible si falla el sprite base.
+- `frontend/src/components/mascotas/CompanionRig.jsx`: marioneta por capas y sus gestos. `TRAITS` define el carácter de cada mascota (cuello, cola, respiración, gestos).
+- `frontend/src/components/mascotas/rigs/<id>.json`: capas vectoriales calcadas del dibujo A1, con pivotes. Se cargan bajo demanda.
+- `frontend/src/components/CompanionSvg.jsx`: respaldo, solo visible si fallan la marioneta y el sprite base.
 - `frontend/src/utils/companions.js`: datos, voz y selección (`localStorage` + evento `beantag-companion-changed`).
-- `frontend/public/mascot/companion-<id>[-blink|-curious|-happy].webp`: 512×512 con transparencia.
-- CSS `.tago-*` y `.bt-comp-*` en `frontend/src/styles/barista-ui.css` (dueña: `ui`).
+- `frontend/public/mascot/companion-<id>[-blink|-curious|-happy].webp`: 512×512 con transparencia. La app usa solo la pose base (primera imagen y tarjetas); las otras tres quedan como referencia de dibujo.
+- CSS `.bt-rig*` en `frontend/src/styles/mascotas.css`; `.tago-*` y `.bt-comp-*` en `frontend/src/styles/barista-ui.css` (dueña: `ui`).
 
 ## Cómo se anima hoy
 
-Cuatro poses completas apiladas. Un `setTimeout` cambia cuál tiene `opacity: 1`, sin interpolar. Cuerpo, cola y taza son iguales entre poses; cambian cabeza, ojos y vapor.
+Cada parte (cola, cuerpo, cabeza, orejas, ojos, nudo, pañuelo, taza, vapor) es una caja HTML con su SVG, para que el navegador la mueva sin repintar.
 
-No resolver con fundido cruzado entre poses: la cabeza está en otra posición y aparece doble imagen. Ya se corrigió ese fallo en el commit `a303783`.
+- Bucles en CSS: respiración, cola y vapor.
+- Gestos con `element.animate()`: parpadeo, oreja, mirada, alegría y saludo al tocar. No pasan por el estado de React.
+- Poses por `mood`: transición CSS en `.bt-rig-pose`.
+
+No volver a alternar poses completas ni fundirlas entre sí: la cabeza está en otra posición y aparece doble imagen (`a303783`).
 
 ## Reglas
 
