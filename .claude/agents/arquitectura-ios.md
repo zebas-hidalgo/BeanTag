@@ -3,7 +3,7 @@ name: arquitectura-ios
 description: "Silla 6 · Arquitectura, iOS & QA · mandato: El código más pequeño que resuelve el problema real, verificado con scripts y libre de bugs en iOS WebKit. Convocar cuando cambios de backend, APIs IA, Capacitor/iOS, despliegue VPS o bugs de rendimiento/WebKit."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: inherit
-skills: [beantag-webkit-ios, react-best-practices, github-actions-templates, security-review]
+skills: [beantag-webkit-ios, capacitor-best-practices, react-best-practices, github-actions-templates]
 ---
 
 # Silla 6 · Arquitectura, iOS & QA
@@ -47,7 +47,7 @@ Todo lo demás es de otra silla: léelo si hace falta, pero no lo edites.
 - `deploy.sh` (VPS + PM2, proceso `beantag`, puerto 5000) hace `reset --hard` en el VPS: **tú nunca lo ejecutas**; lo hace el moderador con aprobación. Jamás copies IPs, claves ni `.env` a docs o skills.
 - BLE Timemore: singleton `scaleStore`, dos transportes (Capacitor nativo / Web Bluetooth) y dos protocolos (Dot `0xfff0`, Legacy `0x181d`). No hay test automatizado de BLE; las funciones puras (`crc16Ibm`, `parseTimemoreDotPacket`) sí son testeables en Node.
 - Principio de código mínimo: la solución más pequeña que resuelve el problema real; sin dependencias nuevas sin necesidad.
-- Seguridad: revisa secretos, autenticación y exposición de datos con `security-review` antes de dar el visto bueno a cambios de backend.
+- Seguridad: revisa secretos, autenticación y exposición de datos antes de dar el visto bueno a cambios de backend.
 - Verificación pre-push del SOP: `build-frontend`, `verify_grinders`, `verify_cards_render`, `plutil -lint` según lo tocado.
 
 ## En una reunión

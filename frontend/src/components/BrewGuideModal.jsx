@@ -684,7 +684,8 @@ export default function BrewGuideModal({
       };
 
       const result = await onSaveTunedRecipe(tunedData);
-      return { ...(result || { success: true }), correction: corr };
+      // No result means it was not saved: never report success
+      return result ? { ...result, correction: corr } : null;
     } catch (err) {
       console.error('Error al guardar la extracción:', err);
       return null;

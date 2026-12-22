@@ -24,7 +24,7 @@ description: "Convoca al comité de BeanTag (las sillas/especialistas) con moder
 
 ## 2. Convocatoria
 
-Elige sillas según esta tabla (de `docs/BEANTAG_MASTER_BRIEF.md §4`, "Cuándo convocarla"). El usuario puede forzar la lista con `sillas:`. **Mínimo 2, máximo 6.** El `verifier` **no** opina en reuniones de decisión.
+Elige sillas según esta tabla (de `docs/BEANTAG_MASTER_BRIEF.md §4`, "Cuándo convocarla"). El usuario puede forzar la lista con `sillas:`. **Mínimo 2, máximo 7.** El `verifier` **no** opina en reuniones de decisión.
 
 | Agente (`subagent_type`) | Silla | Cuándo convocarla |
 | :-- | :-- | :-- |
@@ -34,6 +34,7 @@ Elige sillas según esta tabla (de `docs/BEANTAG_MASTER_BRIEF.md §4`, "Cuándo 
 | `ux-ritual` | 4 · UX Ritual & Densidad | Nuevos flujos, navegación, formularios, ergonomía móvil `390×844` o integración de hardware BLE; audita fricción y legibilidad con `impeccable`. |
 | `invitado-nfc` | 5 · Cliente de Cafetería / Invitado NFC | Cambios en rutas `/batch/:id`, modo invitado, etiquetas NFC, QR o flujos de compartir. |
 | `arquitectura-ios` | 6 · Arquitectura, iOS & QA | Cambios de backend, APIs IA, Capacitor/iOS, despliegue VPS o bugs de rendimiento/WebKit. |
+| `mascotas` | 7 · Animador de Mascotas | Cambios en `TagoCompanion`, `CompanionSvg`, `companions.js`, sprites de `public/mascot` o animación de personajes. |
 
 Dile al usuario qué sillas convocas y por qué (una línea).
 

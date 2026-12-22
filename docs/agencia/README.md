@@ -1,6 +1,6 @@
 # Agencia BeanTag
 
-Equipo de agentes de Claude Code para BeanTag: 6 especialistas (las sillas del comité) más un `verifier` independiente. El moderador es **la sesión principal**: convoca, decide el acta, edita `docs/agencia/` y es el único que commitea. Los especialistas solo tocan los archivos que poseen.
+Equipo de agentes de Claude Code para BeanTag: 7 especialistas (las sillas del comité) más un `verifier` independiente. El moderador es **la sesión principal**: convoca, decide el acta, edita `docs/agencia/` y es el único que commitea. Los especialistas solo tocan los archivos que poseen.
 
 Diseño completo: [`docs/superpowers/specs/2026-12-11-agencia-beantag-design.md`](../superpowers/specs/2026-12-11-agencia-beantag-design.md).
 
@@ -20,7 +20,7 @@ bash scripts/agencia/instalar-skills.sh --solo impeccable   # una sola skill
 
 ### `/reunion <tema> [sillas: barista,ui,...]`
 
-Convoca al comité en rondas moderadas (mínimo 2 sillas, máximo 6; el `verifier` no opina). Nadie edita código. Produce un acta en `docs/agencia/actas/` (plantilla: `.claude/skills/reunion/plantilla-acta.md`), actualiza `docs/agencia/board.md` y se detiene en `[CHECKPOINT: User Review]` hasta que la apruebes.
+Convoca al comité en rondas moderadas (mínimo 2 sillas, máximo 7; el `verifier` no opina). Nadie edita código. Produce un acta en `docs/agencia/actas/` (plantilla: `.claude/skills/reunion/plantilla-acta.md`), actualiza `docs/agencia/board.md` y se detiene en `[CHECKPOINT: User Review]` hasta que la apruebes.
 
 ### `/ejecutar <acta>`
 
@@ -43,15 +43,16 @@ Solo con actas en `Estado: aprobada`. Ordena las tareas por dependencias, despac
 
 | Silla | Agente | Skills |
 | :-- | :-- | :-- |
-| 1 · Barista Profesional | `barista` | `beantag-barista`, `prompt-engineering-patterns` |
+| 1 · Barista Profesional | `barista` | `beantag-barista`, `prompt-engineering-patterns`, `nodejs-backend-patterns` |
 | 2 · Director de Arte & Marca | `marca` | `beantag-brand`, `writing-anti-ai` |
 | 3 · UI 2027/2028 | `ui` | `impeccable`, `ui-ux-pro-max`, `emil-design-eng`, `animation-performance`, `review-animations` |
 | 4 · UX Ritual & Densidad | `ux-ritual` | `impeccable`, `ui-ux-pro-max`, `mobile-native`, `wcag-audit-patterns` |
 | 5 · Invitado NFC | `invitado-nfc` | `beantag-guest-nfc` |
-| 6 · Arquitectura, iOS & QA | `arquitectura-ios` | `beantag-webkit-ios`, `react-best-practices`, `github-actions-templates`, `security-review` |
+| 6 · Arquitectura, iOS & QA | `arquitectura-ios` | `beantag-webkit-ios`, `capacitor-best-practices`, `react-best-practices`, `github-actions-templates` |
+| 7 · Animador de Mascotas | `mascotas` | `beantag-mascotas`, `svg-character-animation`, `svg-animation`, `design-motion-principles`, `animation-performance`, `review-animations` |
 | Verificador (sin silla) | `verifier` | `webapp-testing` |
 
-Skills propias: `reunion`, `ejecutar`, `beantag-barista`, `beantag-brand`, `beantag-guest-nfc`, `beantag-webkit-ios` (en `.claude/skills/`). Definiciones de agentes: `.claude/agents/`.
+Skills propias: `reunion`, `ejecutar`, `beantag-barista`, `beantag-brand`, `beantag-guest-nfc`, `beantag-webkit-ios`, `beantag-mascotas` (en `.claude/skills/`). Definiciones de agentes: `.claude/agents/`.
 
 ## Hook de propiedad
 

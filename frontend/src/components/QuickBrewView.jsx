@@ -480,8 +480,8 @@ export default function QuickBrewView({
   };
 
   const handleSaveTunedFromGuide = async (tunedData) => {
-    if (!tunedData) return;
-    applyGrindAndTemp(tunedData.newGrindText || tunedData.grind, tunedData.newTemp || tunedData.temperature);
+    if (!tunedData) return null;
+    const applyTuning = () => applyGrindAndTemp(tunedData.newGrindText || tunedData.grind, tunedData.newTemp || tunedData.temperature);
     if (currentUser) {
       try {
         const res = await postQuickRecipe({
@@ -493,13 +493,17 @@ export default function QuickBrewView({
             temperature: tunedData.temperature || syntheticRecipe?.temperature
           }
         });
+        // Only after saving, so a retry starts from the grind that was actually brewed
+        applyTuning();
         if (showToast) showToast('Extracción guardada en tu Historial y receta recalibrada.', { type: 'success' });
-        return res;
+        // Quick recipes never touch the stock
+        return { ...res, stockUntouched: true };
       } catch (err) {
-        if (showToast) showToast(err.message || 'Ajuste aplicado (no se pudo guardar en tu Historial).', { type: 'info' });
-        return null;
+        console.error('Error al guardar la extracción rápida:', err);
+        return null; // the guide shows the failure and lets the user retry
       }
     }
+    applyTuning();
     if (showToast) showToast('Ajuste del cronómetro aplicado a tu receta rápida.', { type: 'success' });
     return { success: true, guestLocal: true, deducted: false };
   };

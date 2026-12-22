@@ -107,7 +107,7 @@ export default function BrewDiagnostic({
         window.dispatchEvent(new CustomEvent('beantag-streak-updated'));
       }
     }
-    else setStatus('No se pudo guardar. Revisa tu sesión e inténtalo otra vez.');
+    else setStatus('No se pudo guardar. Revisa tu conexión y tu sesión, e inténtalo otra vez.');
   };
 
   const copySticker = async () => {
@@ -139,9 +139,11 @@ export default function BrewDiagnostic({
     const changed = corr.diagnosis && corr.diagnosis !== 'balanced';
     const deductionNote = saved.guestLocal
       ? 'modo invitado (sin modificar inventario)'
-      : (saved.deducted === false
-        ? 'dosis ya descontada previamente'
-        : `se descontaron ${dose} g`);
+      : saved.stockUntouched
+        ? 'sin descontar inventario'
+        : (saved.deducted === false
+          ? 'dosis ya descontada previamente'
+          : `se descontaron ${dose} g`);
     return (
       <div className="bt-diag">
         <div className="bt-diag-done">
