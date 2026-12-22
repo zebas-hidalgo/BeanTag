@@ -41,7 +41,8 @@
       "commit": "8191efe18fc813cc77854c0b7dc10960d18130fa",
       "ruta": "skills/animation-performance",
       "agentes": [
-        "ui"
+        "ui",
+        "mascotas"
       ],
       "licencia": "MIT",
       "notas": "Solo guía en Markdown; sin scripts, sin red, sin hooks."
@@ -52,7 +53,8 @@
       "commit": "8191efe18fc813cc77854c0b7dc10960d18130fa",
       "ruta": "skills/review-animations",
       "agentes": [
-        "ui"
+        "ui",
+        "mascotas"
       ],
       "licencia": "MIT",
       "notas": "Solo Markdown (SKILL.md + STANDARDS.md); sin scripts, sin red, sin hooks."
@@ -144,6 +146,61 @@
       ],
       "licencia": "MIT",
       "notas": "Solo SKILL.md (+ agents/openai.yaml, ignorado por Claude); sin scripts ni red."
+    },
+    {
+      "nombre": "svg-character-animation",
+      "repo": "openmontageinc/openmontage",
+      "commit": "4daa0566053be270ee6109dee0b0c940bcce7301",
+      "ruta": ".agents/skills/svg-character-animation",
+      "agentes": [
+        "mascotas"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo SKILL.md; sin scripts ni red. El frontmatter declara MIT pero el repo es AGPL-3.0: no commitear ni redistribuir. Los ejemplos usan GSAP; en BeanTag se aplican con framer-motion o CSS, sin añadir GSAP."
+    },
+    {
+      "nombre": "svg-animation",
+      "repo": "iart-ai/web-animation-skills",
+      "commit": "4aeef54b92e68befcc13c78474921daffb879e81",
+      "ruta": "skills/svg-animation",
+      "agentes": [
+        "mascotas"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo Markdown; sin scripts en la carpeta (SKILL.md menciona helpers en scripts/ que no se copian). Los ejemplos cargan GSAP por CDN: no usar en BeanTag."
+    },
+    {
+      "nombre": "design-motion-principles",
+      "repo": "kylezantos/design-motion-principles",
+      "commit": "4a9ca879f24a361f4dca4174fe2da0f67b5ddee3",
+      "ruta": "skills/design-motion-principles",
+      "agentes": [
+        "mascotas"
+      ],
+      "licencia": "MIT",
+      "notas": "Markdown + 2 plantillas HTML para informes; sin scripts ejecutables."
+    },
+    {
+      "nombre": "nodejs-backend-patterns",
+      "repo": "wshobson/agents",
+      "commit": "15c4f5e3c00305eb0824b795c2a7d12368ae1f6a",
+      "ruta": "plugins/javascript-typescript/skills/nodejs-backend-patterns",
+      "agentes": [
+        "barista"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo Markdown. Recomienda TypeScript, Zod e inyección de dependencias: en BeanTag mandan Express y JS plano existentes."
+    },
+    {
+      "nombre": "capacitor-best-practices",
+      "repo": "cap-go/capgo-skills",
+      "commit": "1adb2f139ec1fbccb0e2499a43e7208a03b3ed74",
+      "ruta": "skills/capacitor-best-practices",
+      "agentes": [
+        "arquitectura-ios"
+      ],
+      "licencia": "MIT",
+      "notas": "Solo Markdown + metadata.json. Remite a otras skills de Capgo no instaladas. Su regla contra server.url choca con la arquitectura elegida (contenedor que carga producción): tratarlo como riesgo documentado, no como error automático."
     }
   ]
 }

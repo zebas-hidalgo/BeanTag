@@ -54,6 +54,18 @@ const {
 const backendPkg = require('./package.json');
 
 const app = express();
+
+// Express 4 does not catch rejected promises from async handlers: without this, one
+// malformed request ends the Node process. Forward them to the error middleware instead.
+const forwardAsyncErrors = (handler) => (typeof handler !== 'function' ? handler : (req, res, next) => {
+  const result = handler(req, res, next);
+  if (result && typeof result.catch === 'function') result.catch(next);
+});
+['get', 'post', 'put', 'patch', 'delete'].forEach((verb) => {
+  const register = app[verb].bind(app);
+  app[verb] = (route, ...handlers) => register(route, ...handlers.map(forwardAsyncErrors));
+});
+
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 // JWT secret: never use a hardcoded default. Load existing or generate and persist cleanly.
@@ -1536,8 +1548,8 @@ app.post('/api/racks', async (req, res) => {
   if (!req.user || !req.user.id) {
     return res.status(401).json({ error: 'Debes iniciar sesión para crear un portatubos.' });
   }
-  const { name } = req.body;
-  if (!name || !name.trim()) {
+  const { name } = req.body || {};
+  if (typeof name !== 'string' || !name.trim()) {
     return res.status(400).json({ error: 'El nombre del portatubos es obligatorio.' });
   }
   try {
@@ -2734,14 +2746,14 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
   const sca_score = body.sca_score !== undefined ? body.sca_score : batchData.sca_score;
   const producer = body.producer || batchData.producer || '';
   const batch_name = body.batch_name || batchData.name || 'Café de Especialidad';
-  const targetMethod = body.method || 'V60 (Filtrado)';
+  const targetMethod = String(body.method || 'V60 (Filtrado)');
   const optimizeMinDose = Boolean(body.optimize_min_dose);
   const targetWaterG = parseFloat(body.target_water_g) || null;
   const cupsCount = parseInt(body.cups, 10) || null;
   const dose = optimizeMinDose && targetWaterG
     ? Math.max(5, Math.round((targetWaterG / (targetMethod.toLowerCase().includes('espresso') ? 2.2 : 17.0)) * 2) / 2)
     : (parseFloat(body.dose_in_g) || 20.0);
-  const grinderType = (body.grinder || batchData.grinder || 'femobook').toLowerCase();
+  const grinderType = String(body.grinder || batchData.grinder || 'femobook').toLowerCase();
 
   const daysSinceRoast = calculateDaysSinceRoast(roast_date, freeze_date);
   const isFrozen = isFrozenBatch({ freeze_date });
@@ -3417,6 +3429,16 @@ app.get('*', async (req, res) => {
   } catch (_) {
     return res.sendFile(indexPath);
   }
+});
+
+// Last resort: answer with JSON and keep the process (and its internals) safe
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = Number(err.status || err.statusCode);
+  if (status >= 400 && status < 500) {
+    return res.status(status).json({ error: status === 413 ? 'La solicitud es demasiado grande.' : 'Solicitud no válida.' });
+  }
+  return sendServerError(res, `${req.method} ${req.path}`, err);
 });
 
 // Initialize DB and start listening

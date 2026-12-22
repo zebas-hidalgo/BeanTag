@@ -6,6 +6,7 @@
     "ux-ritual",
     "invitado-nfc",
     "arquitectura-ios",
+    "mascotas",
     "verifier"
   ],
   "propiedad": {
@@ -55,6 +56,13 @@
       "frontend/src/utils/{api,timemoreScale}.js",
       "frontend/public/{sw.js,manifest.json}",
       "backend/public/**"
+    ],
+    "mascotas": [
+      "frontend/src/components/{TagoCompanion,CompanionSvg}.jsx",
+      "frontend/src/components/mascotas/**",
+      "frontend/src/utils/companions.js",
+      "frontend/src/styles/mascotas.css",
+      "frontend/public/mascot/companion-*"
     ],
     "verifier": []
   },
