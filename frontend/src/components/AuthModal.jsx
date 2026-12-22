@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Mail, Lock, User, LogIn, UserPlus, Sparkles, AlertCircle, KeyRound } from 'lucide-react';
 import { apiUrl } from '../utils/api';
+import LegalLinks from './LegalLinks';
 
 export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
   const [mode, setMode] = useState('login'); // 'login' | 'register'
@@ -364,6 +365,10 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
           </button>
         </form>
 
+        <p style={{ margin: '14px 0 0', fontSize: '12.5px', lineHeight: 1.45, color: 'var(--ink-muted)', textAlign: 'center' }}>
+          Al crear una cuenta aceptas las condiciones. Las funciones de IA envían los datos de tu café a Google Gemini o Groq.
+        </p>
+        <LegalLinks />
       </div>
     </div>,
     document.body

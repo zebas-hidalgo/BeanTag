@@ -8,10 +8,12 @@
  */
 
 const http = require('http');
+process.env.BEANTAG_DB_PATH ||= require('path').join(require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'beantag-ai-')), 'test.sqlite');
 const assert = require('assert');
 const jwt = require('jsonwebtoken');
 const { computeOfflineSommelier, callGeminiWithRetry } = require('../backend/aiEngine.js');
 const app = require('../backend/server.js');
+const { getDb, initDb } = require('../backend/database.js');
 
 async function run() {
   console.log('🚀 Starting AI Resilience and Offline Sommelier Fallback Verification...\n');
@@ -215,7 +217,11 @@ async function run() {
     await new Promise(resolve => server.listen(0, resolve));
     const port = server.address().port;
     const baseUrl = `http://127.0.0.1:${port}`;
-    const testToken = jwt.sign({ id: 'qa-resilience-user', email: 'qa@beantag.test' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    // La sesión solo vale si la cuenta existe
+    await initDb();
+    const db = await getDb();
+    const { lastID: testUserId } = await db.run('INSERT INTO users (email, name) VALUES (?, ?)', [`qa-${Date.now()}@beantag.test`, 'QA']);
+    const testToken = jwt.sign({ id: testUserId, email: 'qa@beantag.test' }, process.env.JWT_SECRET, { expiresIn: '1h' });
 
     async function postJson(path, body, headers = {}) {
       return new Promise((resolve, reject) => {

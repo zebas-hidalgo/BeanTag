@@ -252,6 +252,14 @@ function findGrinderById(id) {
   return byLengthDesc.find(g => cleanId.includes(g.id)) || null;
 }
 
+export const DEFAULT_JMAX_DIAL = { rot: 2, num: 2, click: 5 };
+
+/** "J-Max: 2.0.3" -> { rot: 2, num: 0, click: 3 }; null si el texto no es un ajuste de J-Max. */
+export function parseJmaxDial(grind) {
+  const match = String(grind || '').match(/(\d+)\.(\d+)\.(\d+)/);
+  return match ? { rot: Number(match[1]), num: Number(match[2]), click: Number(match[3]) } : null;
+}
+
 export function getGrinderConfig(id) {
   return findGrinderById(id) || GRINDERS[0];
 }

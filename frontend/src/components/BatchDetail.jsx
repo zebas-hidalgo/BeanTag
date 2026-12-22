@@ -9,7 +9,7 @@ import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe, invalidateBatchR
 import AiBrewLoader from './AiBrewLoader';
 import { generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
-import { GRINDERS, getGrinderConfig, scaleGrinderSettingForDose, calculateDoseDeltaMicrons } from '../utils/grinders';
+import { GRINDERS, getGrinderConfig, scaleGrinderSettingForDose, calculateDoseDeltaMicrons, DEFAULT_JMAX_DIAL, parseJmaxDial } from '../utils/grinders';
 import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { groupRackSlots, formatRackPositions, pickNextPullSlot } from '../utils/rackLocation';
 import { getUserBrewProfile } from '../utils/userProfile';
@@ -880,7 +880,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
             }
             
             // Parse grind settings and synchronize initial baseline
-            let loadedJmax = { rot: 1, num: 5, click: 0 };
+            let loadedJmax = DEFAULT_JMAX_DIAL;
             let loadedFemobook = femobookClicks;
             let loadedKUltra = kUltraDial;
             let loadedOde = odeDial;
@@ -893,13 +893,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
 
             if (targetRecipe.grind) {
               const gStr = targetRecipe.grind;
-              const jmaxMatch = gStr.match(/(?:J-Max:\s*)?(\d+)\.(\d+)\.(\d+)/i);
-              if (jmaxMatch) {
-                loadedJmax = {
-                  rot: parseInt(jmaxMatch[1]) || 1,
-                  num: parseInt(jmaxMatch[2]) || 5,
-                  click: parseInt(jmaxMatch[3]) || 0
-                };
+              const jmaxDial = parseJmaxDial(gStr);
+              if (jmaxDial) {
+                loadedJmax = jmaxDial;
                 setJmaxRot(loadedJmax.rot);
                 setJmaxNum(loadedJmax.num);
                 setJmaxClick(loadedJmax.click);
@@ -985,7 +981,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
             setDoseInG(defDose);
             baseDoseRef.current = defDose;
             baseGrinderRef.current = {
-              jmax: { rot: 1, num: 5, click: 0 },
+              jmax: DEFAULT_JMAX_DIAL,
               k_ultra: 9.0,
               ode_gen2: 5.0,
               df54: 55,
@@ -1071,13 +1067,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       const gStr = String(rec.grind);
       if (gStr.includes('J-Max:')) {
         setGrinderType('jmax');
-        const grindParts = gStr.replace('J-Max:', '').trim().split('.');
-        if (grindParts.length === 3) {
-          loadedJmax = {
-            rot: parseInt(grindParts[0]) || 1,
-            num: parseInt(grindParts[1]) || 5,
-            click: parseInt(grindParts[2]) || 0
-          };
+        const jmaxDial = parseJmaxDial(gStr);
+        if (jmaxDial) {
+          loadedJmax = jmaxDial;
           setJmaxRot(loadedJmax.rot);
           setJmaxNum(loadedJmax.num);
           setJmaxClick(loadedJmax.click);
@@ -1164,6 +1156,21 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     setDoseAdjustmentFeedback(null);
     // (KISS) el formulario siempre está visible
     if (showToast) showToast('Parámetros cargados en el preparador.', { type: 'info', duration: 2000 });
+  };
+
+  const handleVisibilityChange = async (isPublic) => {
+    const previous = batch.is_public;
+    setBatch(prev => ({ ...prev, is_public: isPublic ? 1 : 0 }));
+    try {
+      await apiFetchJson(`api/batches/${encodeURIComponent(batch.id)}/visibility`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('beantag-token')}` },
+        body: JSON.stringify({ is_public: isPublic })
+      });
+    } catch (err) {
+      setBatch(prev => ({ ...prev, is_public: previous }));
+      if (showToast) showToast(err.message || 'No se pudo cambiar la privacidad.', { type: 'error', duration: 3500 });
+    }
   };
 
   const handleWriteNfc = async () => {
@@ -2386,9 +2393,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
           <Nfc size={16} aria-hidden="true" />
           <span>
             {isOwner && isIosBrowser
-              ? 'Enlace, etiqueta NFC y App iOS'
+              ? 'Enlace, etiqueta NFC, privacidad y App iOS'
               : isOwner
-                ? 'Enlace y etiqueta NFC'
+                ? 'Enlace, etiqueta NFC y privacidad'
                 : 'Abrir en App BeanTag (iOS)'}
           </span>
           <span style={{ marginLeft: 'auto', font: '500 var(--fs-20)/1 var(--font-data)', color: 'var(--ink-muted)' }}>
@@ -2422,6 +2429,25 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
                   Abrir en App
                 </a>
               </div>
+            )}
+
+            {isOwner && (
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minHeight: '44px', padding: '6px 0', fontSize: '14px', cursor: 'pointer', boxSizing: 'border-box' }}>
+                <input
+                  type="checkbox"
+                  checked={batch.is_public !== 0}
+                  onChange={(e) => handleVisibilityChange(e.target.checked)}
+                  style={{ accentColor: 'var(--accent)', margin: '1px 0 0', width: '20px', height: '20px', flexShrink: 0 }}
+                />
+                <span>
+                  Visible para quien tenga el enlace
+                  <small style={{ display: 'block', fontSize: '12.5px', lineHeight: 1.4, color: 'var(--ink-muted)' }}>
+                    {batch.is_public !== 0
+                      ? 'Verán la ficha, las dosis que quedan, tus recetas y tu nombre.'
+                      : 'Privado: el enlace y la etiqueta solo te funcionan a ti.'}
+                  </small>
+                </span>
+              </label>
             )}
 
             {isOwner && (

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Save, X, ClipboardCopy, Camera, Sparkles, Loader2, Key, Scale } from 'lucide-react';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
 import { apiUrl, apiFetchJson } from '../utils/api';
+import { AI_PHOTO_NOTICE } from './LegalLinks';
 import { compressImageForOcr } from '../utils/imageCompressor';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 import { isExpertMode } from '../utils/userProfile';
@@ -526,6 +527,10 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
           </button>
         )}
       </div>
+
+      {!batchToEdit && (
+        <p style={{ margin: '0 0 12px', fontSize: '12.5px', lineHeight: 1.45, color: 'var(--ink-muted)' }}>{AI_PHOTO_NOTICE}</p>
+      )}
 
       <h2 className="bt-page-title">
         {batchToEdit ? 'Editar café' : 'Nuevo café'}

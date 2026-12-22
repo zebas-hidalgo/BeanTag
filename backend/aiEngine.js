@@ -284,6 +284,24 @@ function getChamberMaxForMethod(method) {
   return null;
 }
 
+/**
+ * Water per gram of coffee that is still drinkable for each method: [min, max, default].
+ */
+function getRatioLimits(method) {
+  const m = String(method || '').toLowerCase();
+  if (m.includes('espresso')) return [1, 4, 2.2];
+  if (m.includes('moka')) return [6, 14, 9];
+  if (m.includes('aero')) return [5, 18, 14.3];
+  if (m.includes('prensa') || m.includes('french')) return [10, 20, 15];
+  return [12, 20, 16];
+}
+
+function isDrinkableRatio(method, waterG, doseG) {
+  const [min, max] = getRatioLimits(method);
+  const ratio = waterG / doseG;
+  return ratio >= min && ratio <= max;
+}
+
 const WATER_PROFILES = {
   soft_purified: {
     id: 'soft_purified',
@@ -743,9 +761,18 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
       const ratioNum = parseFloat(String(rawRec.ratio || '').replace('1:', '')) || (isEspresso ? 2.2 : (isMoka ? 9.0 : (isPulsar ? 16.5 : (isGo ? 14.3 : 16.0))));
       waterTotalG = Math.round(doseNum * ratioNum);
     }
+    // An impossible ratio means the pours cannot be trusted either: rebuild both
+    if (!isDrinkableRatio(method, waterTotalG, doseNum)) {
+      waterTotalG = Math.round(doseNum * getRatioLimits(method)[2]);
+      rawRec = { ...rawRec, pours: [], steps: [] };
+    }
     if (!isEspresso && waterTotalG >= 100) {
       waterTotalG = Math.round(waterTotalG / 5) * 5;
     }
+  }
+  const lastPourEnd = Array.isArray(rawRec.pours) ? Number(rawRec.pours[rawRec.pours.length - 1]?.end_sec) : NaN;
+  if (isEspresso && lastPourEnd > 60) {
+    rawRec = { ...rawRec, pours: [], steps: [], brew_time: null };
   }
 
   // AeroPress Go compact chamber limit (max 215g unless bypass/exactWater explicitly requested)
@@ -2539,8 +2566,10 @@ function generateAiRecipePrompt(batch, precomputedAnchor = null) {
 
   const methodBlueprint = getMethodBlueprint(targetMethod, cupStyle, dose, hotTargetForPrompt, batch.bypass_water_g);
 
+  const [leanRatio, strongRatio] = /espresso/i.test(targetMethod) ? [2.4, 1.9] : (/moka/i.test(targetMethod) ? [10, 8] : [17.5, 15.5]);
+
   const user = `CAFÉ: ${batch.batch_name || 'Especialidad'} | ${origin} | ${variety} (${process}, ${altitude}) | Tueste ${roast_level} | Reposo: ${daysSinceRoast !== null ? `${daysSinceRoast}d${isFrozen ? ' congelado' : ''} (óptimo ${degasWindow.readyFrom}-${degasWindow.peakUntil}d)` : 'óptimo'}${sca_score ? ` | SCA ${sca_score}` : ''} | Notas: ${roaster_notes || 'Clásico'}
-EQUIPO: ${targetMethod}${isIced ? ` [FLASH BREW: ${iceTargetForPrompt}g hielo + ${hotTargetForPrompt}g caliente = ${anchorWater}g]` : ''} | Dosis: ${batch.optimize_min_dose && batch.target_water_g ? `optimizar entre ${Math.max(5, Math.round((anchorWater / 17.5) * 2) / 2)}-${Math.round((anchorWater / 15.5) * 2) / 2}g` : `${dose}g`} | Muelas: ${activeBurrType} | Agua: ${waterProfileCfg.label} (${waterProfileCfg.desc}) | Objetivo: ${cupStyleLabel}
+EQUIPO: ${targetMethod}${isIced ? ` [FLASH BREW: ${iceTargetForPrompt}g hielo + ${hotTargetForPrompt}g caliente = ${anchorWater}g]` : ''} | Dosis: ${batch.optimize_min_dose && batch.target_water_g ? `optimizar entre ${Math.max(5, Math.round((anchorWater / leanRatio) * 2) / 2)}-${Math.round((anchorWater / strongRatio) * 2) / 2}g` : `${dose}g`} | Muelas: ${activeBurrType} | Agua: ${waterProfileCfg.label} (${waterProfileCfg.desc}) | Objetivo: ${cupStyleLabel}
 ANCLA FÍSICA: Molienda ${anchorMicrons} µm (${minM}-${maxM} µm) | Agua ${anchorWater}g (${anchor.ratio})${isIced ? ` [pours = ${hotTargetForPrompt}g calientes]` : ''} | Temp ${anchor.temperature}°C (±2°C) | Tiempo ref ${anchor.brew_time}
 ${historyBlock}${methodBlueprint}`;
 
@@ -2971,6 +3000,7 @@ async function callGroqWithRetry(
 }
 
 module.exports = {
+  isDrinkableRatio,
   VALID_GEMINI_MODELS,
   DEFAULT_GEMINI_MODEL,
   FALLBACK_GEMINI_MODEL,

@@ -806,6 +806,7 @@ export default function App() {
               expertMode={expertMode}
               batches={batches}
               onLogout={handleLogout}
+              onSession={handleAuthSuccess}
               onRequireAuth={() => setShowAuthModal(true)}
               onSelectBatch={handleSelectBatch}
               onOpenOnboarding={() => setShowOnboarding(true)}

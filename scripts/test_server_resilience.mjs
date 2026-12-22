@@ -3,14 +3,12 @@
 // Uso: node scripts/test_server_resilience.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const backend = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'backend');
-const jwt = createRequire(path.join(backend, 'package.json'))('jsonwebtoken');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'beantag-resilience-'));
 const port = 20000 + Math.floor(Math.random() * 20000);
 const base = `http://127.0.0.1:${port}`;
@@ -32,8 +30,6 @@ const child = spawn(process.execPath, ['server.js'], {
 let log = '';
 child.stdout.on('data', (d) => { log += d; });
 child.stderr.on('data', (d) => { log += d; });
-
-const auth = { Authorization: `Bearer ${jwt.sign({ id: 1, email: 'test@example.com' }, secret)}` };
 
 async function send(name, url, body, headers = {}) {
   let res;
@@ -65,6 +61,8 @@ try {
   assert.equal((await send('grinder numérico', '/api/recommend-recipe', { grinder: 1 })).status, 200);
   assert.equal((await send('method numérico', '/api/recommend-recipe', { method: 123, optimize_min_dose: true, target_water_g: 250 })).status, 200);
   assert.ok((await send('batch con tipos raros', '/api/recommend-recipe', { batch: { grinder: {}, origin: 5, process: [], altitude: {} } })).status < 600);
+  const session = (await send('registro', '/api/auth/register', { email: 'test@example.com', password: 'clave-de-prueba-1' })).json();
+  const auth = { Authorization: `Bearer ${session.token}` };
   assert.equal((await send('rack con nombre numérico', '/api/racks', { name: {} }, auth)).status, 400);
 
   const malformed = await send('JSON mal formado', '/api/recommend-recipe', '{"grinder":');

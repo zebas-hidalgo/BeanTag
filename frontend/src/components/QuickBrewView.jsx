@@ -5,6 +5,7 @@ import {
   BookmarkPlus, Sliders, Check, Snowflake, Scale, RotateCcw, Trophy
 } from 'lucide-react';
 import { apiUrl, apiFetchJson } from '../utils/api';
+import { AI_PHOTO_NOTICE } from './LegalLinks';
 import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe } from '../utils/aiRecipeCache';
 import AiBrewLoader from './AiBrewLoader';
 import RecipeStepsCard from './brew/RecipeStepsCard';
@@ -973,6 +974,7 @@ export default function QuickBrewView({
             <span>Subir foto</span>
           </button>
         </div>
+        <p style={{ margin: '0 0 12px', fontSize: '12.5px', lineHeight: 1.45, color: 'var(--ink-muted)' }}>{AI_PHOTO_NOTICE}</p>
 
         {previewUrl && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px', padding: '8px', borderRadius: 'var(--r-tile)', background: 'var(--fill)' }}>

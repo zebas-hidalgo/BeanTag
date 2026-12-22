@@ -42,6 +42,8 @@ self.addEventListener('fetch', (event) => {
 
   // Pages: network first, fall back to cached shell
   if (req.mode === 'navigate') {
+    // Las páginas sueltas (privacidad, condiciones) no son la app: no deben ocupar su copia sin conexión
+    if (url.pathname.endsWith('.html')) return;
     event.respondWith(
       fetch(req).then(res => {
         const copy = res.clone();

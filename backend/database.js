@@ -1,9 +1,45 @@
 const sqlite3 = require('sqlite3').verbose();
 const { open } = require('sqlite');
 const path = require('path');
+const { AsyncLocalStorage } = require('async_hooks');
 
 let dbInstance = null;
 let dbInstancePath = null;
+
+// Todos los usuarios comparten una conexión: sin esta cola, un ROLLBACK ajeno desharía
+// escrituras ya confirmadas y dos BEGIN simultáneos fallarían.
+const insideTransaction = new AsyncLocalStorage();
+let writeQueue = Promise.resolve();
+
+function enqueueWrite(task) {
+  if (insideTransaction.getStore()) return task();
+  const result = writeQueue.then(task);
+  writeQueue = result.catch(() => {});
+  return result;
+}
+
+function serializeWrites(db) {
+  for (const method of ['run', 'exec']) {
+    const original = db[method].bind(db);
+    db[method] = (...args) => enqueueWrite(() => original(...args));
+  }
+  return db;
+}
+
+function withTransaction(db, fn) {
+  if (insideTransaction.getStore()) return fn();
+  return enqueueWrite(() => insideTransaction.run(true, async () => {
+    await db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = await fn();
+      await db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      try { await db.exec('ROLLBACK'); } catch (_) {}
+      throw err;
+    }
+  }));
+}
 
 async function getDb() {
   const targetPath = process.env.BEANTAG_DB_PATH || path.join(__dirname, 'database.sqlite');
@@ -11,10 +47,10 @@ async function getDb() {
     if (dbInstance) {
       try { await dbInstance.close(); } catch (_) {}
     }
-    dbInstance = await open({
+    dbInstance = serializeWrites(await open({
       filename: targetPath,
       driver: sqlite3.Database
-    });
+    }));
     dbInstancePath = targetPath;
     await dbInstance.run('PRAGMA journal_mode = WAL;');
     await dbInstance.run('PRAGMA busy_timeout = 5000;');
@@ -225,7 +261,18 @@ async function initDb() {
     await db.exec('PRAGMA user_version = 2;');
   }
 
+  if (currentVersion < 3) {
+    // Subir token_version invalida las sesiones ya emitidas de esa cuenta
+    const userCols = await db.all('PRAGMA table_info(users)');
+    if (!userCols.some(c => c.name === 'token_version')) {
+      await db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0;');
+    }
+    // Las preparaciones rápidas son bitácora personal, no fichas para compartir
+    await db.exec("UPDATE batches SET is_public = 0 WHERE id LIKE 'qb-%';");
+    await db.exec('PRAGMA user_version = 3;');
+  }
+
   return db;
 }
 
-module.exports = { getDb, initDb };
+module.exports = { getDb, initDb, withTransaction };

@@ -12,8 +12,10 @@ import { GRINDERS } from '../utils/grinders';
 import { CARD_STYLE_OPTIONS, generateCoffeeMenuCardImage, generateCoffeeMenuText, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { copyToClipboard, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { confirmDialog } from '../utils/confirmDialog';
+import LegalLinks from './LegalLinks';
+import PasswordForm from './PasswordForm';
 
-export default function Settings({ theme, setTheme, currentUser, expertMode = false, batches = [], onLogout, onRequireAuth, onSelectBatch, onOpenOnboarding, showToast }) {
+export default function Settings({ theme, setTheme, currentUser, expertMode = false, batches = [], onLogout, onSession, onRequireAuth, onSelectBatch, onOpenOnboarding, showToast }) {
   const [showWrappedModal, setShowWrappedModal] = useState(false);
   const [wrappedRecipes, setWrappedRecipes] = useState([]);
   const [wrappedLoading, setWrappedLoading] = useState(false);
@@ -1170,6 +1172,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
       {currentUser && (
         <section className="bt-section" aria-label="Sesión y privacidad" style={{ marginBottom: '14px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <PasswordForm email={currentUser.email} onSession={onSession} showToast={showToast} />
             {onLogout && (
               <button
                 type="button"
@@ -1234,6 +1237,8 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
           </div>
         </section>
       )}
+
+      <LegalLinks />
 
       {pendingImportData && typeof document !== 'undefined' && createPortal(
         <div

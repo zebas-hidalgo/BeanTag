@@ -36,10 +36,76 @@ export function formatTime(totalSec) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+// Gramos de agua que admite cada equipo. Igual que getChamberMaxForMethod en backend/aiEngine.js.
+function getChamberMax(method) {
+  const m = String(method || '').toLowerCase();
+  if (/\baeropress\s*go\b/.test(m)) return 210;
+  if (m.includes('aeropress')) return 250;
+  if (m.includes('pulsar')) return 400;
+  if (m.includes('switch')) return 350;
+  return null;
+}
+
+/**
+ * Nunca pide más agua de la que cabe: el sobrante pasa a un último paso, directo a la taza.
+ */
+function limitToChamber(stages, max) {
+  if (!max) return stages;
+  const isBypass = (s) => /bypass/i.test(s.label);
+  let inChamber = 0;
+  let overflow = 0;
+  let running = 0;
+  const limited = stages.map((s) => {
+    if (isBypass(s)) {
+      running += s.water_g;
+      return { ...s, total_water_g: running };
+    }
+    const water = Math.min(s.water_g, max - inChamber);
+    const cut = s.water_g - water;
+    inChamber += water;
+    running += water;
+    overflow += cut;
+    return {
+      ...s,
+      water_g: water,
+      total_water_g: running,
+      description: cut > 0 ? `Vierte solo hasta ${running} g, lo que cabe en el equipo. El resto va al final, directo a la taza.` : s.description
+    };
+  });
+  if (overflow <= 0) return stages;
+
+  const existing = limited.findIndex(isBypass);
+  if (existing >= 0) {
+    return limited.map((s, i) => (i < existing ? s : {
+      ...s,
+      water_g: s.water_g + (i === existing ? overflow : 0),
+      total_water_g: s.total_water_g + overflow
+    }));
+  }
+  const last = limited[limited.length - 1];
+  return [...limited, {
+    step: limited.length + 1,
+    phase_type: 'bypass',
+    label: 'Bypass en Taza',
+    description: `Añade ${overflow} g de agua caliente directamente a la taza y remueve.`,
+    water_g: overflow,
+    total_water_g: running + overflow,
+    startSec: last.endSec,
+    endSec: last.endSec + 20,
+    duration: 20,
+    temp_c: null,
+    valve: undefined
+  }];
+}
+
 /**
  * Resolves or decomposes brewing stages strictly aligned with the extraction method.
  */
 export function parseStages(recipe) {
+  return limitToChamber(buildStages(recipe), getChamberMax(recipe?.method));
+}
+
+function buildStages(recipe) {
   const mLower = String(recipe?.method || '').toLowerCase();
   const isEspresso = mLower.includes('espresso');
   const isPulsar = mLower.includes('pulsar');

@@ -31,7 +31,7 @@ const cors = require('cors');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { OAuth2Client } = require('google-auth-library');
-const { initDb, getDb } = require('./database');
+const { getDb, initDb, withTransaction } = require('./database');
 const {
   VALID_GEMINI_MODELS,
   DEFAULT_GEMINI_MODEL,
@@ -49,6 +49,7 @@ const {
   callGroqWithRetry,
   callGeminiTts,
   normalizeRecipe,
+  isDrinkableRatio,
   RECIPE_RESPONSE_SCHEMA
 } = require('./aiEngine');
 const backendPkg = require('./package.json');
@@ -178,14 +179,27 @@ function authenticateToken(req, res, next) {
     req.user = null;
     return next();
   }
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) {
-      req.user = null;
-    } else {
-      req.user = user;
+  jwt.verify(token, JWT_SECRET, async (err, session) => {
+    req.user = null;
+    if (err) return next();
+    try {
+      const db = await getDb();
+      // Sin cuenta, o con una versión anterior, la sesión ya no vale
+      const account = await db.get('SELECT email, token_version FROM users WHERE id = ?', [session.id]);
+      if (account && account.token_version === Number(session.token_version || 0)) {
+        req.user = { ...session, email: account.email };
+      }
+      next();
+    } catch (dbErr) {
+      next(dbErr);
     }
-    next();
   });
+}
+
+function issueSession(user) {
+  const userData = { id: user.id, email: user.email, name: user.name, picture: user.picture || null, is_owner: isOwnerUser(user) };
+  const token = jwt.sign({ ...userData, token_version: user.token_version || 0 }, JWT_SECRET, { expiresIn: '30d' });
+  return { token, user: userData };
 }
 
 app.use(authenticateToken);
@@ -267,18 +281,6 @@ function sendServerError(res, context, err, message = 'Error interno del servido
   return res.status(500).json({ error: message });
 }
 
-async function withTransaction(db, fn) {
-  await db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = await fn();
-    await db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    try { await db.exec('ROLLBACK'); } catch (_) {}
-    throw err;
-  }
-}
-
 async function canAccessResource(db, user, resourceUserId) {
   if (!user || !user.id) return false;
   if (user.id === resourceUserId) return true;
@@ -309,6 +311,10 @@ app.post('/api/auth/register', authRateLimit, async (req, res) => {
   if (!password || String(password).length < 8) {
     return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres.' });
   }
+  // El correo no se verifica aquí, así que una cuenta de administrador solo puede nacer con Google
+  if (isOwnerUser({ email: cleanEmail })) {
+    return res.status(400).json({ error: 'Este correo solo puede entrar con Google.' });
+  }
   try {
     const db = await getDb();
     const existing = await db.get('SELECT * FROM users WHERE email = ?', [cleanEmail]);
@@ -327,10 +333,7 @@ app.post('/api/auth/register', authRateLimit, async (req, res) => {
       [cleanEmail, passwordHash, userName]
     );
 
-    const user = { id: result.lastID, email: cleanEmail, name: userName, picture: null, is_owner: isOwnerUser({ email: cleanEmail }) };
-    const token = jwt.sign(user, JWT_SECRET, { expiresIn: '30d' });
-
-    res.status(201).json({ success: true, token, user });
+    res.status(201).json({ success: true, ...issueSession({ id: result.lastID, email: cleanEmail, name: userName }) });
   } catch (err) {
     return sendServerError(res, 'auth/register', err, 'Error al registrar usuario.');
   }
@@ -357,12 +360,30 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
       return res.status(401).json({ error: 'Contraseña incorrecta.' });
     }
 
-    const userData = { id: user.id, email: user.email, name: user.name, picture: user.picture, is_owner: isOwnerUser(user) };
-    const token = jwt.sign(userData, JWT_SECRET, { expiresIn: '30d' });
-
-    res.json({ success: true, token, user: userData });
+    res.json({ success: true, ...issueSession(user) });
   } catch (err) {
     return sendServerError(res, 'auth/login', err, 'Error al iniciar sesión.');
+  }
+});
+
+// Set or change the password of the signed-in account (closes every other session)
+app.post('/api/auth/password', requireAuth, authRateLimit, async (req, res) => {
+  const { current_password, new_password } = req.body || {};
+  if (typeof new_password !== 'string' || new_password.length < 8) {
+    return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres.' });
+  }
+  try {
+    const db = await getDb();
+    const user = await db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
+    if (user.password_hash && !await bcrypt.compare(String(current_password || ''), user.password_hash)) {
+      return res.status(400).json({ error: 'La contraseña actual no es correcta.' });
+    }
+    const passwordHash = await bcrypt.hash(new_password, 10);
+    await db.run('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', [passwordHash, user.id]);
+    const updated = await db.get('SELECT * FROM users WHERE id = ?', [user.id]);
+    res.json({ success: true, ...issueSession(updated) });
+  } catch (err) {
+    return sendServerError(res, 'auth/password', err, 'No se pudo cambiar la contraseña.');
   }
 });
 
@@ -389,25 +410,8 @@ app.delete('/api/auth/account', requireAuth, async (req, res) => {
 });
 
 // Legal endpoints (Privacy Policy & Terms of Use)
-app.get('/api/legal/privacy', (req, res) => {
-  res.json({
-    app: 'BeanTag',
-    updated_at: '2026-12-11',
-    summary: 'BeanTag guarda tu cuenta, cafés, recetas y bitácoras de preparación exclusivamente para prestar el servicio.',
-    data_collected: ['Correo y nombre de cuenta', 'Inventario de cafés, preferencias y registros de extracción', 'Consultas de receta y escaneo de etiquetas (no se almacenan imágenes en el servidor)'],
-    user_rights: 'Puedes exportar tus datos o eliminar tu cuenta y todo tu historial de forma permanente en Perfil -> Eliminar cuenta (DELETE /api/auth/account).'
-  });
-});
-
-app.get('/api/legal/terms', (req, res) => {
-  res.json({
-    app: 'BeanTag',
-    updated_at: '2026-12-11',
-    summary: 'Servicio de guía de preparación y bitácora de café para uso personal.',
-    fair_use: 'Las funciones con inteligencia artificial están sujetas a límites diarios por cuenta para garantizar disponibilidad estable.',
-    disclaimer: 'Las recetas son orientativas; ajusta temperatura, molienda y manejo de equipos de calor bajo tu propio criterio.'
-  });
-});
+app.get('/api/legal/privacy', (_req, res) => res.redirect('/beantag/privacidad.html'));
+app.get('/api/legal/terms', (_req, res) => res.redirect('/beantag/terminos.html'));
 
 // Helper: Verify Google ID Token and upsert user in SQLite
 async function verifyGoogleCredentialAndIssueJwt(credential) {
@@ -433,12 +437,16 @@ async function verifyGoogleCredentialAndIssueJwt(credential) {
     throw new Error('Token de Google no válido o correo no verificado.');
   }
 
-  const { email, name, picture, sub: googleId } = payload;
+  const user = await upsertGoogleUser(await getDb(), payload);
+  const session = issueSession(user);
+  return { token: session.token, userData: session.user };
+}
+
+async function upsertGoogleUser(db, { email, name, picture, sub: googleId }) {
   if (!email) {
     throw new Error('No se pudo obtener el correo de Google.');
   }
 
-  const db = await getDb();
   let user = await db.get('SELECT * FROM users WHERE google_id = ? OR email = ?', [googleId, email.toLowerCase().trim()]);
 
   if (!user) {
@@ -448,13 +456,14 @@ async function verifyGoogleCredentialAndIssueJwt(credential) {
     );
     user = { id: result.lastID, email: email.toLowerCase().trim(), name: name || 'Usuario de Google', picture: picture || null };
   } else if (!user.google_id) {
-    await db.run('UPDATE users SET google_id = ?, picture = COALESCE(picture, ?) WHERE id = ?', [googleId, picture, user.id]);
-    user.picture = user.picture || picture;
+    // Quien creó la contraseña pudo no ser el dueño del correo: Google sí lo prueba
+    await db.run(
+      'UPDATE users SET google_id = ?, picture = COALESCE(picture, ?), password_hash = NULL, token_version = token_version + 1 WHERE id = ?',
+      [googleId, picture || null, user.id]
+    );
+    user = await db.get('SELECT * FROM users WHERE id = ?', [user.id]);
   }
-
-  const userData = { id: user.id, email: user.email, name: user.name, picture: user.picture, is_owner: isOwnerUser(user) };
-  const token = jwt.sign(userData, JWT_SECRET, { expiresIn: '30d' });
-  return { token, userData };
+  return user;
 }
 
 // Google OAuth Login / Register (JSON API for popup mode)
@@ -703,9 +712,11 @@ app.get('/api/batches/:id', async (req, res) => {
     }
     let host_name = null;
     if (batch.user_id) {
-      const ownerRow = await db.get('SELECT name FROM users WHERE id = ?', batch.user_id);
+      const ownerRow = await db.get('SELECT name, email FROM users WHERE id = ?', batch.user_id);
       if (ownerRow) {
-        host_name = ownerRow.name || 'Barista BeanTag';
+        // Sin nombre elegido se guarda la parte local del correo: no se enseña a otros
+        const isEmailName = String(ownerRow.name || '').toLowerCase() === ownerRow.email.split('@')[0].toLowerCase();
+        host_name = (!isEmailName && ownerRow.name) || 'Barista BeanTag';
       }
     }
     const isOwner = await canAccessResource(db, req.user, batch.user_id);
@@ -841,6 +852,26 @@ app.post('/api/batches', async (req, res) => {
     res.status(201).json({ success: true, id: finalId, share_token: shareToken, is_public: isPublicFlag });
   } catch (err) {
     return sendServerError(res, 'batches/create', err, 'Error al crear el lote.');
+  }
+});
+
+// Show or hide a coffee to people opening its link
+app.patch('/api/batches/:id/visibility', requireAuth, async (req, res) => {
+  const { is_public } = req.body || {};
+  if (typeof is_public !== 'boolean') {
+    return res.status(400).json({ error: 'Indica si el café es público o privado.' });
+  }
+  try {
+    const db = await getDb();
+    const batch = await db.get('SELECT user_id FROM batches WHERE id = ?', req.params.id);
+    if (!batch) return res.status(404).json({ error: 'Lote no encontrado' });
+    if (!await canAccessResource(db, req.user, batch.user_id)) {
+      return res.status(403).json({ error: 'Solo el propietario puede cambiar la privacidad de este café.' });
+    }
+    await db.run('UPDATE batches SET is_public = ? WHERE id = ?', [is_public ? 1 : 0, req.params.id]);
+    res.json({ success: true, is_public: is_public ? 1 : 0 });
+  } catch (err) {
+    return sendServerError(res, 'batches/visibility', err, 'Error al cambiar la privacidad.');
   }
 });
 
@@ -1082,8 +1113,8 @@ app.post('/api/quick-recipes', async (req, res) => {
         const remainingDoses = save_to_cava ? totalDoses : 0;
 
         await db.run(
-          `INSERT INTO batches (id, name, producer, altitude, variety, process, roaster, roaster_notes, dose_weight, total_doses, remaining_doses, origin, roast_level, roast_date, freeze_date, total_weight_g, remaining_weight_g, user_id, sca_score, storage_type)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO batches (id, name, producer, altitude, variety, process, roaster, roaster_notes, dose_weight, total_doses, remaining_doses, origin, roast_level, roast_date, freeze_date, total_weight_g, remaining_weight_g, user_id, sca_score, storage_type, is_public)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             targetBatchId,
             cleanName,
@@ -1104,7 +1135,8 @@ app.post('/api/quick-recipes', async (req, res) => {
             remainingWeight,
             userId,
             scaScoreNum,
-            'bag'
+            'bag',
+            save_to_cava ? 1 : 0
           ]
         );
       }
@@ -2115,113 +2147,115 @@ app.post('/api/backup/import', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Formato de backup inválido' });
   }
   const userId = req.user.id;
-  const db = await getDb();
   try {
-    await db.exec('BEGIN IMMEDIATE');
+    const db = await getDb();
+    const skipped = await withTransaction(db, async () => {
+      if (mode === 'replace') {
+        // Only wipe the caller's own data, never other users'
+        await db.run('DELETE FROM tube_rack_slots WHERE rack_id IN (SELECT id FROM tube_racks WHERE user_id = ?)', [userId]);
+        await db.run('DELETE FROM tube_racks WHERE user_id = ?', [userId]);
+        await db.run('DELETE FROM recipes WHERE batch_id IN (SELECT id FROM batches WHERE user_id = ?)', [userId]);
+        await db.run('DELETE FROM batches WHERE user_id = ?', [userId]);
+      }
 
-    if (mode === 'replace') {
-      // Only wipe the caller's own data, never other users'
-      await db.run('DELETE FROM tube_rack_slots WHERE rack_id IN (SELECT id FROM tube_racks WHERE user_id = ?)', [userId]);
-      await db.run('DELETE FROM tube_racks WHERE user_id = ?', [userId]);
-      await db.run('DELETE FROM recipes WHERE batch_id IN (SELECT id FROM batches WHERE user_id = ?)', [userId]);
-      await db.run('DELETE FROM batches WHERE user_id = ?', [userId]);
-    }
+      const verb = mode === 'merge' ? 'INSERT OR IGNORE' : 'INSERT';
+      const insertBatchSql = `${verb} INTO batches (id, name, producer, altitude, variety, process, roaster, roaster_notes, dose_weight, total_doses, remaining_doses, origin, roast_level, roast_date, freeze_date, total_weight_g, remaining_weight_g, sca_score, storage_type, is_public, share_token, created_at, user_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
-    const verb = mode === 'merge' ? 'INSERT OR IGNORE' : 'INSERT';
-    const insertBatchSql = `${verb} INTO batches (id, name, producer, altitude, variety, process, roaster, roaster_notes, dose_weight, total_doses, remaining_doses, origin, roast_level, roast_date, freeze_date, total_weight_g, remaining_weight_g, sca_score, storage_type, created_at, user_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-
-    for (const b of batches) {
-      await db.run(insertBatchSql, [
-        b.id, b.name, b.producer || 'Especialidad', b.altitude, b.variety, b.process, b.roaster, b.roaster_notes,
-        b.dose_weight, b.total_doses, b.remaining_doses, b.origin, b.roast_level, b.roast_date, b.freeze_date,
-        b.total_weight_g !== undefined ? b.total_weight_g : 0,
-        b.remaining_weight_g !== undefined ? b.remaining_weight_g : 0,
-        b.sca_score !== undefined && b.sca_score !== null && !isNaN(parseFloat(b.sca_score)) ? parseFloat(b.sca_score) : null,
-        b.storage_type === 'bag' ? 'bag' : 'tubes',
-        b.created_at,
-        userId
-      ]);
-    }
-
-    // Recipes may only attach to batches owned by the caller
-    const ownedRows = await db.all('SELECT id FROM batches WHERE user_id = ?', [userId]);
-    const owned = new Set(ownedRows.map(r => String(r.id)));
-
-    const insertRecipeSql = `${verb} INTO recipes (id, batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, is_favorite, created_at, user_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-
-    let skipped = 0;
-    for (const r of recipes) {
-      if (!owned.has(String(r.batch_id))) { skipped++; continue; }
-      await db.run(insertRecipeSql, [
-        r.id, r.batch_id, r.method, r.ratio, r.grind, r.temperature, r.brew_time, r.rating, r.notes,
-        r.sensory_balance, r.sensory_body, r.sensory_extraction,
-        r.dose_in_g, r.dose_out_g, r.espresso_pressure, r.espresso_preinfusion,
-        r.is_favorite ? 1 : 0,
-        r.created_at,
-        userId
-      ]);
-    }
-
-    if (Array.isArray(tube_racks)) {
-      const insertRackSql = `${verb} INTO tube_racks (id, user_id, name, order_index, created_at) VALUES (?, ?, ?, ?, ?)`;
-      for (const rack of tube_racks) {
-        await db.run(insertRackSql, [
-          rack.id,
-          userId,
-          rack.name || 'Rack',
-          rack.order_index !== undefined ? rack.order_index : 0,
-          rack.created_at || new Date().toISOString()
+      for (const b of batches) {
+        await db.run(insertBatchSql, [
+          b.id, b.name, b.producer || 'Especialidad', b.altitude, b.variety, b.process, b.roaster, b.roaster_notes,
+          b.dose_weight, b.total_doses, b.remaining_doses, b.origin, b.roast_level, b.roast_date, b.freeze_date,
+          b.total_weight_g !== undefined ? b.total_weight_g : 0,
+          b.remaining_weight_g !== undefined ? b.remaining_weight_g : 0,
+          b.sca_score !== undefined && b.sca_score !== null && !isNaN(parseFloat(b.sca_score)) ? parseFloat(b.sca_score) : null,
+          b.storage_type === 'bag' ? 'bag' : 'tubes',
+          // Los respaldos antiguos traen las preparaciones rápidas (qb-) como públicas
+          (b.is_public === 0 || String(b.id).startsWith('qb-')) ? 0 : 1,
+          b.share_token || null,
+          b.created_at,
+          userId
         ]);
       }
-    }
 
-    if (Array.isArray(tube_rack_slots)) {
-      const rackRows = await db.all('SELECT id FROM tube_racks WHERE user_id = ?', [userId]);
-      const ownedRacks = new Set(rackRows.map(r => String(r.id)));
-      const insertSlotSql = `${verb} INTO tube_rack_slots (id, rack_id, position, batch_id, updated_at) VALUES (?, ?, ?, ?, ?)`;
-      for (const slot of tube_rack_slots) {
-        if (!ownedRacks.has(String(slot.rack_id))) continue;
-        const validBatchId = slot.batch_id && owned.has(String(slot.batch_id)) ? slot.batch_id : null;
-        await db.run(insertSlotSql, [
-          slot.id,
-          slot.rack_id,
-          slot.position,
-          validBatchId,
-          slot.updated_at || new Date().toISOString()
+      // Recipes may only attach to batches owned by the caller
+      const ownedRows = await db.all('SELECT id FROM batches WHERE user_id = ?', [userId]);
+      const owned = new Set(ownedRows.map(r => String(r.id)));
+
+      const insertRecipeSql = `${verb} INTO recipes (id, batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, is_favorite, created_at, user_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+      let skipped = 0;
+      for (const r of recipes) {
+        if (!owned.has(String(r.batch_id))) { skipped++; continue; }
+        await db.run(insertRecipeSql, [
+          r.id, r.batch_id, r.method, r.ratio, r.grind, r.temperature, r.brew_time, r.rating, r.notes,
+          r.sensory_balance, r.sensory_body, r.sensory_extraction,
+          r.dose_in_g, r.dose_out_g, r.espresso_pressure, r.espresso_preinfusion,
+          r.is_favorite ? 1 : 0,
+          r.created_at,
+          userId
         ]);
       }
-    }
 
-    const prefsList = Array.isArray(user_preferences)
-      ? user_preferences
-      : (user_preferences && typeof user_preferences === 'object' ? [user_preferences] : []);
-    if (prefsList.length > 0) {
-      const pref = prefsList[0];
-      await db.run(
-        `INSERT INTO user_preferences (user_id, theme, default_grinder, water_profile, preferred_card_style, updated_at)
-         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-         ON CONFLICT(user_id) DO UPDATE SET
-           theme = COALESCE(excluded.theme, user_preferences.theme),
-           default_grinder = COALESCE(excluded.default_grinder, user_preferences.default_grinder),
-           water_profile = COALESCE(excluded.water_profile, user_preferences.water_profile),
-           preferred_card_style = COALESCE(excluded.preferred_card_style, user_preferences.preferred_card_style),
-           updated_at = CURRENT_TIMESTAMP`,
-        [
-          userId,
-          pref.theme ?? null,
-          pref.default_grinder ?? null,
-          pref.water_profile ?? null,
-          pref.preferred_card_style ?? null
-        ]
-      );
-    }
+      if (Array.isArray(tube_racks)) {
+        const insertRackSql = `${verb} INTO tube_racks (id, user_id, name, order_index, created_at) VALUES (?, ?, ?, ?, ?)`;
+        for (const rack of tube_racks) {
+          await db.run(insertRackSql, [
+            rack.id,
+            userId,
+            rack.name || 'Rack',
+            rack.order_index !== undefined ? rack.order_index : 0,
+            rack.created_at || new Date().toISOString()
+          ]);
+        }
+      }
 
-    await db.exec('COMMIT');
+      if (Array.isArray(tube_rack_slots)) {
+        const rackRows = await db.all('SELECT id FROM tube_racks WHERE user_id = ?', [userId]);
+        const ownedRacks = new Set(rackRows.map(r => String(r.id)));
+        const insertSlotSql = `${verb} INTO tube_rack_slots (id, rack_id, position, batch_id, updated_at) VALUES (?, ?, ?, ?, ?)`;
+        for (const slot of tube_rack_slots) {
+          if (!ownedRacks.has(String(slot.rack_id))) continue;
+          const validBatchId = slot.batch_id && owned.has(String(slot.batch_id)) ? slot.batch_id : null;
+          await db.run(insertSlotSql, [
+            slot.id,
+            slot.rack_id,
+            slot.position,
+            validBatchId,
+            slot.updated_at || new Date().toISOString()
+          ]);
+        }
+      }
+
+      const prefsList = Array.isArray(user_preferences)
+        ? user_preferences
+        : (user_preferences && typeof user_preferences === 'object' ? [user_preferences] : []);
+      if (prefsList.length > 0) {
+        const pref = prefsList[0];
+        await db.run(
+          `INSERT INTO user_preferences (user_id, theme, default_grinder, water_profile, preferred_card_style, updated_at)
+           VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+           ON CONFLICT(user_id) DO UPDATE SET
+             theme = COALESCE(excluded.theme, user_preferences.theme),
+             default_grinder = COALESCE(excluded.default_grinder, user_preferences.default_grinder),
+             water_profile = COALESCE(excluded.water_profile, user_preferences.water_profile),
+             preferred_card_style = COALESCE(excluded.preferred_card_style, user_preferences.preferred_card_style),
+             updated_at = CURRENT_TIMESTAMP`,
+          [
+            userId,
+            pref.theme ?? null,
+            pref.default_grinder ?? null,
+            pref.water_profile ?? null,
+            pref.preferred_card_style ?? null
+          ]
+        );
+      }
+
+      return skipped;
+    });
     res.json({ success: true, skipped });
   } catch (err) {
-    try { await db.exec('ROLLBACK'); } catch (e) {}
     const conflict = /UNIQUE|PRIMARY KEY/i.test(err.message || '');
     res.status(conflict ? 409 : 500).json({
       error: conflict ? 'Conflicto de IDs con datos existentes. Usa el modo "merge".' : 'Error al importar el respaldo.'
@@ -2751,7 +2785,7 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
   const targetWaterG = parseFloat(body.target_water_g) || null;
   const cupsCount = parseInt(body.cups, 10) || null;
   const dose = optimizeMinDose && targetWaterG
-    ? Math.max(5, Math.round((targetWaterG / (targetMethod.toLowerCase().includes('espresso') ? 2.2 : 17.0)) * 2) / 2)
+    ? Math.max(5, Math.round((targetWaterG / (/espresso/i.test(targetMethod) ? 2.2 : (/moka/i.test(targetMethod) ? 9.0 : 17.0))) * 2) / 2)
     : (parseFloat(body.dose_in_g) || 20.0);
   const grinderType = String(body.grinder || batchData.grinder || 'femobook').toLowerCase();
 
@@ -2890,8 +2924,9 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
       recipeToNormalize.cup_style = cupStyle;
       recipeToNormalize._source = recommendation ? (recommendation._source || (provider === 'groq' ? 'groq' : 'gemini_ai')) : 'barista_fallback';
     }
-    const effectiveDose = (optimizeMinDose && recommendation && parseFloat(recommendation.dose_in_g) > 0)
-      ? Math.round(parseFloat(recommendation.dose_in_g) * 10) / 10
+    const aiDose = parseFloat(recommendation?.dose_in_g);
+    const effectiveDose = (optimizeMinDose && aiDose > 0 && (!targetWaterG || isDrinkableRatio(targetMethod, targetWaterG, aiDose)))
+      ? Math.round(aiDose * 10) / 10
       : dose;
     if (optimizeMinDose && targetWaterG && recipeToNormalize && !recipeToNormalize.water_total_g) {
       recipeToNormalize.water_total_g = targetWaterG;
@@ -3453,3 +3488,4 @@ if (require.main === module) {
 }
 
 module.exports = app;
+module.exports.upsertGoogleUser = upsertGoogleUser;
