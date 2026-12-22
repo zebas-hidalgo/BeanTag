@@ -488,6 +488,26 @@ function micronsToOdeGen2(microns, isPulsar = false) {
 }
 
 /**
+ * Converts physical target microns (D50) to DF54 continuous dial setting (5 to 90).
+ * Flat 54mm stainless steel burrs (single dose), suitable for both espresso and filter.
+ */
+function micronsToDF54(microns) {
+  const safeM = Math.max(180, Math.min(1300, microns));
+  let dial;
+  if (safeM <= 320) {
+    dial = Math.round(10 + ((safeM - 180) / 140) * 10);
+  } else if (safeM <= 620) {
+    dial = Math.round(20 + ((safeM - 320) / 300) * 25);
+  } else if (safeM <= 780) {
+    dial = Math.round(45 + ((safeM - 620) / 160) * 17);
+  } else {
+    dial = Math.round(62 + ((safeM - 780) / 370) * 23);
+  }
+  const clamped = Math.max(5, Math.min(90, dial));
+  return `Dial ${clamped}`;
+}
+
+/**
  * Converts physical target microns (D50) to Comandante C40 MK3/MK4 clicks.
  * Espresso: 8 - 12 clics | AeroPress: 15 - 18 clics | V60: 20 - 24 clics | Pulsar Mini: 23 - 26 clics | Chemex: 25 - 28 clics | French Press: 28 - 34 clics
  */
@@ -567,7 +587,7 @@ function micronsToKingrinder(microns) {
 }
 
 /**
- * Converts physical target microns (D50) to Timemore C2/C3 clicks.
+ * Converts physical target microns (D50) to Timemore C2 clicks.
  * Espresso: 7 - 9 clics | AeroPress: 12 - 15 clics | V60: 16 - 20 clics | Pulsar Mini: 18 - 21 clics | Chemex: 20 - 24 clics | French Press: 23 - 27 clics
  */
 function micronsToTimemore(microns) {
@@ -588,6 +608,44 @@ function micronsToTimemore(microns) {
   }
   const clamped = Math.max(6, Math.min(34, clicks));
   return `${clamped} clics`;
+}
+
+/**
+ * Converts physical target microns (D50) to Timemore C3 (S2C 660) clicks.
+ * Clamped 6 - 30 clics.
+ */
+function micronsToTimemoreC3(microns) {
+  const safeM = Math.max(180, Math.min(1300, microns));
+  let clicks;
+  if (safeM <= 320) {
+    clicks = Math.round(7 + ((safeM - 180) / 140) * 2);
+  } else if (safeM <= 620) {
+    clicks = Math.round(9 + ((safeM - 320) / 300) * 4);
+  } else if (safeM <= 780) {
+    clicks = Math.round(13 + ((safeM - 620) / 160) * 4);
+  } else {
+    clicks = Math.round(17 + ((safeM - 780) / 370) * 7);
+  }
+  const clamped = Math.max(6, Math.min(30, clicks));
+  return `${clamped} clics`;
+}
+
+/**
+ * Resolves any grinder alias/id into canonical backend grinder map key.
+ * Checks timemore_c3 / c3 BEFORE timemore / time / c2 to prevent substring collision.
+ */
+function resolveBackendGrinderKey(raw) {
+  const reqG = String(raw || '').toLowerCase();
+  if (reqG.includes('femo')) return 'femobook_a2';
+  if (reqG.includes('k_ultra') || reqG.includes('k-ultra') || reqG.includes('kmax')) return 'k_ultra';
+  if (reqG.includes('ode')) return 'ode_gen2';
+  if (reqG.includes('df54') || reqG.includes('df-54') || reqG.includes('df 54')) return 'df54';
+  if (reqG.includes('comandante') || reqG.includes('c40')) return 'comandante';
+  if (reqG.includes('king') || reqG.includes('k6')) return 'kingrinder_k6';
+  if (reqG.includes('timemore_c3') || reqG.includes('timemore c3') || reqG.includes('timemorec3') || /(?:^|[^a-z0-9])c3(?:$|[^a-z0-9])/.test(reqG)) return 'timemore_c3';
+  if (reqG.includes('time') || reqG.includes('c2')) return 'timemore';
+  if (reqG.includes('baratza') || reqG.includes('encore') || reqG.includes('esp')) return 'baratza';
+  return 'jmax';
 }
 
 /**
@@ -1070,7 +1128,7 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   }
   microns = Math.max(minSafeM, Math.min(maxSafeM, microns));
 
-  // 4. Calibrate all 8 grinders deterministically from microns (NEVER trust LLM-invented clicks!)
+  // 4. Calibrate all 10 grinders deterministically from microns (NEVER trust LLM-invented clicks!)
   const jmaxObj = micronsToJMax(microns);
   const finalFemobook = micronsToFemobook(microns);
   const finalKUltra = micronsToKUltra(microns);
@@ -1078,9 +1136,11 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   const odeDisplay = (isEspresso || odeVal === 'No apto para espresso')
     ? 'No apto para espresso'
     : (odeVal.startsWith('Ajuste') ? odeVal : `Ajuste ${odeVal} (Muelas Planas 64mm)`);
+  const finalDF54 = micronsToDF54(microns);
   const finalComandante = micronsToComandante(microns);
   const finalKingrinder = micronsToKingrinder(microns);
   const finalTimemore = micronsToTimemore(microns);
+  const finalTimemoreC3 = micronsToTimemoreC3(microns);
   const finalBaratza = micronsToBaratza(microns, isEspresso);
 
   const grinders = {
@@ -1088,29 +1148,27 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
     jmax: `${jmaxObj.display} (${jmaxObj.rot} Rot. ${jmaxObj.num} Núm. ${jmaxObj.click} Clics)`,
     k_ultra: finalKUltra,
     ode_gen2: odeDisplay,
+    df54: finalDF54,
     comandante: finalComandante,
     kingrinder_k6: finalKingrinder,
     timemore: finalTimemore,
+    timemore_c3: finalTimemoreC3,
     baratza: finalBaratza
   };
 
   const reqG = String(requestedGrinder || rawRec.active_grinder_dial?.grinder_id || 'femobook').toLowerCase();
-  const activeGrinderKey = reqG.includes('femo') ? 'femobook_a2'
-    : (reqG.includes('k_ultra') || reqG.includes('k-ultra') || reqG.includes('kmax') ? 'k_ultra'
-    : (reqG.includes('ode') ? 'ode_gen2'
-    : (reqG.includes('comandante') || reqG.includes('c40') ? 'comandante'
-    : (reqG.includes('king') || reqG.includes('k6') ? 'kingrinder_k6'
-    : (reqG.includes('time') || reqG.includes('c2') || reqG.includes('c3') ? 'timemore'
-    : (reqG.includes('baratza') || reqG.includes('encore') || reqG.includes('esp') ? 'baratza' : 'jmax'))))));
+  const activeGrinderKey = resolveBackendGrinderKey(reqG);
 
   const grinderMeta = {
     jmax: { name: '1Zpresso J-Max', burr: 'Cónica 48mm Titanio (Bimodal)' },
     k_ultra: { name: '1Zpresso K-Ultra', burr: 'Cónica 48mm Heptagonal (Bimodal Balanceado)' },
     ode_gen2: { name: 'Fellow Ode Gen 2', burr: 'Plana 64mm Gen 2 (Unimodal Alta Claridad)' },
+    df54: { name: 'DF54', burr: 'Plana 54mm Acero Inox (Single Dose)' },
     comandante: { name: 'Comandante C40 MK4', burr: 'Cónica 39mm Nitro Blade' },
     femobook_a2: { name: 'Femobook A2', burr: 'Cónica 40mm' },
     kingrinder_k6: { name: 'Kingrinder K6', burr: 'Cónica 48mm Heptagonal' },
-    timemore: { name: 'Timemore C2/C3', burr: 'Cónica 38mm' },
+    timemore: { name: 'Timemore C2', burr: 'Cónica 38mm (5-Core)' },
+    timemore_c3: { name: 'Timemore C3', burr: 'Cónica 38mm S2C 660' },
     baratza: { name: 'Baratza Encore / ESP', burr: 'Cónica 40mm M2' }
   };
 
@@ -1154,7 +1212,9 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
         degas_and_rest: 'Ventana de degustación equilibrada.',
         burr_and_fines: activeGrinderKey === 'ode_gen2'
           ? 'Muelas planas 64mm: curva unimodal con finos mínimos. Claridad aromática sobresaliente y acidez brillante.'
-          : 'Muelas cónicas: distribución bimodal con pico de finos. Aporta cuerpo sedoso, dulzor denso y textura envolvente.',
+          : (activeGrinderKey === 'df54'
+            ? 'Muelas planas 54mm: curva unimodal equilibrada apta para espresso y filtro. Alta claridad aromática y dulzor limpio.'
+            : 'Muelas cónicas: distribución bimodal con pico de finos. Aporta cuerpo sedoso, dulzor denso y textura envolvente.'),
         extraction_strategy: isEspresso
           ? 'Pre-infusión y rampa de presión controlada para extracción homogénea.'
           : (isPulsar
@@ -1541,10 +1601,12 @@ function computeOfflineRecipe(batch) {
   const jmaxObj = micronsToJMax(finalMicrons);
   const finalKUltra = micronsToKUltra(finalMicrons);
   const finalOde = micronsToOdeGen2(finalMicrons, isPulsar);
+  const finalDF54 = micronsToDF54(finalMicrons);
   const finalComandante = micronsToComandante(finalMicrons);
   const finalFemobook = micronsToFemobook(finalMicrons);
   const finalKingrinder = micronsToKingrinder(finalMicrons);
   const finalTimemore = micronsToTimemore(finalMicrons);
+  const finalTimemoreC3 = micronsToTimemoreC3(finalMicrons);
   const finalBaratza = micronsToBaratza(finalMicrons, isEspresso);
 
   // Compute total water & physical chamber/bypass split (AeroPress Go 210ml, AeroPress 250ml, Pulsar Mini 400ml)
@@ -1834,39 +1896,28 @@ function computeOfflineRecipe(batch) {
     jmax: `${jmaxObj.display} (${jmaxObj.rot} Rot. ${jmaxObj.num} Núm. ${jmaxObj.click} Clics)`,
     k_ultra: finalKUltra,
     ode_gen2: finalOde === 'No apto para espresso' ? 'No apto para espresso' : `Ajuste ${finalOde} (Muelas Planas 64mm)`,
+    df54: finalDF54,
     comandante: finalComandante,
     femobook_a2: finalFemobook,
     kingrinder_k6: finalKingrinder,
     timemore: finalTimemore,
+    timemore_c3: finalTimemoreC3,
     baratza: finalBaratza
   };
 
-  // Resolve Active Grinder
-  let activeGrinderId = 'jmax';
-  if (activeGrinderRaw.includes('k_ultra') || activeGrinderRaw.includes('k-ultra') || activeGrinderRaw.includes('kmax')) {
-    activeGrinderId = 'k_ultra';
-  } else if (activeGrinderRaw.includes('ode')) {
-    activeGrinderId = 'ode_gen2';
-  } else if (activeGrinderRaw.includes('comandante')) {
-    activeGrinderId = 'comandante';
-  } else if (activeGrinderRaw.includes('femobook')) {
-    activeGrinderId = 'femobook_a2';
-  } else if (activeGrinderRaw.includes('kingrinder') || activeGrinderRaw.includes('k6')) {
-    activeGrinderId = 'kingrinder_k6';
-  } else if (activeGrinderRaw.includes('timemore')) {
-    activeGrinderId = 'timemore';
-  } else if (activeGrinderRaw.includes('baratza')) {
-    activeGrinderId = 'baratza';
-  }
+  // Resolve Active Grinder (checks timemore_c3/c3 before timemore/c2)
+  const activeGrinderId = resolveBackendGrinderKey(activeGrinderRaw);
 
   const grinderMeta = {
     jmax: { name: '1Zpresso J-Max', burr: 'Cónica 48mm Titanio (Bimodal)', microns: `${finalMicrons} µm` },
     k_ultra: { name: '1Zpresso K-Ultra', burr: 'Cónica 48mm Heptagonal (Bimodal Balanceado)', microns: `${finalMicrons} µm` },
     ode_gen2: { name: 'Fellow Ode Gen 2', burr: 'Plana 64mm Gen 2 (Unimodal Alta Claridad)', microns: `${finalMicrons} µm` },
+    df54: { name: 'DF54', burr: 'Plana 54mm Acero Inox (Single Dose)', microns: `${finalMicrons} µm` },
     comandante: { name: 'Comandante C40 MK4', burr: 'Cónica 39mm Nitro Blade', microns: `${finalMicrons} µm` },
     femobook_a2: { name: 'Femobook A2', burr: 'Cónica 40mm', microns: `${finalMicrons} µm` },
     kingrinder_k6: { name: 'Kingrinder K6', burr: 'Cónica 48mm Heptagonal', microns: `${finalMicrons} µm` },
-    timemore: { name: 'Timemore C2/C3', burr: 'Cónica 38mm', microns: `${finalMicrons} µm` },
+    timemore: { name: 'Timemore C2', burr: 'Cónica 38mm (5-Core)', microns: `${finalMicrons} µm` },
+    timemore_c3: { name: 'Timemore C3', burr: 'Cónica 38mm S2C 660', microns: `${finalMicrons} µm` },
     baratza: { name: 'Baratza Encore / ESP', burr: 'Cónica 40mm M2', microns: `${finalMicrons} µm` }
   };
 
@@ -1898,7 +1949,9 @@ function computeOfflineRecipe(batch) {
         : 'Ventana de degustación equilibrada.'),
     burr_and_fines: activeGrinderId === 'ode_gen2'
       ? 'Muelas planas 64mm: curva unimodal con finos mínimos. Claridad aromática sobresaliente y acidez brillante.'
-      : 'Muelas cónicas: distribución bimodal con pico de finos. Aporta cuerpo sedoso, dulzor denso y textura envolvente.',
+      : (activeGrinderId === 'df54'
+        ? 'Muelas planas 54mm: curva unimodal equilibrada apta para espresso y filtro. Alta claridad aromática y dulzor limpio.'
+        : 'Muelas cónicas: distribución bimodal con pico de finos. Aporta cuerpo sedoso, dulzor denso y textura envolvente.'),
     extraction_strategy: isEspresso
       ? 'Pre-infusión y rampa de presión controlada para extracción homogénea.'
       : (isPulsar
@@ -1988,6 +2041,31 @@ function resolveMicronsFromTuningInput(data = {}) {
     if (c <= 50) return Math.round(320 + ((c - 14) / 36) * 300);
     if (c <= 68) return Math.round(620 + ((c - 50) / 18) * 160);
     return Math.min(1300, Math.round(780 + ((c - 68) / 28) * 370));
+  }
+  const df54Match = gStr.match(/DF\s*-?\s*54:?\s*(?:Dial\s*)?(\d+(?:\.\d+)?)/i) || (gId.includes('df54') && gStr.match(/(\d+(?:\.\d+)?)/));
+  if (df54Match) {
+    const d = Math.round(parseFloat(df54Match[1]));
+    if (d <= 20) return Math.max(180, Math.round(180 + ((d - 10) / 10) * 140));
+    if (d <= 45) return Math.round(320 + ((d - 20) / 25) * 300);
+    if (d <= 62) return Math.round(620 + ((d - 45) / 17) * 160);
+    return Math.min(1300, Math.round(780 + ((d - 62) / 23) * 370));
+  }
+  const isTimemoreC3Id = gId.includes('timemore_c3') || gId.includes('timemore c3') || gId.includes('timemorec3') || /(?:^|[^a-z0-9])c3(?:$|[^a-z0-9])/.test(gId);
+  const c3Match = gStr.match(/Timemore\s*C3:?\s*(\d+)/i) || (isTimemoreC3Id && gStr.match(/(\d+)/));
+  if (c3Match) {
+    const c = parseInt(c3Match[1], 10);
+    if (c <= 9) return Math.max(180, Math.round(180 + ((c - 7) / 2) * 140));
+    if (c <= 13) return Math.round(320 + ((c - 9) / 4) * 300);
+    if (c <= 17) return Math.round(620 + ((c - 13) / 4) * 160);
+    return Math.min(1300, Math.round(780 + ((c - 17) / 7) * 370));
+  }
+  const c2Match = gStr.match(/Timemore(?:\s*C2)?:?\s*(\d+)/i) || ((gId.includes('timemore') || gId.includes('c2')) && gStr.match(/(\d+)/));
+  if (c2Match) {
+    const c = parseInt(c2Match[1], 10);
+    if (c <= 9) return Math.max(180, Math.round(180 + ((c - 7) / 2) * 140));
+    if (c <= 14) return Math.round(320 + ((c - 9) / 5) * 300);
+    if (c <= 19) return Math.round(620 + ((c - 14) / 5) * 160);
+    return Math.min(1300, Math.round(780 + ((c - 19) / 7) * 370));
   }
 
   if (data.jmax_rot !== undefined || data.jmax_num !== undefined || data.jmax_click !== undefined) {
@@ -2907,10 +2985,12 @@ module.exports = {
   micronsToJMax,
   micronsToKUltra,
   micronsToOdeGen2,
+  micronsToDF54,
   micronsToComandante,
   micronsToFemobook,
   micronsToKingrinder,
   micronsToTimemore,
+  micronsToTimemoreC3,
   micronsToBaratza,
   computeOfflineRecipe,
   computeOfflineTuning,

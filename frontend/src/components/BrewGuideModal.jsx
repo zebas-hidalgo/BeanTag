@@ -300,9 +300,11 @@ export default function BrewGuideModal({
     if (rawId.includes('jmax') || rawId.includes('j-max')) return 'jmax';
     if (rawId.includes('k_ultra') || rawId.includes('k-ultra') || rawId.includes('kultra')) return 'k_ultra';
     if (rawId.includes('ode')) return 'ode_gen2';
+    if (rawId.includes('df54')) return 'df54';
     if (rawId.includes('comandante') || rawId.includes('c40')) return 'comandante';
     if (rawId.includes('kingrinder') || rawId.includes('k6')) return 'kingrinder';
-    if (rawId.includes('timemore') || rawId.includes('c2') || rawId.includes('c3')) return 'timemore';
+    if (rawId.includes('timemore_c3') || rawId.includes('c3')) return 'timemore_c3';
+    if (rawId.includes('timemore') || rawId.includes('c2')) return 'timemore';
     if (rawId.includes('baratza') || rawId.includes('encore') || rawId.includes('esp')) return 'baratza';
     return 'femobook';
   }, [recipe, batch]);
@@ -317,8 +319,10 @@ export default function BrewGuideModal({
       case 'jmax': return '2.4.0';
       case 'k_ultra': return '8.0';
       case 'ode_gen2': return '4.2';
+      case 'df54': return 'Dial 55';
       case 'comandante': return '23 clics';
       case 'kingrinder': return '92 clics (~1.32)';
+      case 'timemore_c3': return '15 clics';
       case 'timemore': return '17 clics';
       case 'baratza': return 'Ajuste 15';
       default: return '68 clics (~1.7 Rot.)';

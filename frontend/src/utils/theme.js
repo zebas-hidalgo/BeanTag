@@ -1,6 +1,8 @@
+export const DEFAULT_THEME = 'aqua';
+
 export const THEME_OPTIONS = [
-  { id: 'auto', label: 'Automático 2027', desc: 'Mineral & Kissa Aqua', swatch: 'linear-gradient(135deg, #F1F5F5 50%, #0A1315 50%)', accent: '#0E747A', mode: 'auto', badge: '2027' },
   { id: 'aqua', label: 'Aqua 27', desc: 'Pantone 2027 · Mineral', swatch: '#85CED1', accent: '#0F6B70', mode: 'light', badge: '2027' },
+  { id: 'auto', label: 'Automático 2027', desc: 'Mineral & Kissa Aqua', swatch: 'linear-gradient(135deg, #F1F5F5 50%, #0A1315 50%)', accent: '#0E747A', mode: 'auto', badge: '2027' },
   { id: 'light', label: 'Crema', desc: 'Claro cálido', swatch: '#FAF9F7', accent: '#8E5226', mode: 'light' },
   { id: 'terracotta', label: 'Terracota', desc: 'Arcilla artesanal', swatch: '#FAF4EE', accent: '#B84A2E', mode: 'light' },
   { id: 'matcha', label: 'Matcha Uji', desc: 'Claro ceremonial', swatch: '#F7FAF6', accent: '#2D6A4F', mode: 'light' },
@@ -23,5 +25,5 @@ export const THEME_OPTIONS = [
 const VALID_THEMES = new Set(THEME_OPTIONS.map((t) => t.id));
 
 export function normalizeTheme(value) {
-  return VALID_THEMES.has(value) ? value : 'auto';
+  return VALID_THEMES.has(value) ? value : DEFAULT_THEME;
 }

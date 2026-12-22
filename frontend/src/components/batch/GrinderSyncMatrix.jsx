@@ -23,6 +23,8 @@ export default function GrinderSyncMatrix({
   setKUltraDial,
   odeDial,
   setOdeDial,
+  df54Dial,
+  setDf54Dial,
   comandanteClicks,
   setComandanteClicks,
   femobookClicks,
@@ -31,6 +33,8 @@ export default function GrinderSyncMatrix({
   setKingrinderClicks,
   timemoreClicks,
   setTimemoreClicks,
+  timemoreC3Clicks,
+  setTimemoreC3Clicks,
   baratzaStep,
   setBaratzaStep,
   updateManualGrinder,
@@ -40,13 +44,16 @@ export default function GrinderSyncMatrix({
   const activeGrinderMeta = getGrinderConfig(grinderType) || GRINDERS[0];
   const safeKUltra = Number.isFinite(parseFloat(kUltraDial)) ? parseFloat(kUltraDial) : 6.0;
   const safeOde = Number.isFinite(parseFloat(odeDial)) ? parseFloat(odeDial) : 4.0;
+  const safeDf54 = Number.isFinite(parseFloat(df54Dial)) ? Math.round(parseFloat(df54Dial)) : 55;
   const safeFemobook = Number.isFinite(Number(femobookClicks)) ? Number(femobookClicks) : 30;
+  const safeTimemore = Number.isFinite(parseFloat(timemoreClicks)) ? Math.round(parseFloat(timemoreClicks)) : 17;
+  const safeTimemoreC3 = Number.isFinite(parseFloat(timemoreC3Clicks)) ? Math.round(parseFloat(timemoreC3Clicks)) : 15;
 
   return (
     <div className="barista-card" style={{ marginBottom: '16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
         <h3 className="bt-section-title" style={{ margin: 0 }}>
-          {['ode_gen2', 'baratza'].includes(activeGrinderMeta.id)
+          {['ode_gen2', 'baratza', 'df54'].includes(activeGrinderMeta.id)
             ? <ElectricGrinderIcon size={16} />
             : <HandGrinderIcon size={16} />}
           <span>Molienda</span>
@@ -117,6 +124,17 @@ export default function GrinderSyncMatrix({
           </div>
         )}
 
+        {/* 4. DF54 */}
+        {grinderType === 'df54' && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <span className="barista-metric-val" style={{ fontSize: '24px' }}>Dial {safeDf54}</span>
+            <div className="bt-stepper-pill is-inline">
+              <button type="button" aria-label="Menos 1 punto de dial" onClick={() => { const v = Math.max(5, safeDf54 - 1); setDf54Dial(v); updateManualGrinder('df54', v); }}>−</button>
+              <button type="button" aria-label="Más 1 punto de dial" onClick={() => { const v = Math.min(90, safeDf54 + 1); setDf54Dial(v); updateManualGrinder('df54', v); }}>+</button>
+            </div>
+          </div>
+        )}
+
         {/* 4. Comandante */}
         {grinderType === 'comandante' && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
@@ -156,13 +174,24 @@ export default function GrinderSyncMatrix({
           </div>
         )}
 
-        {/* 7. Timemore */}
+        {/* 7. Timemore C2 */}
         {grinderType === 'timemore' && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-            <span className="barista-metric-val" style={{ fontSize: '24px' }}>{timemoreClicks} clics</span>
+            <span className="barista-metric-val" style={{ fontSize: '24px' }}>{safeTimemore} clics</span>
             <div className="bt-stepper-pill is-inline">
-              <button type="button" aria-label="Menos 1 clic" onClick={() => { const v = Math.max(5, timemoreClicks - 1); setTimemoreClicks(v); updateManualGrinder('timemore', v); }}>−</button>
-              <button type="button" aria-label="Más 1 clic" onClick={() => { const v = Math.min(36, timemoreClicks + 1); setTimemoreClicks(v); updateManualGrinder('timemore', v); }}>+</button>
+              <button type="button" aria-label="Menos 1 clic" onClick={() => { const v = Math.max(6, safeTimemore - 1); setTimemoreClicks(v); updateManualGrinder('timemore', v); }}>−</button>
+              <button type="button" aria-label="Más 1 clic" onClick={() => { const v = Math.min(36, safeTimemore + 1); setTimemoreClicks(v); updateManualGrinder('timemore', v); }}>+</button>
+            </div>
+          </div>
+        )}
+
+        {/* 8. Timemore C3 */}
+        {grinderType === 'timemore_c3' && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <span className="barista-metric-val" style={{ fontSize: '24px' }}>{safeTimemoreC3} clics</span>
+            <div className="bt-stepper-pill is-inline">
+              <button type="button" aria-label="Menos 1 clic" onClick={() => { const v = Math.max(6, safeTimemoreC3 - 1); setTimemoreC3Clicks(v); updateManualGrinder('timemore_c3', v); }}>−</button>
+              <button type="button" aria-label="Más 1 clic" onClick={() => { const v = Math.min(30, safeTimemoreC3 + 1); setTimemoreC3Clicks(v); updateManualGrinder('timemore_c3', v); }}>+</button>
             </div>
           </div>
         )}

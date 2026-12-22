@@ -8,37 +8,39 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces (2027 Mineral Paper & Aqua Splash default) */
-  --bg: #F1F5F5;
-  --surface: #FAFDFD;
+  /* Surfaces (Aqua 2027 · PANTONE 14-4812 Aqua Splash #85CED1 default) */
+  --bg: #EBF5F5;
+  --surface: #F7FCFC;
   --raised: #FFFFFF;
-  --fill: rgba(11, 28, 31, 0.055);
-  --fill-strong: rgba(11, 28, 31, 0.10);
-  --fill-solid: #E6F0F1;
-  --glass: rgba(250, 253, 253, 0.82);
-  --glass-strong: rgba(250, 253, 253, 0.96);
+  --fill: rgba(13, 32, 34, 0.055);
+  --fill-strong: rgba(13, 32, 34, 0.10);
+  --fill-solid: #E1F1F2;
+  --glass: rgba(247, 252, 252, 0.82);
+  --glass-strong: rgba(247, 252, 252, 0.96);
   --glass-edge: rgba(133, 206, 209, 0.38);
 
   /* Ink */
-  --ink: #0C1F22;
-  --ink-2: #2E484C;
-  --ink-muted: #516C70;
-  --ink-disabled: #8FA7AB;
-  --line: rgba(12, 31, 34, 0.09);
-  --line-strong: rgba(12, 31, 34, 0.20);
+  --ink: #0D2022;
+  --ink-2: #2B4548;
+  --ink-muted: #4C696D;
+  --ink-disabled: #8EA8AC;
+  --line: rgba(13, 32, 34, 0.10);
+  --line-strong: rgba(13, 32, 34, 0.22);
 
   /* Action & accent */
-  --action: #0C1F22;
+  --action: #0D2022;
   --on-action: #F7FCFC;
-  --accent: #0E747A;           /* Pantone 2027 mineral teal — links, active states, icons */
-  --accent-strong: #09565B;
-  --accent-bg: rgba(133, 206, 209, 0.22);
-  --accent-text: #0A595E;
-  --accent-line: rgba(14, 116, 122, 0.34);
-  --accent-glow: rgba(133, 206, 209, 0.36);
+  --accent: #0F6B70;           /* Pantone 2027 mineral teal — links, active states, icons */
+  --accent-strong: #0A4F54;
+  --accent-bg: rgba(133, 206, 209, 0.28);
+  --accent-text: #0B565B;
+  --accent-line: rgba(15, 107, 112, 0.36);
+  --accent-glow: rgba(133, 206, 209, 0.42);
   --on-accent: #FFFFFF;
   --brand: #C84B31;            /* refined warm terracotta — logo & Tago mark */
-  --focus: #0E747A;
+  --focus: #0F6B70;
+  --pantone-2027: #85CED1;
+  --on-pantone-2027: #0D2022;
 
   /* Roast scale — batch color comes from data */
   --roast-light: #C98A3E;
@@ -50,7 +52,7 @@
   --ok: #1F7A4D;   --ok-bg: #E3F1E8;   --ok-text: #155C39;
   --warn: #A15C00; --warn-bg: #FBEBD3; --warn-text: #7A4500;
   --bad: #B42318;  --bad-bg: #FBE4E1;  --bad-text: #8F1C13;
-  --cryo: #0369A1; --cryo-bg: #E0F0FA; --cryo-text: #075985;
+  --cryo: #1D4ED8; --cryo-bg: rgba(29, 78, 216, 0.11); --cryo-text: #1E40AF;
 
   /* NextLevel Pulsar Mini valve phases (always paired with text) */
   --valve-closed: #EF4444; --valve-closed-bg: #FEE2E2; --valve-closed-text: #991B1B;
@@ -117,10 +119,9 @@
   --brand: #C23B22; --focus: #8E5226;
 }
 
-/* ── Kissa Aqua 2027 (auto dark) — system dark only when user chose auto or unset ── */
+/* ── Kissa Aqua 2027 (auto dark) — system dark only when user chose auto ── */
 @media (prefers-color-scheme: dark) {
-  :root[data-theme="auto"],
-  :root:not([data-theme]) {
+  :root[data-theme="auto"] {
     color-scheme: dark;
     --bg: #0A1315; --surface: #111F22; --raised: #182B2F;
     --fill: rgba(133, 206, 209, 0.08); --fill-strong: rgba(133, 206, 209, 0.14); --fill-solid: #162428;

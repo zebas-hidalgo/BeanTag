@@ -2245,8 +2245,8 @@ const sendManifest = (req, res) => {
     start_url: '/beantag/',
     scope: '/beantag/',
     display: 'standalone',
-    background_color: '#EEECE8',
-    theme_color: '#EEECE8',
+    background_color: '#EBF5F5',
+    theme_color: '#EBF5F5',
     icons: [
       { src: 'logo-192.png', type: 'image/png', sizes: '192x192', purpose: 'any maskable' },
       { src: 'logo-512.png', type: 'image/png', sizes: '512x512', purpose: 'any maskable' },
@@ -2382,7 +2382,7 @@ function recordProviderFailure(name, err) {
 function buildRecipeCacheKey(userId, params) {
   const d = params.days_since_roast;
   const daysBucket = d === null || d === undefined ? 'none' : (d < 7 ? 'fresh' : d <= 28 ? 'peak' : d <= 45 ? 'mature' : 'aged');
-  const burrFamily = params.grinder === 'ode_gen2' ? 'flat' : 'conical';
+  const burrFamily = (params.grinder === 'ode_gen2' || params.grinder === 'df54') ? 'flat' : 'conical';
   const recents = Array.isArray(params.recent_brews)
     ? params.recent_brews.map(r => `${r.method || ''}|${r.grind || ''}|${r.sensory_extraction || ''}|${r.brew_time || ''}`).join(';')
     : '';
