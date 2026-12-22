@@ -13,11 +13,12 @@
  * Every sticker is measured first (nothing drawn) at decreasing density levels; the first level
  * whose content fits the card is drawn. Never an ellipsis: words wrap, then sizes step down.
  *
- * Styles: kissa (Kissa), ceramica (Cerámica), botanico (Botánico), etiqueta (Etiqueta),
- *         origen (Origen), stretch (Tipográfica), zine (Collage), lata (Lata).
+ * Styles: kissa (Kissa), etiqueta (Etiqueta), origen (Origen), stretch (Tipográfica), zine (Collage),
+ *         aqua27 (Aqua 27), sabor (Sabor), proporcion (Proporción), prensa (Prensa).
  */
+import { noteFields, paintPress, paintProportion, PRENSA, PROPORCION } from './cards2027';
 
-export const STICKER_STYLES = ['stretch', 'zine', 'lata', 'etiqueta', 'origen', 'kissa', 'ceramica', 'botanico', 'aqua27'];
+export const STICKER_STYLES = ['stretch', 'zine', 'etiqueta', 'origen', 'kissa', 'aqua27', 'sabor', 'proporcion', 'prensa'];
 export const STICKER_SIZES = { horizontal: { w: 1280, h: 720 }, vertical: { w: 960, h: 1280 } };
 
 const SPEC = {
@@ -52,11 +53,6 @@ const THEMES = {
     title: { family: SERIF, weight: 700, lh: 1.04 },
     value: { family: MONO, weight: 500 }, notes: 'hand', sca: 'stamp', mark: [CEREZA, '#FBF8F1']
   },
-  lata: {
-    card: '#2F6B3F', ink: '#FFF6E6', muted: '#CFE3D3', accent: '#FF6A1A', rule: 'rgba(255,246,230,0.28)',
-    title: { family: SANS, weight: 900, upper: true, lh: 0.96 },
-    value: { family: SANS, weight: 700 }, notes: 'caps', sca: 'band', mark: ['#FFF6E6', '#2F6B3F']
-  },
   etiqueta: {
     card: '#FBFAF8', ink: '#1B1411', muted: '#5C554D', accent: CEREZA, rule: '#D6CFC4',
     title: { family: DISPLAY, weight: 700, lh: 1.0 },
@@ -72,20 +68,25 @@ const THEMES = {
     title: { family: SERIF, weight: 700, lh: 1.04 },
     value: { family: MONO, weight: 600 }, notes: 'chips', chipBg: 'rgba(226,169,111,0.14)', sca: 'top', mark: ['#E2A96F', '#151210']
   },
-  ceramica: {
-    card: '#F7F0E6', ink: '#261812', muted: '#6E5648', accent: '#B84A2E', rule: 'rgba(184,74,46,0.22)',
-    title: { family: SERIF, weight: 700, lh: 1.03 },
-    value: { family: SANS, weight: 600 }, notes: 'chips', chipBg: '#EDE1D2', sca: 'top', mark: ['#B84A2E', '#F7F0E6']
-  },
-  botanico: {
-    card: '#EEF4EE', ink: '#15241B', muted: '#4A6354', accent: '#23533C', rule: 'rgba(35,83,60,0.20)',
-    title: { family: DISPLAY, weight: 700, lh: 1.0 },
-    value: { family: MONO, weight: 600 }, notes: 'chips', chipBg: '#DDEADF', sca: 'top', mark: ['#23533C', '#EEF4EE']
-  },
   aqua27: {
     card: '#EDF5F5', ink: '#0C1F22', muted: '#3B585C', accent: '#0E6268', rule: 'rgba(14,98,104,0.22)',
     title: { family: DISPLAY, weight: 700, lh: 1.0 },
     value: { family: MONO, weight: 600 }, notes: 'chips', chipBg: '#D3ECEE', sca: 'top', mark: [CEREZA, '#EDF5F5']
+  },
+  sabor: {
+    card: '#FCF8F0', ink: '#1B1411', muted: '#5C5148', accent: '#1B1411', rule: 'rgba(27,20,17,0.16)',
+    title: { family: DISPLAY, weight: 700, lh: 1.0 },
+    value: { family: SANS, weight: 700 }, notes: 'chips', chipBg: '#EFE6D8', sca: 'top', mark: [CEREZA, '#FCF8F0']
+  },
+  proporcion: {
+    card: PROPORCION.bg, ink: PROPORCION.ink, muted: PROPORCION.muted, accent: '#FFB98F', rule: 'rgba(255,255,255,0.28)',
+    title: { family: SANS, weight: 800, lh: 1.02 },
+    value: { family: SANS, weight: 700 }, notes: 'chips', chipBg: 'rgba(255,255,255,0.16)', sca: 'top', mark: [PROPORCION.coffee, PROPORCION.bg]
+  },
+  prensa: {
+    card: PRENSA.paper, ink: PRENSA.ink, muted: PRENSA.muted, accent: PRENSA.ink, rule: 'rgba(16,61,48,0.3)',
+    title: { family: SANS, weight: 900, upper: true, lh: 0.94, offset: PRENSA.pink },
+    value: { family: SANS, weight: 800 }, notes: 'caps', sca: 'top', mark: [PRENSA.ink, PRENSA.paper]
   }
 };
 
@@ -153,11 +154,13 @@ function wrap(ctx, text, maxW) {
 function fit(ctx, text, { maxW, maxLines = 2, maxH = Infinity, max, min, weight, family, style = '', lh = 1.15, upper = false }) {
   const safeMaxW = Math.max(40, maxW);
   const str = upper ? String(text || '').toUpperCase() : String(text || '');
+  // Shrink before splitting a word: only the floor size may break one
+  const words = str.split(/[ \t\n]+/).filter(Boolean);
   max = Math.max(min, Math.round(max));
   for (let s = max; s >= min; s -= 2) {
     font(ctx, weight, s, family, style);
     const ls = wrap(ctx, str, safeMaxW);
-    if (ls.length <= maxLines && ls.every((l) => ctx.measureText(l).width <= safeMaxW) && ls.length * s * lh <= maxH) {
+    if (words.every((w) => ctx.measureText(w).width <= safeMaxW) && ls.length <= maxLines && ls.every((l) => ctx.measureText(l).width <= safeMaxW) && ls.length * s * lh <= maxH) {
       return { size: s, lines: ls, lineH: Math.round(s * lh), height: Math.round(ls.length * s * lh), ok: true };
     }
   }
@@ -179,13 +182,14 @@ function oneLine(ctx, text, maxW, size, color, x, y, align = 'left', track = 2) 
   let drawSize = size;
   font(ctx, 500, drawSize, MONO);
   spaced(ctx, track);
-  while (words.length > 1 && ctx.measureText(words.join(' ')).width > maxW) words = words.slice(0, -1);
-  let str = words.join(' ').replace(/[·—,-]$/, '').trim();
+  // Shrink first, then drop whole words: a roaster cut to "CAFÉ" says nothing
   const minSize = Math.max(22, Math.round(size * 0.65));
-  while (drawSize > minSize && ctx.measureText(str).width > maxW) {
+  while (drawSize > minSize && ctx.measureText(words.join(' ')).width > maxW) {
     drawSize -= 2;
     font(ctx, 500, drawSize, MONO);
   }
+  while (words.length > 1 && ctx.measureText(words.join(' ')).width > maxW) words = words.slice(0, -1);
+  let str = words.join(' ').replace(/[·—,-]$/, '').trim();
   if (ctx.measureText(str).width > maxW) {
     while (str.length > 1 && ctx.measureText(`${str}…`).width > maxW) str = str.slice(0, -1);
     str = `${str.trimEnd()}…`;
@@ -316,7 +320,7 @@ function shape(ctx, style, d, sp, W, H, vertical, transparent = false) {
     if (style === 'origen') {
       ctx.save();
       const rnd = seeded(`${d.name}${d.origin}`);
-      const sx = vertical ? x + w * 0.72 : x + w * 0.8, sy = vertical ? y + 170 : y + h * 0.42;
+      const sx = vertical ? x + w * 0.72 : x + w * 0.48, sy = vertical ? y + 170 : y + h * 0.27;
       const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
       ctx.strokeStyle = 'rgba(255, 253, 249, 0.22)'; ctx.lineWidth = 2.2;
       for (let k = 0; k < 12; k++) {
@@ -358,33 +362,6 @@ function shape(ctx, style, d, sp, W, H, vertical, transparent = false) {
     return { x: x + p, y: y + p + 8, w: w - 2 * p, h: h - 2 * p - 8 };
   }
 
-  if (style === 'lata') {
-    const band = vertical ? 92 : 80;
-    shadowed(ctx, () => { ctx.fillStyle = th.card; rr(ctx, x, y, w, h, 32); ctx.fill(); });
-    ctx.save();
-    rr(ctx, x, y, w, h, 32); ctx.clip();
-    ctx.fillStyle = th.accent; ctx.fillRect(x, y, w, band);
-    ctx.fillStyle = th.ink; ctx.fillRect(x, y + band + 8, w, 6);
-    ctx.fillStyle = th.accent; ctx.fillRect(x, y + h - 18, w, 18);
-    ctx.restore();
-    // band text: roaster left, SCA (or roast) right — dark ink on orange (contrast ≈ 6:1)
-    const right = d.sca ? `SCA ${d.sca}` : roastOf(d).word;
-    font(ctx, 800, sp.label, SANS); spaced(ctx, 2);
-    const rw = ctx.measureText(right.toUpperCase()).width;
-    spaced(ctx, 0);
-    ctx.save();
-    font(ctx, 800, sp.label, SANS); spaced(ctx, 2);
-    ctx.fillStyle = '#12301C'; ctx.textAlign = 'right';
-    ctx.fillText(right.toUpperCase(), x + w - p, y + band / 2 + sp.label * 0.36);
-    ctx.restore();
-    let words = String(d.roaster || 'Café de especialidad').toUpperCase().split(/\s+/);
-    font(ctx, 800, sp.label, SANS); spaced(ctx, 2);
-    while (words.length > 1 && ctx.measureText(words.join(' ')).width > w - 2 * p - rw - 40) words = words.slice(0, -1);
-    ctx.fillStyle = '#12301C'; ctx.fillText(words.join(' '), x + p, y + band / 2 + sp.label * 0.36);
-    spaced(ctx, 0);
-    return { x: x + p, y: y + band + 14 + 40, w: w - 2 * p, h: h - band - 14 - 40 - 18 - 40 };
-  }
-
   if (style === 'etiqueta') {
     const roast = roastOf(d);
     const cut = vertical ? 110 : 90;
@@ -416,7 +393,7 @@ function shape(ctx, style, d, sp, W, H, vertical, transparent = false) {
       : { x: x + strip + 52, y: y + p, w: w - strip - 52 - p, h: h - 2 * p };
   }
 
-  // stretch, origen, kissa, ceramica, botanico: rounded card
+  // stretch, origen, kissa, aqua27: rounded card
   shadowed(ctx, () => { ctx.fillStyle = th.card; rr(ctx, x, y, w, h, 40); ctx.fill(); });
   if (style === 'kissa') {
     ctx.save(); rr(ctx, x, y, w, h, 40); ctx.clip();
@@ -428,27 +405,6 @@ function shape(ctx, style, d, sp, W, H, vertical, transparent = false) {
     rr(ctx, x + 22, y + 22, w - 44, h - 44, 24); ctx.stroke();
     ctx.restore();
     return { x: x + p + 12, y: y + p + 10, w: w - 2 * (p + 12), h: h - 2 * (p + 10) };
-  }
-  if (style === 'ceramica') {
-    ctx.save(); rr(ctx, x, y, w, h, 40); ctx.clip();
-    const g = ctx.createRadialGradient(x + w * 0.18, y + h * 0.14, 16, x + w * 0.18, y + h * 0.14, Math.max(w, h) * 0.6);
-    g.addColorStop(0, 'rgba(184, 74, 46, 0.11)');
-    g.addColorStop(1, 'rgba(184, 74, 46, 0)');
-    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = 'rgba(184, 74, 46, 0.25)'; ctx.lineWidth = 2;
-    rr(ctx, x + 20, y + 20, w - 40, h - 40, 26); ctx.stroke();
-    ctx.restore();
-    return { x: x + p + 10, y: y + p + 8, w: w - 2 * (p + 10), h: h - 2 * (p + 8) };
-  }
-  if (style === 'botanico') {
-    ctx.save(); rr(ctx, x, y, w, h, 40); ctx.clip();
-    const g = ctx.createRadialGradient(x + w * 0.86, y + h * 0.85, 20, x + w * 0.86, y + h * 0.85, Math.max(w, h) * 0.62);
-    g.addColorStop(0, 'rgba(35, 83, 60, 0.13)');
-    g.addColorStop(1, 'rgba(35, 83, 60, 0)');
-    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = '#23533C'; ctx.fillRect(x, y, w, 14);
-    ctx.restore();
-    return { x: x + p, y: y + p + 12, w: w - 2 * p, h: h - 2 * p - 12 };
   }
   if (style === 'aqua27') {
     ctx.save(); rr(ctx, x, y, w, h, 40); ctx.clip();
@@ -463,7 +419,7 @@ function shape(ctx, style, d, sp, W, H, vertical, transparent = false) {
   if (style === 'origen') {
     ctx.save(); rr(ctx, x, y, w, h, 40); ctx.clip();
     const rnd = seeded(`${d.name}${d.origin}`);
-    const sx = vertical ? x + w * 0.72 : x + w * 0.8, sy = vertical ? y + 170 : y + h * 0.42;
+    const sx = vertical ? x + w * 0.72 : x + w * 0.48, sy = vertical ? y + 170 : y + h * 0.27;
     const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
     ctx.strokeStyle = 'rgba(120,96,64,0.22)'; ctx.lineWidth = 2.2;
     for (let k = 0; k < 16; k++) {
@@ -512,7 +468,9 @@ function facts(ctx, th, sp, list, x, y, w, cols, k, rule) {
   let ok = true;
   for (let r = 0; r * cols < list.length; r++) {
     const row = list.slice(r * cols, r * cols + cols);
-    const fits = row.map((c) => fit(ctx, c.v, { maxW: colW, maxLines: 2, max: sp.vMax * k, min: minSize, weight: th.value.weight, family: th.value.family, lh: 1.1 }));
+    // A value on one line reads faster than a bigger one broken in two
+    const oneLiners = row.map((c) => fit(ctx, c.v, { maxW: colW, maxLines: 1, max: sp.vMax * k, min: Math.min(minSize, sp.label), weight: th.value.weight, family: th.value.family, lh: 1.1 }));
+    const fits = oneLiners.every((f) => f.ok) ? oneLiners : row.map((c) => fit(ctx, c.v, { maxW: colW, maxLines: 2, max: sp.vMax * k, min: minSize, weight: th.value.weight, family: th.value.family, lh: 1.1 }));
     if (fits.some((f) => !f.ok)) ok = false;
     const size = Math.min(...fits.map((f) => f.size));
     const sized = row.map((c) => {
@@ -671,14 +629,11 @@ function layoutVertical(ctx, style, d, inc, sp, r, lv, transparent = false) {
   const notesMaxY = bottomBrand - brandH - sp.gap;
 
   // top label + SCA
-  const isBandHidden = transparent && th.sca === 'band';
-  const scaTop = (th.sca === 'top' || isBandHidden) && d.sca;
+  const scaTop = th.sca === 'top' && d.sca;
   if (style === 'origen') {
     oneLine(ctx, inc ? topOf(d, inc) : `Origen · ${first(d.origin) || '—'}`, scaTop ? r.w - 300 : r.w, sp.label, th.muted, r.x, y);
-  } else if (style !== 'lata' || transparent) {
-    oneLine(ctx, topOf(d, inc), scaTop ? r.w - 300 : th.sca === 'stamp' && d.sca ? r.w - sp.label * 4.8 : r.w, sp.label, th.muted, r.x, y);
   } else {
-    oneLine(ctx, inc ? (d.method || 'Mi receta') : `Tueste ${roastOf(d).word}`, r.w, sp.label, th.muted, r.x, y);
+    oneLine(ctx, topOf(d, inc), scaTop ? r.w - 300 : th.sca === 'stamp' && d.sca ? r.w - sp.label * 4.8 : r.w, sp.label, th.muted, r.x, y);
   }
   if (scaTop) oneLine(ctx, `SCA ${d.sca}`, 280, sp.label, th.accent, r.x + r.w, y, 'right');
   const sr = Math.round(sp.label * 2.15);
@@ -733,10 +688,8 @@ function layoutHorizontal(ctx, style, d, inc, sp, r, lv, transparent = false) {
 
   // left column: label, (altitude), title, place, notes, brand
   let y = r.y;
-  const isBandHidden = transparent && th.sca === 'band';
-  const scaTop = (th.sca === 'top' || isBandHidden) && d.sca;
+  const scaTop = th.sca === 'top' && d.sca;
   if (style === 'origen') oneLine(ctx, inc ? topOf(d, inc) : `Origen · ${first(d.origin) || '—'}`, leftW, sp.label, th.muted, r.x, y);
-  else if (style === 'lata' && !transparent) oneLine(ctx, inc ? (d.method || 'Mi receta') : `Tueste ${roastOf(d).word}`, leftW, sp.label, th.muted, r.x, y);
   else oneLine(ctx, topOf(d, inc), th.sca === 'stamp' && d.sca ? leftW - sp.label * 4.4 : leftW, sp.label, th.muted, r.x, y);
   y += sp.label + sp.gap - 4;
 
@@ -783,6 +736,81 @@ function layoutHorizontal(ctx, style, d, inc, sp, r, lv, transparent = false) {
 }
 
 // ---------------------------------------------------------------------------
+// 2027 styles: a picture made from the coffee's data beside a compact text block
+// ---------------------------------------------------------------------------
+const ART_STYLES = ['sabor', 'proporcion', 'prensa'];
+
+function drawArtCard(ctx, style, d, inc, spec, W, H, vertical, lv) {
+  const sp = vertical ? spec : { ...spec, gap: Math.round(spec.gap * 0.6) };
+  const th = THEMES[style];
+  const x = sp.margin, y = sp.margin, w = W - 2 * x, h = H - 2 * y, p = sp.pad;
+  shadowed(ctx, () => { ctx.fillStyle = th.card; rr(ctx, x, y, w, h, 40); ctx.fill(); });
+  ctx.save();
+  rr(ctx, x, y, w, h, 40);
+  ctx.clip();
+
+  let r; // text block
+  if (style === 'sabor') {
+    const fields = noteFields(d, roastOf(d).word);
+    const box = vertical ? { x, y: y + h - 400, w, h: 400 } : { x: x + w - 440, y, w: 440, h };
+    const fh = box.h / fields.length;
+    fields.forEach((f, i) => {
+      ctx.fillStyle = f.bg; ctx.fillRect(box.x, box.y + i * fh, box.w, fh + 1);
+      const nf = fit(ctx, f.text, { maxW: box.w - 72, maxLines: 2, maxH: fh - 24, max: vertical ? 104 : 88, min: 40, weight: 800, family: DISPLAY, lh: 1.0 });
+      ctx.fillStyle = f.ink; font(ctx, 800, nf.size, DISPLAY); spaced(ctx, -1.5);
+      draw(ctx, nf, box.x + (vertical ? p : 36), box.y + i * fh + Math.round((fh - nf.height) / 2)); spaced(ctx, 0);
+    });
+    r = vertical ? { x: x + p, y: y + p, w: w - 2 * p, h: h - box.h - p - 40 } : { x: x + p, y: y + p, w: w - box.w - p - 44, h: h - 2 * p };
+  } else if (style === 'proporcion') {
+    const R = vertical ? Math.round(236 * Math.max(0.8, lv.k)) : 214;
+    const cx = vertical ? W / 2 : x + 40 + R, cy = vertical ? y + 44 + R : H / 2;
+    paintProportion(ctx, cx, cy, R, d, inc, roastOf(d).word);
+    const left = cx + R + 48;
+    r = vertical ? { x: x + p, y: cy + R + 36, w: w - 2 * p, h: y + h - p - (cy + R + 36) } : { x: left, y: y + p, w: x + w - p - left, h: h - 2 * p };
+  } else {
+    const box = vertical ? { x: x + w * 0.22, y: y + h - 400, w: w * 0.9, h: 430 } : { x: x + w - 400, y: y - 10, w: 470, h: h + 20 };
+    paintPress(ctx, box.x, box.y, box.w, box.h, seeded(d.name));
+    r = vertical ? { x: x + p, y: y + p, w: w - 2 * p, h: h - 400 - p } : { x: x + p, y: y + p, w: w - 400 - p - 16, h: h - 2 * p };
+  }
+  ctx.restore();
+
+  let ty = r.y;
+  brand(ctx, th, sp, r.x, ty + Math.round(sp.foot * 0.86));
+  if (d.sca) oneLine(ctx, `SCA ${d.sca}`, r.w - sp.foot * 5.4, sp.label, th.accent, r.x + r.w, ty, 'right');
+  ty += sp.foot + sp.gap;
+
+  const tf = fit(ctx, d.name, { maxW: r.w, maxLines: 3, maxH: (vertical ? 300 : 210) * lv.k, max: sp.tMax * lv.k, min: sp.tMin * 0.7, weight: th.title.weight, family: th.title.family, lh: th.title.lh, upper: th.title.upper });
+  if (th.title.offset) drawTitle(ctx, { ...th, ink: th.title.offset }, tf, r.x + 5, ty + 5);
+  ty += drawTitle(ctx, th, tf, r.x, ty) + 14;
+
+  const place = placeOf(d, inc);
+  if (lv.place && place) {
+    const pf = fit(ctx, place, { maxW: r.w, maxLines: 1, max: sp.body, min: sp.label - 4, weight: 500, family: SANS, lh: 1.2 });
+    ctx.fillStyle = th.muted; font(ctx, 500, pf.size, SANS);
+    ty += draw(ctx, pf, r.x, ty);
+  }
+  ty += sp.gap;
+  const fr = facts(ctx, th, sp, factsOf(d, inc, true, style), r.x, ty, r.w, 2, lv.k, false);
+  ty += fr.height;
+
+  // Sabor already paints the notes; the other two close with one line of them
+  const tags = style === 'sabor' ? [] : (d.tags || []).map(cap).filter(Boolean).slice(0, 3);
+  let notesOk = true;
+  if (tags.length) {
+    ty += sp.gap + 4;
+    // As many notes as fit on one readable line
+    const size = Math.min(sp.body, 34);
+    font(ctx, 700, size, SANS);
+    while (tags.length > 1 && ctx.measureText(tags.join(', ')).width > r.w) tags.pop();
+    const nf = fit(ctx, tags.join(', '), { maxW: r.w, maxLines: 1, max: size, min: 26, weight: 700, family: SANS, lh: 1.15 });
+    ctx.fillStyle = th.accent; font(ctx, 700, nf.size, SANS);
+    ty += draw(ctx, nf, r.x, ty);
+    notesOk = nf.ok;
+  }
+  return { fits: tf.ok && fr.ok && notesOk && ty <= r.y + r.h };
+}
+
+// ---------------------------------------------------------------------------
 export function drawSticker(ctx, style, d, incRecipe, orientation, width, height, transparent = false) {
   const st = STICKER_STYLES.includes(style) ? style : 'stretch';
   const vertical = orientation === 'vertical';
@@ -791,6 +819,15 @@ export function drawSticker(ctx, style, d, incRecipe, orientation, width, height
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.clearRect(0, 0, width, height);
+
+  if (ART_STYLES.includes(st) && !transparent) {
+    const level = LEVELS.find((lv) => drawArtCard(measuring(ctx), st, d, incRecipe, sp, width, height, vertical, lv).fits) || LEVELS[LEVELS.length - 1];
+    ctx.save();
+    drawArtCard(ctx, st, d, incRecipe, sp, width, height, vertical, level);
+    spaced(ctx, 0);
+    ctx.restore();
+    return;
+  }
 
   let level = LEVELS[LEVELS.length - 1];
   for (const lv of LEVELS) {

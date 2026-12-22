@@ -196,12 +196,12 @@ export function getScaCategory(tagLabel) {
   }
 
   // 2. Té / Hierbas (Té negro, Té verde, Hierba, Menta, Romero, etc.)
-  if (text.includes('té') || text.includes('te ') || text.includes('hierba') || text.includes('heno') || text.includes('menta') || text.includes('romero') || text.includes('eucalipto') || text.includes('salvia') || text.includes('lúpulo') || text.includes('lupulo')) {
+  if (/(^|[\s/])t[eé]s?($|[\s/])/.test(text) || text.includes('hierba') || text.includes('heno') || text.includes('menta') || text.includes('romero') || text.includes('eucalipto') || text.includes('salvia') || text.includes('lúpulo') || text.includes('lupulo')) {
     return 'herbal';
   }
 
   // 3. Bayas / Frutos rojos (Mora, Frambuesa, Arándano, Fresa, Cereza, Grosella)
-  if (text.includes('mora') || text.includes('frambuesa') || text.includes('arándano') || text.includes('arandano') || text.includes('fresa') || text.includes('frutilla') || text.includes('cereza') || text.includes('baya') || text.includes('berry') || text.includes('grosella')) {
+  if (text.includes('frutos rojos') || text.includes('frutos del bosque') || text.includes('mora') || text.includes('frambuesa') || text.includes('arándano') || text.includes('arandano') || text.includes('fresa') || text.includes('frutilla') || text.includes('cereza') || text.includes('baya') || text.includes('berry') || text.includes('grosella')) {
     return 'berries';
   }
 

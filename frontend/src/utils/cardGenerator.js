@@ -1,13 +1,13 @@
 // --- BEANTAG SHARE CARDS ENGINE (2028 collection) ---
 // Every image the app shares is drawn here with one of 8 official styles:
 //   kissa    – Japanese night salon (#151210, gold #E2A96F, serif + mono)
-//   ceramica – artisan linen paper (#F7F0E6, terracotta #B84A2E, double frame)
-//   botanico – ceremonial sage (#EEF4EE, matcha #2D6A4F, clean top bar)
+//   sabor      – one color field per tasting note
+//   proporcion – water and coffee discs drawn to the brew ratio
 //   etiqueta – BeanTag hang-tag on roast-colored ground
 //   origen   – topographic contour lines from farm altitude
 //   stretch  – expressive stretched type on Cloud Dancer
 //   zine     – lo-fi collage: torn paper, tape, stamp, handwriting
-//   lata     – unrolled craft-can label
+//   prensa     – two-ink overprint
 // Story 9:16 layouts live in storyCards.js, menus in trendCards.js,
 // stickers in stickerCards.js; this module extracts truthful data and coordinates exports.
 
@@ -50,13 +50,13 @@ export const DEFAULT_CARD_STYLE = 'etiqueta';
 export const CARD_STYLE_OPTIONS = [
   { id: 'aqua27', label: 'Aqua 27' },
   { id: 'kissa', label: 'Kissa' },
-  { id: 'ceramica', label: 'Cerámica' },
-  { id: 'botanico', label: 'Botánico' },
+  { id: 'sabor', label: 'Sabor' },
+  { id: 'proporcion', label: 'Proporción' },
+  { id: 'prensa', label: 'Prensa' },
   { id: 'etiqueta', label: 'Etiqueta' },
   { id: 'origen', label: 'Origen' },
   { id: 'stretch', label: 'Tipográfica' },
-  { id: 'zine', label: 'Collage' },
-  { id: 'lata', label: 'Lata' }
+  { id: 'zine', label: 'Collage' }
 ];
 
 // Old style ids (saved preferences, old links) map to their closest current style
@@ -67,7 +67,10 @@ const LEGACY_STYLE_MAP = {
   blueprint: 'origen',
   neobrutalist: 'etiqueta',
   kissaten: 'kissa',
-  diner: 'lata',
+  diner: 'prensa',
+  ceramica: 'sabor',
+  botanico: 'proporcion',
+  lata: 'prensa',
   aurora: 'etiqueta',
   hangtag: 'etiqueta'
 };
@@ -82,8 +85,8 @@ export function normalizeCardStyle(tpl) {
   if (/tag|label|brutal|pop|sticker/.test(lower)) return 'etiqueta';
   if (/kissa|tokyo/.test(lower)) return 'kissa';
   if (/washi|paper|vintage|collage/.test(lower)) return 'zine';
-  if (/botanic|matcha/.test(lower)) return 'botanico';
-  if (/can|craft/.test(lower)) return 'lata';
+  if (/botanic|matcha/.test(lower)) return 'proporcion';
+  if (/can|craft/.test(lower)) return 'prensa';
   if (/aqua|2027|pantone/.test(lower)) return 'aqua27';
   return DEFAULT_CARD_STYLE;
 }
@@ -643,7 +646,7 @@ export async function generateWrappedStoryImage(stats = {}, themeId = 'aqua27') 
     ctx.textAlign = 'right';
     ctx.fillStyle = MUTED;
     ctx.fillText(
-      stats.coffeeRouteKm > 0 ? `${Number(stats.coffeeRouteKm).toLocaleString('es-CL')} KM TRAZADOS` : `${mapOrigins.length} ORÍGENES`,
+      stats.coffeeRouteKm > 0 ? `${Number(stats.coffeeRouteKm).toLocaleString('es-CL')} KM TRAZADOS` : `${mapOrigins.length} ${mapOrigins.length === 1 ? 'ORIGEN' : 'ORÍGENES'}`,
       W - M - 26,
       mapPanelY + 34
     );
@@ -1107,7 +1110,7 @@ export async function generateRitualShareCardImage(ritual = {}, themeId = 'aqua2
     const totalMonth = Number(ritual.monthBrews) || Number(ritual.totalBrews) || 0;
     const tiles = [
       { label: 'TAZAS ESTE MES', val: String(totalMonth), sub: `${Number(ritual.totalBrews) || totalMonth} preparaciones totales` },
-      { label: 'MÉTODO FAVORITO', val: String(ritual.favoriteMethod || 'Filtro'), sub: `${Number(ritual.uniqueMethods) || 1} métodos explorados` },
+      { label: 'MÉTODO FAVORITO', val: String(ritual.favoriteMethod || 'Filtro'), sub: Number(ritual.uniqueMethods) > 1 ? `${ritual.uniqueMethods} métodos explorados` : '1 método explorado' },
       { label: 'CAFÉ FAVORITO', val: String(ritual.favoriteCoffee || 'Especialidad'), sub: 'Tu sabor de referencia' }
     ];
 

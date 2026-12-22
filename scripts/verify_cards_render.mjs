@@ -314,7 +314,7 @@ const sampleBatches = [
   { batch_name: 'Chiroso Finca Los Alpes', origin: 'Colombia', process: 'Lavado Frío', remaining_doses: 6, roaster: 'Los Alpes' }
 ];
 
-const STYLES = ['kissa', 'ceramica', 'botanico', 'etiqueta', 'origen', 'stretch', 'zine', 'lata', 'aqua27'];
+const STYLES = ['kissa', 'etiqueta', 'origen', 'stretch', 'zine', 'aqua27', 'sabor', 'proporcion', 'prensa'];
 
 async function verify() {
   const bundleUrl = pathToFileURL(latestBundle.fullPath).href;

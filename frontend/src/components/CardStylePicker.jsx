@@ -8,13 +8,13 @@ const ORIENTATIONS = [
 
 const STYLE_SWATCH = {
   kissa: { bg: '#151210', dot: '#E2A96F' },
-  ceramica: { bg: '#F7F0E6', dot: '#B84A2E' },
-  botanico: { bg: '#EEF4EE', dot: '#23533C' },
+  sabor: { bg: '#CDB9F5', dot: '#FF9A52' },
+  proporcion: { bg: '#2536D9', dot: '#FF7A2F' },
+  prensa: { bg: '#FF7FAE', dot: '#103D30' },
   etiqueta: { bg: '#FBFAF8', dot: '#C23B22' },
   origen: { bg: '#EEE8DC', dot: '#8E5226' },
   stretch: { bg: '#F0EEE9', dot: '#2440E6' },
   zine: { bg: '#FBF8F1', dot: '#B3261E' },
-  lata: { bg: '#2F6B3F', dot: '#FF6A1A' },
   aqua27: { bg: '#85CED1', dot: '#0C1F22' }
 };
 

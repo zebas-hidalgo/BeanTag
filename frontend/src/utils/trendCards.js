@@ -1,25 +1,25 @@
 /**
  * BeanTag 2027/2028 card styles (cellar menus & legacy 4:5 layouts).
- * Supports all 8 official styles:
- *   kissa, ceramica, botanico, etiqueta, origen, stretch, zine, lata
+ * Official styles: kissa, etiqueta, origen, stretch, zine, aqua27, sabor, proporcion, prensa
  * plus legacy styles: squishy, vhs.
  */
 import { getScaCanvasPalette } from './scaIcons';
+import { noteColor, PRENSA, PROPORCION } from './cards2027';
 
-export const TREND_STYLES = ['kissa', 'ceramica', 'botanico', 'etiqueta', 'origen', 'stretch', 'zine', 'lata', 'aqua27'];
+export const TREND_STYLES = ['stretch', 'zine', 'etiqueta', 'origen', 'kissa', 'aqua27', 'sabor', 'proporcion', 'prensa'];
 
 // Minimal theme info used by the story wrapper and by legacy fallbacks
 export const TREND_THEMES = {
   kissa: { bg: '#151210', textSecondary: '#B5A89A', fontMono: '"JetBrains Mono", monospace', legacy: 'kissaten' },
-  ceramica: { bg: '#F7F0E6', textSecondary: '#6E5648', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
-  botanico: { bg: '#EEF4EE', textSecondary: '#4A6354', fontMono: '"JetBrains Mono", monospace', legacy: 'diner' },
   etiqueta: { bg: '#EFEAE2', textSecondary: '#5C554D', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
   origen: { bg: '#EEE8DC', textSecondary: '#5C554D', fontMono: '"JetBrains Mono", monospace', legacy: 'kissaten' },
   squishy: { bg: '#F4EFE8', textSecondary: '#8A84AA', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
   stretch: { bg: '#F0EEE9', textSecondary: '#555555', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
   zine: { bg: '#E9E2D3', textSecondary: '#3B3B3B', fontMono: '"JetBrains Mono", monospace', legacy: 'kissaten' },
   vhs: { bg: '#0E0B14', textSecondary: '#8C84A6', fontMono: '"JetBrains Mono", monospace', legacy: 'blueprint' },
-  lata: { bg: '#2F6B3F', textSecondary: '#FFF6E6', fontMono: '"JetBrains Mono", monospace', legacy: 'diner' },
+  sabor: { bg: '#FCF8F0', textSecondary: '#5C5148', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
+  proporcion: { bg: PROPORCION.bg, textSecondary: PROPORCION.muted, fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
+  prensa: { bg: PRENSA.paper, textSecondary: PRENSA.muted, fontMono: '"JetBrains Mono", monospace', legacy: 'studio' },
   aqua27: { bg: '#EDF5F5', textSecondary: '#3B585C', fontMono: '"JetBrains Mono", monospace', legacy: 'studio' }
 };
 
@@ -562,73 +562,6 @@ const SKINS = {
     }
   },
 
-  // ------------------------------------------------------------------ LATA
-  lata: {
-    text: '#1C3A24', muted: '#5C7A62', accent: '#FF6A1A',
-    page(ctx, w, h) {
-      ctx.fillStyle = '#2F6B3F'; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#FF6A1A'; ctx.fillRect(0, 0, w, 130); ctx.fillRect(0, h - 100, w, 100);
-      ctx.fillStyle = '#FFF6E6'; ctx.fillRect(0, 130, w, 18);
-    },
-    shape(ctx, x, y, w, h) {
-      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
-      ctx.fillStyle = '#FFF6E6'; rr(ctx, x - 10, y - 10, w + 20, h + 20, 34); ctx.fill(); ctx.restore();
-      ctx.save(); rr(ctx, x, y, w, h, 26); ctx.clip();
-      ctx.fillStyle = '#2F6B3F'; ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#FF6A1A'; ctx.fillRect(x, y, w, 26); ctx.fillRect(x, y + h - 26, w, 26);
-      ctx.restore();
-    },
-    onDark: true,
-    title(ctx, text, x, y, maxW, maxLines, maxSize) {
-      const { size, lines } = fitTitle(ctx, String(text).toUpperCase(), maxW, maxLines, maxSize, Math.round(maxSize * 0.5), 900, SANS);
-      const lh = size * 0.9 * 1.2;
-      lines.forEach((l, i) => {
-        ctx.save(); ctx.translate(x, y + (i + 1) * lh - size * 0.18); ctx.scale(1, 1.2);
-        ctx.fillStyle = '#FFF6E6'; setFont(ctx, 900, size, SANS); spaced(ctx, -size * 0.03); ctx.fillText(l, 0, 0); spaced(ctx, 0);
-        ctx.restore();
-      });
-      return y + lines.length * lh - size * 0.18;
-    },
-    meta(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#FFF6E6'; spaced(ctx, 3); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 13, 800, SANS); spaced(ctx, 0); },
-    small(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#1C3A24'; spaced(ctx, 3); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 13, 900, SANS); spaced(ctx, 0); },
-    tagH: 44,
-    tagW(ctx, tag, i) { setFont(ctx, 900, 30, SANS); return ctx.measureText((i ? '✺ ' : '') + tag.toUpperCase() + ' ').width + 6; },
-    tag(ctx, tag, x, y, i) {
-      setFont(ctx, 900, 30, SANS);
-      let cx = x;
-      if (i) { ctx.fillStyle = '#FF6A1A'; ctx.fillText('✺ ', cx, y + 34); cx += ctx.measureText('✺ ').width; }
-      ctx.fillStyle = '#FFF6E6'; ctx.fillText(tag.toUpperCase(), cx, y + 34);
-      return cx - x + ctx.measureText(tag.toUpperCase() + ' ').width + 6;
-    },
-    badge(ctx, text, rightX, y) {
-      setFont(ctx, 900, 26, SANS);
-      const w = ctx.measureText(text).width + 40;
-      ctx.fillStyle = '#FF6A1A'; rr(ctx, rightX - w, y, w, 50, 25); ctx.fill();
-      ctx.fillStyle = '#1C3A24'; ctx.fillText(text, rightX - w + 20, y + 35);
-      return w;
-    },
-    row(ctx, x, y, w, h) { ctx.fillStyle = '#FFF6E6'; rr(ctx, x, y, w, h, 18); ctx.fill(); },
-    rowDark: false,
-    index(ctx, i, x, y) {
-      ctx.fillStyle = '#FF6A1A'; ctx.beginPath(); ctx.arc(x + 34, y + 34, 34, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#1C3A24'; setFont(ctx, 900, 30, SANS); ctx.textAlign = 'center';
-      ctx.fillText(String(i + 1).padStart(2, '0'), x + 34, y + 45); ctx.textAlign = 'left';
-    },
-    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = '#1C3A24'; fitText(ctx, String(text).toUpperCase(), x, y, maxW, 40, 22, 900, SANS); },
-    header(ctx, w, n) {
-      this.small(ctx, 'BeanTag', 60, 84, 400, 40);
-      ctx.fillStyle = '#1C3A24'; ctx.textAlign = 'right'; setFont(ctx, 900, 40, SANS);
-      ctx.fillText(`${n} ${n === 1 ? 'LOTE' : 'LOTES'}`, w - 60, 84); ctx.textAlign = 'left';
-      this.title(ctx, 'Menú de la cava', 60, 180, w - 120, 1, 92);
-      return 330;
-    },
-    footer(ctx, w, h) {
-      this.small(ctx, 'Single origin · Specialty coffee', 60, h - 40, 700);
-      ctx.fillStyle = '#1C3A24'; ctx.textAlign = 'right'; setFont(ctx, 900, 22, SANS);
-      ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 60, h - 40); ctx.textAlign = 'left';
-    }
-  },
-
   // ------------------------------------------------------------------ KISSA
   kissa: {
     text: '#F6EFE7', muted: '#B5A89A', accent: '#E2A96F', tagGap: 10,
@@ -689,127 +622,6 @@ const SKINS = {
       ctx.fillStyle = '#B5A89A'; setFont(ctx, 500, 22, MONO);
       ctx.fillText('BEANTAG · CAVA', 68, h - 54);
       ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 68, h - 54); ctx.textAlign = 'left';
-    }
-  },
-
-  // ------------------------------------------------------------------ CERAMICA
-  ceramica: {
-    text: '#261812', muted: '#6E5648', accent: '#B84A2E', tagGap: 10,
-    page(ctx, w, h) {
-      ctx.fillStyle = '#F7F0E6'; ctx.fillRect(0, 0, w, h);
-      const g = ctx.createRadialGradient(w * 0.16, 180, 20, w * 0.16, 180, Math.max(w, h) * 0.65);
-      g.addColorStop(0, 'rgba(184,74,46,0.10)'); g.addColorStop(1, 'rgba(184,74,46,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(184,74,46,0.34)'; ctx.lineWidth = 2; rr(ctx, 26, 26, w - 52, h - 52, 28); ctx.stroke();
-      ctx.strokeStyle = 'rgba(184,74,46,0.18)'; ctx.lineWidth = 1.5; rr(ctx, 38, 38, w - 76, h - 76, 20); ctx.stroke();
-    },
-    title(ctx, text, x, y, maxW, maxLines, maxSize) {
-      const { size, lines } = fitTitle(ctx, text, maxW, maxLines, maxSize, Math.round(maxSize * 0.5), 700, SERIF);
-      const lh = Math.round(size * 1.03);
-      ctx.fillStyle = '#261812'; setFont(ctx, 700, size, SERIF);
-      lines.forEach((l, i) => ctx.fillText(l, x, y + size * 0.84 + i * lh));
-      return y + size * 0.84 + (lines.length - 1) * lh;
-    },
-    meta(ctx, text, x, y, maxW, size = 24) { ctx.fillStyle = '#6E5648'; fitText(ctx, text, x, y, maxW, size, 16, 500, SANS); },
-    small(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#B84A2E'; spaced(ctx, 2); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 14, 600, MONO); spaced(ctx, 0); },
-    tagH: 40,
-    tagW(ctx, tag) { setFont(ctx, 600, 22, SANS); return ctx.measureText(titleCase(tag)).width + 36; },
-    tag(ctx, tag, x, y) {
-      const w = this.tagW(ctx, tag);
-      ctx.fillStyle = '#EDE1D2'; rr(ctx, x, y + 6, w, 40, 20); ctx.fill();
-      ctx.fillStyle = '#261812'; setFont(ctx, 600, 22, SANS); ctx.textBaseline = 'middle';
-      ctx.fillText(titleCase(tag), x + 18, y + 27); ctx.textBaseline = 'alphabetic';
-      return w;
-    },
-    badge(ctx, text, rightX, y) {
-      setFont(ctx, 700, 22, MONO);
-      const w = ctx.measureText(text).width + 36;
-      ctx.fillStyle = '#EDE1D2'; rr(ctx, rightX - w, y, w, 46, 23); ctx.fill();
-      ctx.fillStyle = '#B84A2E'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, rightX - w + 18, y + 24); ctx.textBaseline = 'alphabetic';
-      return w;
-    },
-    row(ctx, x, y, w, h) {
-      ctx.fillStyle = '#FDF9F3'; rr(ctx, x, y, w, h, 22); ctx.fill();
-      ctx.strokeStyle = 'rgba(184,74,46,0.22)'; ctx.lineWidth = 1.5; rr(ctx, x, y, w, h, 22); ctx.stroke();
-    },
-    index(ctx, i, x, y) {
-      ctx.fillStyle = '#B84A2E'; ctx.beginPath(); ctx.arc(x + 32, y + 32, 31, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#F7F0E6'; setFont(ctx, 700, 28, SERIF); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(i + 1).padStart(2, '0'), x + 32, y + 33); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    },
-    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = '#261812'; fitText(ctx, text, x, y, maxW, 40, 24, 700, SERIF); },
-    header(ctx, w, n) {
-      ctx.fillStyle = '#B84A2E'; ctx.fillRect(68, 72, 64, 4);
-      this.small(ctx, 'BEANTAG · CERÁMICA', 68, 106, w - 136, 22);
-      this.title(ctx, 'Carta de la cava', 68, 134, w - 136, 1, 92);
-      this.meta(ctx, `${n} ${n === 1 ? 'lote disponible' : 'lotes disponibles'}`, 68, 286, w - 136, 26);
-      return 340;
-    },
-    footer(ctx, w, h) {
-      ctx.fillStyle = '#6E5648'; setFont(ctx, 500, 22, MONO);
-      ctx.fillText('BEANTAG · CAVA', 68, h - 54);
-      ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 68, h - 54); ctx.textAlign = 'left';
-    }
-  },
-
-  // ------------------------------------------------------------------ BOTANICO
-  botanico: {
-    text: '#15241B', muted: '#4A6354', accent: '#2D6A4F', tagGap: 10,
-    page(ctx, w, h) {
-      ctx.fillStyle = '#EEF4EE'; ctx.fillRect(0, 0, w, h);
-      const g = ctx.createRadialGradient(w * 0.86, h * 0.85, 20, w * 0.86, h * 0.85, Math.max(w, h) * 0.6);
-      g.addColorStop(0, 'rgba(45,106,79,0.12)'); g.addColorStop(1, 'rgba(45,106,79,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#2D6A4F'; ctx.fillRect(0, 0, w, 16);
-    },
-    title(ctx, text, x, y, maxW, maxLines, maxSize) {
-      const { size, lines } = fitTitle(ctx, text, maxW, maxLines, maxSize, Math.round(maxSize * 0.5), 700, DISPLAY);
-      const lh = Math.round(size * 1.0);
-      ctx.fillStyle = '#15241B'; setFont(ctx, 700, size, DISPLAY);
-      lines.forEach((l, i) => ctx.fillText(l, x, y + size * 0.82 + i * lh));
-      return y + size * 0.82 + (lines.length - 1) * lh;
-    },
-    meta(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#4A6354'; fitText(ctx, text, x, y, maxW, size, 15, 500, MONO); },
-    small(ctx, text, x, y, maxW, size = 22) { ctx.fillStyle = '#2D6A4F'; spaced(ctx, 2); fitText(ctx, text.toUpperCase(), x, y, maxW, size, 14, 600, MONO); spaced(ctx, 0); },
-    tagH: 40,
-    tagW(ctx, tag) { setFont(ctx, 600, 22, SANS); return ctx.measureText(titleCase(tag)).width + 36; },
-    tag(ctx, tag, x, y) {
-      const w = this.tagW(ctx, tag);
-      ctx.fillStyle = '#DDEADF'; rr(ctx, x, y + 6, w, 40, 20); ctx.fill();
-      ctx.fillStyle = '#15241B'; setFont(ctx, 600, 22, SANS); ctx.textBaseline = 'middle';
-      ctx.fillText(titleCase(tag), x + 18, y + 27); ctx.textBaseline = 'alphabetic';
-      return w;
-    },
-    badge(ctx, text, rightX, y) {
-      setFont(ctx, 700, 22, MONO);
-      const w = ctx.measureText(text).width + 36;
-      ctx.fillStyle = '#DDEADF'; rr(ctx, rightX - w, y, w, 46, 23); ctx.fill();
-      ctx.fillStyle = '#2D6A4F'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, rightX - w + 18, y + 24); ctx.textBaseline = 'alphabetic';
-      return w;
-    },
-    row(ctx, x, y, w, h) {
-      ctx.fillStyle = '#F7FAF7'; rr(ctx, x, y, w, h, 22); ctx.fill();
-      ctx.strokeStyle = 'rgba(45,106,79,0.20)'; ctx.lineWidth = 1.5; rr(ctx, x, y, w, h, 22); ctx.stroke();
-    },
-    index(ctx, i, x, y) {
-      ctx.fillStyle = '#2D6A4F'; ctx.beginPath(); ctx.arc(x + 32, y + 32, 31, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#EEF4EE'; setFont(ctx, 700, 26, MONO); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(i + 1).padStart(2, '0'), x + 32, y + 33); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    },
-    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = '#15241B'; fitText(ctx, text, x, y, maxW, 40, 24, 700, DISPLAY); },
-    header(ctx, w, n) {
-      this.small(ctx, 'BEANTAG · BOTÁNICO', 60, 86, w - 120, 22);
-      this.title(ctx, 'Carta de la cava', 60, 124, w - 120, 1, 94);
-      this.meta(ctx, `${n} ${n === 1 ? 'lote disponible' : 'lotes disponibles'}`, 60, 282, w - 120, 24);
-      ctx.fillStyle = 'rgba(45,106,79,0.22)'; ctx.fillRect(60, 312, w - 120, 2);
-      return 340;
-    },
-    footer(ctx, w, h) {
-      ctx.fillStyle = '#4A6354'; setFont(ctx, 500, 22, MONO);
-      ctx.fillText('BEANTAG · BOTÁNICO', 60, h - 46);
-      ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 60, h - 46); ctx.textAlign = 'left';
     }
   },
 
@@ -1001,20 +813,100 @@ const SKINS = {
   }
 };
 
-// Row text colors for skins whose rows sit on a light card over a dark page (lata)
-function rowSkinText(skin) {
-  return skin === SKINS.lata
-    ? { meta: (ctx, t, x, y, w) => { ctx.fillStyle = '#5C7A62'; spaced(ctx, 2); fitText(ctx, t.toUpperCase(), x, y, w, 22, 20, 800, SANS); spaced(ctx, 0); },
-        tag: (ctx, tag, x, y, i) => {
-          setFont(ctx, 900, 24, SANS);
-          let cx = x;
-          if (i) { ctx.fillStyle = '#FF6A1A'; ctx.fillText('✺ ', cx, y + 28); cx += ctx.measureText('✺ ').width; }
-          ctx.fillStyle = '#2F6B3F'; ctx.fillText(tag.toUpperCase(), cx, y + 28);
-          return cx - x + ctx.measureText(tag.toUpperCase() + ' ').width + 6;
-        },
-        tagW: (ctx, tag, i) => { setFont(ctx, 900, 24, SANS); return ctx.measureText((i ? '✺ ' : '') + tag.toUpperCase() + ' ').width + 6; } }
-    : null;
+// Skins for the 2027 styles: same rows, but color and marker carry each style's idea
+function skin2027(c) {
+  const skin = {
+    text: c.ink, muted: c.rowMuted, accent: c.accent, tagGap: 10, tagH: 40,
+    page(ctx, w, h) {
+      ctx.fillStyle = c.page; ctx.fillRect(0, 0, w, h);
+      c.art?.(ctx, w, h);
+    },
+    title(ctx, text, x, y, maxW, maxLines, maxSize) {
+      const str = c.upper ? String(text).toUpperCase() : text;
+      const { size, lines } = fitTitle(ctx, str, maxW, maxLines, maxSize, Math.round(maxSize * 0.5), c.titleWeight, c.titleFont);
+      setFont(ctx, c.titleWeight, size, c.titleFont);
+      lines.forEach((l, i) => {
+        const by = y + size * 0.84 + i * size;
+        if (c.offset) { ctx.fillStyle = c.offset; ctx.fillText(l, x + 6, by + 5); }
+        ctx.fillStyle = c.pageInk; ctx.fillText(l, x, by);
+      });
+      return y + size * 0.84 + (lines.length - 1) * size;
+    },
+    meta(ctx, text, x, y, maxW, size = 24) { ctx.fillStyle = c.rowMuted; fitText(ctx, text, x, y, maxW, size, 18, 500, SANS); },
+    tagW(ctx, tag) { setFont(ctx, 600, 22, SANS); return ctx.measureText(titleCase(tag)).width + 36; },
+    tag(ctx, tag, x, y) {
+      const w = skin.tagW(ctx, tag);
+      const t = c.tag(tag);
+      ctx.fillStyle = t.bg; rr(ctx, x, y + 6, w, 40, 20); ctx.fill();
+      ctx.fillStyle = t.ink; ctx.fillText(titleCase(tag), x + 18, y + 34);
+      return w;
+    },
+    badge(ctx, text, rightX, y) {
+      setFont(ctx, 800, 22, SANS);
+      const w = ctx.measureText(text).width + 36;
+      ctx.fillStyle = c.badge.bg; rr(ctx, rightX - w, y, w, 46, 23); ctx.fill();
+      ctx.fillStyle = c.badge.ink; ctx.fillText(text, rightX - w + 18, y + 31);
+      return w;
+    },
+    row(ctx, x, y, w, h, i, it) { c.row(ctx, x, y, w, h, i, it); },
+    index(ctx, i, x, y, it) {
+      const m = c.marker(it);
+      ctx.fillStyle = m.bg;
+      if (c.square) rr(ctx, x, y, 66, 66, 12); else { ctx.beginPath(); ctx.arc(x + 33, y + 33, 33, 0, Math.PI * 2); }
+      ctx.fill();
+      ctx.fillStyle = m.ink; setFont(ctx, 800, 28, SANS); ctx.textAlign = 'center';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + 33, y + 43); ctx.textAlign = 'left';
+    },
+    rowName(ctx, text, x, y, maxW) { ctx.fillStyle = c.ink; fitText(ctx, c.upper ? String(text).toUpperCase() : text, x, y, maxW, 40, 24, c.titleWeight, c.titleFont); },
+    header(ctx, w, n) {
+      ctx.fillStyle = c.pageMuted; setFont(ctx, 600, 24, MONO); ctx.fillText('BEANTAG', 60, 92);
+      skin.title(ctx, 'Carta de la cava', 60, 126, w - 120, 1, 104);
+      ctx.fillStyle = c.pageMuted; setFont(ctx, 500, 28, SANS);
+      ctx.fillText(`${n} ${n === 1 ? 'lote disponible' : 'lotes disponibles'}`, 60, 284);
+      return 340;
+    },
+    footer(ctx, w, h) {
+      ctx.fillStyle = c.pageMuted; setFont(ctx, 600, 24, MONO);
+      ctx.fillText('beantag', 60, h - 46);
+      ctx.textAlign = 'right'; ctx.fillText(new Date().toLocaleDateString('es-ES'), w - 60, h - 46); ctx.textAlign = 'left';
+    }
+  };
+  return skin;
 }
+
+const fillRow = (color) => (ctx, x, y, w, h) => { ctx.fillStyle = color; rr(ctx, x, y, w, h, 22); ctx.fill(); };
+const firstNote = (it) => noteColor(it?.tags?.[0]);
+
+SKINS.sabor = skin2027({
+  page: '#FCF8F0', pageInk: '#1B1411', pageMuted: '#5C5148', ink: '#1B1411', rowMuted: '#5C5148', accent: '#1B1411',
+  titleWeight: 700, titleFont: DISPLAY, square: true,
+  badge: { bg: '#1B1411', ink: '#FCF8F0' },
+  marker: firstNote,
+  tag: noteColor,
+  // The edge of each row takes the color of the coffee's first note
+  row(ctx, x, y, w, h, i, it) {
+    ctx.save(); rr(ctx, x, y, w, h, 22); ctx.clip();
+    ctx.fillStyle = '#F3EBDD'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = firstNote(it).bg; ctx.fillRect(x, y, 14, h);
+    ctx.restore();
+  }
+});
+SKINS.proporcion = skin2027({
+  page: PROPORCION.bg, pageInk: PROPORCION.ink, pageMuted: PROPORCION.muted, ink: PROPORCION.deep, rowMuted: '#3A4590', accent: PROPORCION.coffee,
+  titleWeight: 800, titleFont: SANS,
+  badge: { bg: PROPORCION.bg, ink: '#FFFFFF' },
+  marker: () => ({ bg: PROPORCION.coffee, ink: PROPORCION.deep }),
+  tag: () => ({ bg: '#FFFFFF', ink: PROPORCION.deep }),
+  row: fillRow(PROPORCION.water)
+});
+SKINS.prensa = skin2027({
+  page: PRENSA.paper, pageInk: PRENSA.ink, pageMuted: PRENSA.muted, ink: PRENSA.ink, rowMuted: PRENSA.muted, accent: PRENSA.ink,
+  titleWeight: 900, titleFont: SANS, upper: true, offset: PRENSA.pink, square: true,
+  badge: { bg: PRENSA.ink, ink: PRENSA.paper },
+  marker: () => ({ bg: PRENSA.pink, ink: PRENSA.ink }),
+  tag: () => ({ bg: '#FFC9DC', ink: PRENSA.ink }),
+  row(ctx, x, y, w) { ctx.fillStyle = PRENSA.ink; ctx.fillRect(x, y, w, 5); }
+});
 
 function drawTagRow(ctx, skin, tags, x, y, maxW, override) {
   const gap = skin.tagGap ?? (skin === SKINS.squishy || skin === SKINS.vhs ? 12 : 0);
@@ -1034,16 +926,16 @@ export const TREND_MENU_ROW_H = 200;
 export function trendMenuSize(style, count) {
   const headers = {
     kissa: 340,
-    ceramica: 340,
-    botanico: 340,
+    sabor: 340,
+    proporcion: 340,
+    prensa: 340,
     aqua27: 340,
     etiqueta: 340,
     origen: 340,
     squishy: 340,
     stretch: 380,
     zine: 350,
-    vhs: 380,
-    lata: 330
+    vhs: 380
   };
   const n = Math.max(1, count);
   return { width: 1080, height: (headers[style] || 360) + n * TREND_MENU_ROW_H + 130 };
@@ -1058,13 +950,12 @@ export function drawTrendMenu(ctx, style, items, width, height) {
   const headH = skin.header(ctx, width, items.length);
   const pad = style === 'stretch' ? 64 : 60;
   const rowW = width - pad * 2;
-  const over = rowSkinText(skin);
   items.forEach((it, i) => {
     const y = headH + i * TREND_MENU_ROW_H;
     const h = TREND_MENU_ROW_H - 24;
-    skin.row(ctx, pad, y, rowW, h, i);
+    skin.row(ctx, pad, y, rowW, h, i, it);
     const ix = pad + 26;
-    skin.index(ctx, i, ix, y + 26);
+    skin.index(ctx, i, ix, y + 26, it);
     const tx = ix + (style === 'stretch' ? 96 : 92);
     const stock = it.stock || '';
     let badgeW = 0;
@@ -1073,19 +964,13 @@ export function drawTrendMenu(ctx, style, items, width, height) {
         setFont(ctx, 700, 22, MONO);
         badgeW = ctx.measureText(stock).width + 30;
         skin.small(ctx, stock, pad + rowW - 24 - badgeW, y + 58, badgeW);
-      } else if (style === 'lata') {
-        setFont(ctx, 900, 22, SANS);
-        badgeW = ctx.measureText(stock).width + 36;
-        ctx.fillStyle = '#2F6B3F'; rr(ctx, pad + rowW - 24 - badgeW, y + 24, badgeW, 44, 22); ctx.fill();
-        ctx.fillStyle = '#FFF6E6'; ctx.fillText(stock, pad + rowW - 24 - badgeW + 18, y + 54);
       } else {
         badgeW = skin.badge(ctx, stock, pad + rowW - 24, y + 20, false);
       }
     }
     skin.rowName(ctx, it.name, tx, y + 66, rowW - (tx - pad) - badgeW - 48);
     const meta = [it.roaster, it.origin, it.process, it.sca ? `SCA ${it.sca}` : ''].filter(Boolean).join(' · ');
-    if (over) over.meta(ctx, meta, tx, y + 104, rowW - (tx - pad) - 30);
-    else if (style === 'vhs' || style === 'zine') skin.meta(ctx, meta, tx, y + 104, rowW - (tx - pad) - 30, 22);
+    if (style === 'vhs' || style === 'zine') skin.meta(ctx, meta, tx, y + 104, rowW - (tx - pad) - 30, 22);
     else skin.meta(ctx, meta, tx, y + 104, rowW - (tx - pad) - 30, 24);
     if (style === 'squishy') {
       // compact bubbles inside the row
@@ -1113,7 +998,7 @@ export function drawTrendMenu(ctx, style, items, width, height) {
       setFont(ctx, 600, 34, HAND); ctx.fillStyle = '#1E3FBF';
       fitText(ctx, it.tags.slice(0, 4).map(t => t.toLowerCase()).join(', '), tx, y + 152, rowW - (tx - pad) - 30, 34, 20, 600, HAND);
     } else {
-      drawTagRow(ctx, skin, it.tags.slice(0, 4), tx, y + 112, rowW - (tx - pad) - 30, over || (style === 'stretch' ? {
+      drawTagRow(ctx, skin, it.tags.slice(0, 4), tx, y + 112, rowW - (tx - pad) - 30, (style === 'stretch' ? {
         tagW: (c, tag, ti) => { setFont(c, ti === 0 ? 800 : 300, 28, SANS); return c.measureText((ti === 0 ? '' : '/ ') + titleCase(tag) + ' ').width; },
         tag: (c, tag, x, yy, ti) => { setFont(c, ti === 0 ? 800 : 300, 28, SANS); c.fillStyle = ti === 0 ? '#1F4CFF' : '#111111'; const t = (ti === 0 ? '' : '/ ') + titleCase(tag); c.fillText(t, x, yy + 34); return c.measureText(t + ' ').width; }
       } : null));
