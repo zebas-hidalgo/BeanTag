@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Moon, Sun, Download, Upload, FileSpreadsheet, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight, Droplet, Trash2 } from 'lucide-react';
-import { normalizeTheme, preferredCardStyle, THEME_OPTIONS } from '../utils/theme';
+import { normalizeTheme, preferredCardStyle, revealTheme, THEME_OPTIONS } from '../utils/theme';
 import { WATER_PROFILES, getStoredWaterProfile, setStoredWaterProfile } from '../utils/waterProfiles';
 import { isExpertMode, setExpertMode, getUserBrewProfile } from '../utils/userProfile';
 import { COMPANIONS, COMPANION_EVENT, getActiveCompanionId, getCompanionById, setActiveCompanionId } from '../utils/companions';
@@ -81,13 +81,15 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
     }
   };
 
-  const handleThemeChange = (nextTheme) => {
-    setAppTheme(nextTheme);
+  const handleThemeChange = (nextTheme, event) => {
+    // From the keyboard there is no spot to grow from: a click without coordinates just changes it
+    const point = event?.detail ? { x: event.clientX, y: event.clientY } : null;
     localStorage.setItem('beantag-theme', nextTheme);
-    document.documentElement.setAttribute('data-theme', nextTheme);
-    if (typeof setTheme === 'function') {
-      setTheme(nextTheme);
-    }
+    revealTheme(() => flushSync(() => {
+      setAppTheme(nextTheme);
+      document.documentElement.setAttribute('data-theme', nextTheme);
+      setTheme?.(nextTheme);
+    }), point);
     syncPreference({ theme: nextTheme });
     setMenuShareTemplate(normalizeCardStyle(preferredCardStyle()));
     try {
@@ -604,7 +606,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                   gap: '10px',
                   padding: '10px',
                   minHeight: '72px',
-                  borderRadius: '14px',
+                  borderRadius: 'min(var(--r-tile), 14px)',
                   border: isActive ? '1.5px solid var(--accent)' : '1px solid var(--line)',
                   background: isActive ? 'var(--accent-bg)' : 'var(--surface)',
                   color: 'var(--ink)',
@@ -743,7 +745,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
             </h4>
             <button
               type="button"
-              onClick={() => handleThemeChange('auto')}
+              onClick={(e) => handleThemeChange('auto', e)}
               style={{
                 minHeight: '44px',
                 padding: '0 14px',
@@ -819,7 +821,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                       role="radio"
                       aria-checked={isActive}
                       className="bt-style-theme"
-                      onClick={() => handleThemeChange(t.id)}
+                      onClick={(e) => handleThemeChange(t.id, e)}
                       style={{ background: t.swatch, color: t.ink, borderRadius: t.radius, '--dot': t.accent }}
                     >
                       <span style={{ font: t.font }}>{t.label}</span>
@@ -834,7 +836,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                     type="button"
                     role="radio"
                     aria-checked={isActive}
-                    onClick={() => handleThemeChange(t.id)}
+                    onClick={(e) => handleThemeChange(t.id, e)}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -855,7 +857,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                       style={{
                         width: '32px',
                         height: '32px',
-                        borderRadius: '10px',
+                        borderRadius: 'min(var(--r-tile), 10px)',
                         flexShrink: 0,
                         background: t.swatch,
                         border: '1px solid rgba(128, 128, 128, 0.28)',
@@ -884,7 +886,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                         {t.badge && (
                           <span style={{
                             padding: '1px 5px',
-                            borderRadius: '999px',
+                            borderRadius: 'var(--r-pill)',
                             background: '#85CED1',
                             color: '#0D2022',
                             fontSize: '10.5px',
@@ -931,7 +933,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                     type="button"
                     role="radio"
                     aria-checked={isActive}
-                    onClick={() => handleThemeChange(t.id)}
+                    onClick={(e) => handleThemeChange(t.id, e)}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -951,7 +953,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                       style={{
                         width: '24px',
                         height: '24px',
-                        borderRadius: '8px',
+                        borderRadius: 'min(var(--r-tile), 8px)',
                         flexShrink: 0,
                         background: t.swatch,
                         border: '1px solid rgba(128,128,128,0.28)'

@@ -82,16 +82,7 @@ export default function RitualStreakCard({
     <>
       <section
         aria-label="Ritual semanal de café"
-        style={{
-          padding: compact ? '12px 14px' : '14px 16px',
-          borderRadius: 'var(--r-tile)',
-          background: 'var(--surface)',
-          border: '1px solid var(--line)',
-          marginBottom: '14px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: compact ? '10px' : '12px'
-        }}
+        className={`bt-ritual${compact ? ' is-compact' : ''}`}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: '1 1 200px' }}>
@@ -150,16 +141,17 @@ export default function RitualStreakCard({
                   key={d.key}
                   role="listitem"
                   aria-label={`${d.label}: ${active ? `${d.count} taza${d.count > 1 ? 's' : ''}` : 'sin preparaciones'}`}
+                  className="bt-ritual-day"
                   style={{
                     height: '38px',
-                    borderRadius: '10px',
+                    borderRadius: 'min(var(--r-tile), 10px)',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
                     background: active ? 'var(--accent-bg)' : 'var(--fill)',
                     border: d.isToday
-                      ? '1.5px solid var(--brand)'
+                      ? '1.5px solid var(--accent)'
                       : active
                         ? '1px solid var(--accent-line)'
                         : '1px solid transparent',
@@ -251,11 +243,11 @@ export default function RitualStreakCard({
               })}
             </div>
 
-            <div style={{ background: 'var(--bg-canvas)', borderRadius: '14px', padding: '8px', textAlign: 'center', marginBottom: '12px' }}>
+            <div style={{ background: 'var(--bg-canvas)', borderRadius: 'min(var(--r-tile), 14px)', padding: '8px', textAlign: 'center', marginBottom: '12px' }}>
               <img
                 src={shareImg}
                 alt="Tarjeta de ritual de café"
-                style={{ maxWidth: '100%', maxHeight: '46dvh', height: 'auto', borderRadius: '10px', display: 'block', margin: '0 auto' }}
+                style={{ maxWidth: '100%', maxHeight: '46dvh', height: 'auto', borderRadius: 'min(var(--r-tile), 10px)', display: 'block', margin: '0 auto' }}
               />
             </div>
 

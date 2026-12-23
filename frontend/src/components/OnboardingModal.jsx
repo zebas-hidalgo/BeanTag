@@ -139,7 +139,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
     width: '100%',
     minHeight: '48px',
     padding: '10px 13px',
-    borderRadius: '14px',
+    borderRadius: 'min(var(--r-tile), 14px)',
     border: active ? '1.5px solid var(--brand)' : '1px solid var(--line, var(--color-border))',
     background: active
       ? 'color-mix(in oklab, var(--brand) 10%, var(--surface, var(--color-surface)))'
@@ -189,7 +189,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
                   style={{
                     width: idx === step ? '22px' : '8px',
                     height: '8px',
-                    borderRadius: '999px',
+                    borderRadius: 'var(--r-pill)',
                     background: idx <= step ? 'var(--brand)' : 'var(--line, var(--color-border))',
                     transition: 'width 220ms cubic-bezier(0.16, 1, 0.3, 1), background 180ms ease'
                   }}
@@ -259,7 +259,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
                       <div style={{
                         width: '32px',
                         height: '32px',
-                        borderRadius: '9px',
+                        borderRadius: 'min(var(--r-tile), 9px)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -288,7 +288,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
                 marginTop: '10px',
                 width: '100%',
                 minHeight: '44px',
-                borderRadius: '12px',
+                borderRadius: 'min(var(--r-tile), 12px)',
                 border: '1px dashed var(--line, var(--color-border))',
                 background: 'transparent',
                 color: 'var(--ink-muted, var(--color-text-muted))',
@@ -321,7 +321,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
                         <div style={{
                           width: '36px',
                           height: '36px',
-                          borderRadius: '10px',
+                          borderRadius: 'min(var(--r-tile), 10px)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -492,7 +492,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
                       gap: '8px',
                       padding: '8px 10px',
                       minHeight: '60px',
-                      borderRadius: '12px',
+                      borderRadius: 'min(var(--r-tile), 12px)',
                       border: active ? '1.5px solid var(--brand)' : '1px solid var(--line, var(--color-border))',
                       background: active
                         ? 'color-mix(in oklab, var(--brand) 10%, var(--surface, var(--color-surface)))'
@@ -514,7 +514,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete }) {
 
             <div style={{
               padding: '12px 14px',
-              borderRadius: '12px',
+              borderRadius: 'min(var(--r-tile), 12px)',
               background: 'var(--bg-subtle, var(--color-bg))',
               border: '1px solid var(--line, var(--color-border))',
               fontSize: '13px',

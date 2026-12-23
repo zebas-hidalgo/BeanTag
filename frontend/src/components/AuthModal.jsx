@@ -237,7 +237,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, showToast }) {
             background: 'var(--bad-bg)',
             color: 'var(--bad-text)',
             padding: '10px 12px',
-            borderRadius: '12px',
+            borderRadius: 'min(var(--r-tile), 12px)',
             fontSize: '12.5px',
             marginBottom: '14px',
             fontWeight: '600',

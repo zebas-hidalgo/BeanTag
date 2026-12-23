@@ -91,7 +91,7 @@ export default function AiBrewLoader({
           )}
         </div>
 
-        <div style={{ height: '3px', borderRadius: '999px', background: 'var(--fill)', overflow: 'hidden' }}>
+        <div style={{ height: '3px', borderRadius: 'var(--r-pill)', background: 'var(--fill)', overflow: 'hidden' }}>
           <div
             style={{
               height: '100%',

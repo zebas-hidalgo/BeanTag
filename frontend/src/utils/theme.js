@@ -1,5 +1,19 @@
 export const DEFAULT_THEME = 'aqua';
 
+/**
+ * Shows the new theme growing from the spot that was touched. `apply` must paint it at once.
+ * Without View Transitions, or with reduced motion, the theme just changes.
+ */
+export function revealTheme(apply, point) {
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!document.startViewTransition || calm || !point) { apply(); return; }
+  const root = document.documentElement;
+  root.style.setProperty('--from-x', `${point.x}px`);
+  root.style.setProperty('--from-y', `${point.y}px`);
+  root.classList.add('is-changing-theme');
+  document.startViewTransition(apply).finished.finally(() => root.classList.remove('is-changing-theme'));
+}
+
 export const THEME_OPTIONS = [
   { id: 'aqua', label: 'Aqua 27', desc: 'Pantone 2027 · Mineral', swatch: '#85CED1', accent: '#0F6B70', mode: 'light', badge: '2027' },
   { id: 'auto', label: 'Automático 2027', desc: 'Mineral & Kissa Aqua', swatch: 'linear-gradient(135deg, #F1F5F5 50%, #0A1315 50%)', accent: '#0E747A', mode: 'auto', badge: '2027' },

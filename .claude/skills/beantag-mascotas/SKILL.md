@@ -28,13 +28,16 @@ description: Conocimiento de BeanTag sobre las 6 mascotas baristas (Kuro, Ren, M
 
 ## Cómo se anima hoy
 
-Cada parte (cola, cuerpo, cabeza, orejas, ojos, nudo, pañuelo, taza, vapor) es una caja HTML con su SVG, para que el navegador la mueva sin repintar.
+Un muñeco por capas (`components/mascotas/CompanionRig.jsx`): cada pieza es una caja propia con su pivote. Los sprites completos quedan solo como respaldo.
 
-- Bucles en CSS: respiración, cola y vapor.
-- Gestos con `element.animate()`: parpadeo, oreja, mirada, alegría y saludo al tocar. No pasan por el estado de React.
-- Poses por `mood`: transición CSS en `.bt-rig-pose`.
+- `physics.js`: los gestos son poses que un muelle persigue. De ahí salen la inercia de orejas, nudo y cola, los saltos con gravedad y las interrupciones que conservan la velocidad. Se calcula una vez y se entrega como fotogramas al navegador.
+- `actor.js`: repertorio, entradas y escena final de cada una. `STYLE` define su peso (`damping`, `windup`), `LOOSE` qué piezas arrastra cada movimiento.
+- `styles/mascotas.css`: respiración, cola y vapor continuos.
+- Los ojos (`gaze`) llegan antes que la cabeza y siguen el dedo.
 
-No volver a alternar poses completas ni fundirlas entre sí: la cabeza está en otra posición y aparece doble imagen (`a303783`).
+No resolver con fundido cruzado entre poses: la cabeza está en otra posición y aparece doble imagen (`a303783`).
+
+Pruebas: `scripts/test_companion_physics.mjs` y `scripts/test_companion_actor.mjs`.
 
 ## Reglas
 

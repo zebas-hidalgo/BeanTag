@@ -740,7 +740,7 @@ export default function BrewGuideModal({
 
   return createPortal(
     <div
-      className={oledBarraMode ? 'mode-barra' : undefined}
+      className={oledBarraMode ? 'bt-guide mode-barra' : 'bt-guide'}
       role="dialog"
       aria-modal="true"
       aria-label="Guía de extracción"
@@ -1133,7 +1133,7 @@ export default function BrewGuideModal({
                   </span>
                 </div>
                 <div
-                  className="barista-timer font-mono text-7xl md:text-8xl font-black tracking-tight"
+                  className="bt-guide-clock barista-timer font-mono text-7xl md:text-8xl font-black tracking-tight"
                   style={{
                     fontFamily: 'var(--font-metric)',
                     fontSize: scale.connected ? 'clamp(4.0rem, 17vw, 5.8rem)' : 'clamp(4.6rem, 18vw, 6.8rem)',
@@ -1200,7 +1200,7 @@ export default function BrewGuideModal({
                       style={{
                         width: '100%',
                         height: '3px',
-                        borderRadius: '999px',
+                        borderRadius: 'var(--r-pill)',
                         backgroundColor: 'var(--segmented-bg)',
                         overflow: 'hidden',
                         marginTop: '10px'
@@ -1336,11 +1336,9 @@ export default function BrewGuideModal({
 
             {/* Compact Active Step Card */}
             <div
+              className="bt-guide-step"
               style={{
                 width: '100%',
-                backgroundColor: 'var(--bg-card)',
-                borderRadius: 'var(--r-tile)',
-                border: '1px solid var(--border-color)',
                 padding: '12px 14px',
                 boxSizing: 'border-box',
                 marginBottom: '10px',
@@ -1585,8 +1583,8 @@ export default function BrewGuideModal({
                       gap: '10px',
                       padding: '14px 20px',
                       borderRadius: 'var(--r-pill)',
-                      backgroundColor: isActive ? '#B91C1C' : 'var(--accent)',
-                      color: isActive ? '#FFFFFF' : 'var(--on-accent)',
+                      backgroundColor: isActive ? '#B91C1C' : 'var(--go, var(--accent))',
+                      color: isActive ? '#FFFFFF' : 'var(--on-go, var(--on-accent))',
                       fontSize: '16px',
                       fontWeight: '600',
                       fontFamily: 'var(--font-display)',
@@ -1595,7 +1593,7 @@ export default function BrewGuideModal({
                       cursor: 'pointer',
                       minHeight: '56px',
                       height: '56px',
-                      boxShadow: isActive ? 'var(--shadow-float)' : '0 6px 18px var(--accent-glow)',
+                      boxShadow: isActive ? 'var(--shadow-float)' : 'var(--go-shadow, 0 6px 18px var(--accent-glow))',
                       transition: 'var(--transition-ui)'
                     }}
                   >

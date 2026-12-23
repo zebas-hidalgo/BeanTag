@@ -442,7 +442,7 @@ export function RenderScaChips({ notesStr, maxChips = 4 }) {
       {notesList.map((note, idx) => {
         const colors = getScaColorForNote(note);
         return (
-          <span key={idx} className="bt-note" style={{ '--note-icon': colors.border }}>
+          <span key={idx} className="bt-note bt-note-sca" style={{ '--note-icon': colors.border }}>
             {getScaIcon(note, 13, 2)}
             {note.charAt(0).toUpperCase() + note.slice(1).toLowerCase()}
           </span>

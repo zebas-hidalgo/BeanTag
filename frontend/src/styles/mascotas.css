@@ -25,7 +25,7 @@
 }
 .bt-rig-breath {
   transform-origin: 50% 94%;
-  animation: btRigBreath var(--rig-breath) ease-in-out infinite;
+  animation: btRigBreath var(--rig-breath) linear infinite;
 }
 .bt-rig-tail {
   animation: btRigTail var(--rig-sway) ease-in-out infinite alternate;
@@ -130,8 +130,11 @@
 }
 
 @keyframes btRigBreath {
-  0%, 100% { transform: scale(1, 1); }
-  45% { transform: scale(1.006, 1.018); }
+  /* In quickly, a moment full, out slowly and a rest: people and animals never breathe in a sine wave */
+  0% { transform: scale(1, 1); animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1); }
+  36% { transform: scale(calc(1 + var(--rig-depth) * 0.4), calc(1 + var(--rig-depth))); animation-timing-function: linear; }
+  44% { transform: scale(calc(1 + var(--rig-depth) * 0.42), calc(1 + var(--rig-depth) * 0.97)); animation-timing-function: cubic-bezier(0.35, 0, 0.4, 1); }
+  86%, 100% { transform: scale(1, 1); }
 }
 @keyframes btRigPress {
   0%, 100% { transform: scale(1.01, 0.985); }
@@ -180,6 +183,11 @@
 .bt-guide-companion .tago-companion {
   width: var(--guide-companion) !important;
   height: var(--guide-companion) !important;
+}
+.bt-guide-step {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--r-tile);
 }
 .bt-guide-say {
   position: relative;

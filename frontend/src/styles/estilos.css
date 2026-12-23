@@ -6,6 +6,7 @@
 
 /* ── Prensa: two-ink overprint, hard corners, misregistered pink ── */
 :root[data-theme="prensa"] {
+  --enter: tmPrensa 260ms cubic-bezier(0.2, 0.9, 0.3, 1); --press: translate(4px, 4px); --slide: 200ms cubic-bezier(0.7, 0, 0.2, 1);
   color-scheme: light;
   --bg: #F7ECD4; --surface: #FFF8E6; --raised: #FFFDF5;
   --fill: rgba(16, 61, 48, 0.06); --fill-strong: rgba(16, 61, 48, 0.10); --fill-solid: #F3E6C8;
@@ -23,6 +24,7 @@
 
 /* ── Proporción: two discs on electric blue ── */
 :root[data-theme="proporcion"] {
+  --enter: tmProporcion 520ms cubic-bezier(0.16, 1, 0.3, 1); --press: scale(0.93); --slide: 460ms cubic-bezier(0.16, 1, 0.3, 1);
   color-scheme: dark;
   --bg: #2536D9; --surface: #141F86; --raised: #1B28A0;
   --fill: rgba(255, 255, 255, 0.07); --fill-strong: rgba(255, 255, 255, 0.12); --fill-solid: #1A2690;
@@ -38,6 +40,7 @@
 
 /* ── Tipográfica: no boxes, rules and huge letters ── */
 :root[data-theme="stretch"] {
+  --enter: tmStretch 420ms cubic-bezier(0.16, 1, 0.3, 1); --press: scale(1.02, 0.9); --slide: 340ms cubic-bezier(0.76, 0, 0.18, 1);
   color-scheme: light;
   --bg: #F0EEE9; --surface: #F0EEE9; --raised: #FFFFFF;
   --fill: rgba(17, 17, 17, 0.05); --fill-strong: rgba(17, 17, 17, 0.09); --fill-solid: #E6E3DC;
@@ -46,7 +49,7 @@
   --line: rgba(17, 17, 17, 0.28); --line-strong: #111111;
   --action: #111111; --on-action: #F0EEE9;
   --accent: #2440E6; --accent-strong: #1A2FB4; --accent-bg: rgba(36, 64, 230, 0.10); --accent-text: #1A2FB4;
-  --accent-line: #2440E6; --accent-glow: rgba(36, 64, 230, 0.20); --on-accent: #FFFFFF; --focus: #2440E6;
+  --accent-line: #2440E6; --accent-glow: rgba(36, 64, 230, 0.20); --on-accent: #FFFFFF; --brand: #2440E6; --focus: #2440E6;
   --font-display: 'Inter', -apple-system, system-ui, sans-serif;
   --r-xs: 0px; --r-control: 2px; --r-tile: 2px; --r-card: 0px; --r-pill: 2px;
   --shadow-1: none; --shadow-2: none; --shadow-float: none;
@@ -54,6 +57,7 @@
 
 /* ── Collage: cut paper, tape, classic letters and red ink ── */
 :root[data-theme="zine"] {
+  --enter: tmZine 340ms cubic-bezier(0.3, 1.25, 0.5, 1); --press: rotate(-1.4deg) scale(0.98); --slide: 300ms cubic-bezier(0.3, 1.3, 0.5, 1);
   color-scheme: light;
   --bg: #E3DAC7; --surface: #FBF8F1; --raised: #FFFDF8;
   --fill: rgba(30, 27, 22, 0.05); --fill-strong: rgba(30, 27, 22, 0.09); --fill-solid: #F1EBDD;
@@ -70,6 +74,7 @@
 
 /* ── Kissa: night listening bar, gold hairlines, record grooves ── */
 :root[data-theme="kissa"] {
+  --enter: tmKissa 700ms cubic-bezier(0.22, 0.8, 0.25, 1); --press: scale(0.985); --slide: 620ms cubic-bezier(0.3, 0.7, 0.2, 1);
   color-scheme: dark;
   --bg: #151210; --surface: #1F1A16; --raised: #2A231D;
   --fill: rgba(246, 239, 231, 0.06); --fill-strong: rgba(246, 239, 231, 0.11); --fill-solid: #261F1A;
@@ -85,6 +90,7 @@
 
 /* ── Etiqueta: the hang-tag of the jar, red band and punched hole ── */
 :root[data-theme="etiqueta"] {
+  --enter: tmEtiqueta 720ms linear; --press: rotate(1.1deg); --slide: 380ms cubic-bezier(0.34, 1.3, 0.5, 1);
   color-scheme: light;
   --bg: #E8E1D6; --surface: #FBFAF8; --raised: #FFFFFF;
   --fill: rgba(27, 20, 17, 0.05); --fill-strong: rgba(27, 20, 17, 0.09); --fill-solid: #EFEAE2;
@@ -99,6 +105,7 @@
 
 /* ── Origen: topographic map, contour lines and field green ── */
 :root[data-theme="origen"] {
+  --enter: tmOrigen 520ms cubic-bezier(0.2, 0.9, 0.25, 1); --press: translateY(2px); --slide: 460ms cubic-bezier(0.4, 0, 0.1, 1);
   color-scheme: light;
   --bg: #E9E3D3; --surface: #F7F3E8; --raised: #FFFDF6;
   --fill: rgba(38, 44, 22, 0.06); --fill-strong: rgba(38, 44, 22, 0.10); --fill-solid: #E9E3D2;
@@ -107,13 +114,13 @@
   --line: rgba(75, 90, 42, 0.26); --line-strong: rgba(75, 90, 42, 0.50);
   --action: #3D4B21; --on-action: #F7F3E8;
   --accent: #4A5A24; --accent-strong: #38451A; --accent-bg: rgba(110, 134, 54, 0.18); --accent-text: #38451A;
-  --accent-line: rgba(75, 90, 42, 0.46); --accent-glow: rgba(110, 134, 54, 0.24); --on-accent: #FFFFFF; --focus: #4A5A24;
-  --contour: rgba(75, 90, 42, 0.13);
+  --accent-line: rgba(75, 90, 42, 0.46); --accent-glow: rgba(110, 134, 54, 0.24); --on-accent: #FFFFFF; --brand: #4A5A24; --focus: #4A5A24;
   --r-control: 12px; --r-tile: 18px; --r-card: 22px;
 }
 
 /* ── Sabor: one colour per tasting note, round and playful ── */
 :root[data-theme="sabor"] {
+  --enter: tmSabor 560ms var(--ease-spring); --press: scale(1.05, 0.9); --slide: 560ms var(--ease-spring);
   color-scheme: light;
   --bg: #FCF8F0; --surface: #FFFFFF; --raised: #FFFFFF;
   --fill: rgba(27, 20, 17, 0.05); --fill-strong: rgba(27, 20, 17, 0.08); --fill-solid: #F6EFE3;
@@ -149,72 +156,193 @@
 }
 :root[data-theme="prensa"] :is(.bt-page-title, .bt-diag-title) { text-shadow: 2px 2px 0 var(--pop); }
 :root[data-theme="prensa"] :is(.bt-section-title, .bt-batch-name, .bt-modal-title) { font-weight: 800; }
-:root[data-theme="prensa"] :is(.bt-section, .bt-batch, .bt-tile, .bt-host, .bt-label-card, .candy-card, .barista-card, .bento-widget) { border: 2px solid var(--ink); }
+:root[data-theme="prensa"] :is(.bt-section, .bt-batch, .bt-tile, .bt-host, .bt-label-card, .bt-panel, .bt-ritual, .bt-rack-strip, .bt-editorial-sheet, .candy-card, .barista-card, .bento-widget, .bt-wrapped-banner) { border: 2px solid var(--ink); }
 :root[data-theme="prensa"] .bt-batch { background: var(--surface); }
+:root[data-theme="prensa"] .bt-note-sca { background: transparent; border: 1.5px solid var(--ink); font-weight: 600; }
+:root[data-theme="prensa"] .bt-note-sca svg { color: var(--accent); }
+:root[data-theme="prensa"] .bt-wrapped-banner { background: var(--pop); color: var(--ink); }
+:root[data-theme="prensa"] :is(.bt-wrapped-icon, .bt-wrapped-go) { background: var(--ink); color: var(--bg); }
 
 /* Proporción */
 :root[data-theme="proporcion"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name) { font-weight: 800; letter-spacing: -0.045em; }
 :root[data-theme="proporcion"] .bt-batch { background: var(--surface); }
-:root[data-theme="proporcion"] .bt-host {
-  background: radial-gradient(circle at 100% 100%, #FF7A2F 0 92px, transparent 93px), radial-gradient(circle at 78% 130%, rgba(207, 228, 255, 0.20) 0 190px, transparent 191px), var(--surface);
-  border-color: transparent; overflow: hidden;
-}
+:root[data-theme="proporcion"] .bt-host { position: relative; background: var(--surface); border-color: transparent; overflow: hidden; }
+:root[data-theme="proporcion"] .bt-host::before,
+:root[data-theme="proporcion"] .bt-host::after { content: ''; position: absolute; border-radius: 50%; animation: tmDisc 900ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+:root[data-theme="proporcion"] .bt-host::before { width: 300px; height: 300px; right: -60px; bottom: -190px; background: rgba(207, 228, 255, 0.18); }
+:root[data-theme="proporcion"] .bt-host::after { width: 184px; height: 184px; right: -28px; bottom: -78px; background: var(--action); animation-delay: 90ms; }
+:root[data-theme="proporcion"] .bt-host > * { position: relative; z-index: 1; }
+:root[data-theme="proporcion"] .bt-note-sca { background: var(--fill-strong); border-color: transparent; color: var(--ink); }
+:root[data-theme="proporcion"] .bt-note-sca svg { color: var(--accent); }
 
 /* Tipográfica */
-:root[data-theme="stretch"] :is(.bt-page-title, .bt-diag-title) { font-weight: 900; font-size: 2.6rem; line-height: 0.92; letter-spacing: -0.06em; text-transform: uppercase; }
-:root[data-theme="stretch"] :is(.bt-hero-name, .bt-label-name, .bt-host-title) { font-weight: 900; letter-spacing: -0.045em; text-transform: uppercase; }
-:root[data-theme="stretch"] :is(.bt-section-title, .bt-batch-name, .bt-modal-title) { font-weight: 800; font-size: 19px; letter-spacing: -0.035em; }
-:root[data-theme="stretch"] :is(.bt-section, .bt-batch, .bt-tile, .bt-host, .candy-card, .barista-card) {
+:root[data-theme="stretch"] :is(.bt-page-title, .bt-diag-title) { font-weight: 900; font-size: min(3.5rem, 15.5vw); line-height: 0.98; letter-spacing: -0.07em; text-transform: uppercase; }
+:root[data-theme="stretch"] .bt-view-head .bt-page-title { flex: 1 0 100%; }
+:root[data-theme="stretch"] .bt-view-tools { flex: 1; justify-content: space-between; }
+:root[data-theme="stretch"] :is(.bt-hero-name, .bt-label-name, .bt-host-title) { font-weight: 900; letter-spacing: -0.05em; text-transform: uppercase; }
+:root[data-theme="stretch"] .bt-label-name { font-size: 34px; line-height: 0.92; }
+:root[data-theme="stretch"] :is(.bt-section-title, .bt-batch-name, .bt-modal-title) { font-weight: 800; font-size: 21px; letter-spacing: -0.045em; }
+:root[data-theme="stretch"] :is(.bt-section, .bt-batch, .bt-tile, .bt-host, .bt-label-card, .bt-panel, .bt-ritual, .bt-rack-strip, .bt-editorial-sheet, .candy-card, .barista-card, .barista-card-subtle) {
   background: transparent; border: 0; border-top: 2px solid var(--ink); border-radius: 0; box-shadow: none; padding-left: 0; padding-right: 0;
 }
-:root[data-theme="stretch"] .bt-tile { border-top-width: 1px; }
+:root[data-theme="stretch"] .bt-label-body { padding-left: 0; padding-right: 0; }
+:root[data-theme="stretch"] .bt-panel { padding-left: 0 !important; padding-right: 0 !important; }
+:root[data-theme="stretch"] .bt-label-accent { display: none; }
+:root[data-theme="stretch"] :is(.bt-tile, .barista-card-subtle, .bt-rack-strip) { border-top-width: 1px; }
+:root[data-theme="stretch"] .bt-doses b { font-size: 34px; letter-spacing: -0.06em; }
+:root[data-theme="stretch"] .bt-note-sca { background: none; border: 0; padding: 0 6px 0 0; font-weight: 600; }
+:root[data-theme="stretch"] .bt-note-sca svg { color: var(--accent); }
+:root[data-theme="stretch"] .bt-nav { background: var(--bg); }
 
 /* Collage */
 :root[data-theme="zine"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name, .bt-host-title, .bt-section-title, .bt-batch-name, .bt-modal-title) { font-weight: 700; letter-spacing: -0.015em; }
 :root[data-theme="zine"] .bt-batch { background: var(--surface); }
 :root[data-theme="zine"] .bt-batch:nth-child(odd) { rotate: -0.5deg; }
 :root[data-theme="zine"] .bt-batch:nth-child(even) { rotate: 0.4deg; }
-:root[data-theme="zine"] .bt-batch::before {
+:root[data-theme="zine"] :is(.bt-batch, .bt-ritual)::before {
   content: ''; position: absolute; top: -8px; left: 50%; width: 74px; height: 17px; margin-left: -37px;
-  background: rgba(214, 190, 130, 0.72); rotate: -2deg; pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.28), transparent 12% 88%, rgba(255, 255, 255, 0.28)), rgba(214, 190, 130, 0.78);
+  clip-path: polygon(0 0, 2% 18%, 0 36%, 2% 54%, 0 72%, 2% 100%, 98% 100%, 100% 82%, 98% 64%, 100% 46%, 98% 28%, 100% 0);
+  rotate: -2deg; pointer-events: none;
 }
+:root[data-theme="zine"] .bt-batch:nth-child(3n + 2)::before { left: 24%; rotate: 3deg; }
+:root[data-theme="zine"] .bt-batch:nth-child(3n)::before { left: 74%; rotate: -4deg; }
+:root[data-theme="zine"] .bt-ritual { position: relative; border-color: transparent; box-shadow: var(--shadow-1); }
 :root[data-theme="zine"] .bt-host { background: var(--surface); border: 1.5px dashed var(--accent-line); }
 :root[data-theme="zine"] .bt-tile { border-style: dashed; }
+:root[data-theme="zine"] .bt-note-sca { background: transparent; border: 1px dashed var(--line-strong); }
+:root[data-theme="zine"] .bt-note-sca svg { color: var(--accent); }
 
 /* Kissa */
 :root[data-theme="kissa"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name, .bt-host-title, .bt-section-title, .bt-batch-name, .bt-modal-title) { font-weight: 700; letter-spacing: -0.005em; }
-:root[data-theme="kissa"] :is(.bt-section, .bt-batch, .bt-label-card) { outline: 1px solid rgba(226, 169, 111, 0.14); outline-offset: -6px; }
-:root[data-theme="kissa"] .bt-host {
-  background: repeating-radial-gradient(circle at 84% 62%, rgba(226, 169, 111, 0.10) 0 1px, transparent 1px 7px), var(--surface);
+:root[data-theme="kissa"] :is(.bt-section, .bt-batch, .bt-label-card, .bt-panel, .bt-ritual, .candy-card) { outline: 1px solid rgba(226, 169, 111, 0.14); outline-offset: -6px; }
+/* A record behind the companion: it arrives turning and comes to a stop */
+:root[data-theme="kissa"] .bt-host { position: relative; overflow: hidden; background: var(--surface); }
+:root[data-theme="kissa"] .bt-host::before {
+  content: ''; position: absolute; right: -34px; bottom: -58px; width: 236px; height: 236px; border-radius: 50%;
+  background:
+    radial-gradient(circle, #151210 0 5px, #E2A96F 5px 34px, transparent 34px),
+    conic-gradient(from 20deg, transparent 0 8%, rgba(246, 239, 231, 0.11) 14%, transparent 21% 58%, rgba(246, 239, 231, 0.08) 64%, transparent 71%),
+    repeating-radial-gradient(circle, rgba(226, 169, 111, 0.16) 0 1px, transparent 1px 6px), #14100E;
+  animation: tmRecord 2400ms cubic-bezier(0.12, 0.7, 0.2, 1) backwards;
 }
+:root[data-theme="kissa"] .bt-host > * { position: relative; z-index: 1; }
+:root[data-theme="kissa"] .bt-note-sca { background: transparent; border-color: var(--line); color: var(--ink-2); }
+:root[data-theme="kissa"] .bt-note-sca svg { color: var(--accent); }
+
+/* Classic letters: lining figures (V60, not Vo0) and plain letters on the controls */
+:root[data-theme="zine"] *, :root[data-theme="kissa"] * { font-feature-settings: 'lnum' 1; }
+:root:is([data-theme="zine"], [data-theme="kissa"]) :is(.barista-btn, .barista-btn-primary, .barista-btn-secondary, .barista-btn-ghost, .btn-candy, .barista-chip) { font-family: var(--font-body); }
 
 /* Etiqueta */
 :root[data-theme="etiqueta"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name) { font-weight: 800; }
-:root[data-theme="etiqueta"] :is(.bt-section, .bt-batch) { border-top: 7px solid var(--brand); }
-:root[data-theme="etiqueta"] .bt-batch { background: radial-gradient(circle at 50% 9px, var(--bg) 0 5px, var(--line-strong) 5px 6px, transparent 6.5px), var(--surface); padding-top: 22px; }
+:root[data-theme="etiqueta"] :is(.bt-section, .bt-ritual, .bt-panel, .candy-card:not(.static)) { background: linear-gradient(var(--brand) 0 7px, transparent 7px), var(--surface); padding-top: 24px; }
+:root[data-theme="etiqueta"] .bt-batch {
+  background: radial-gradient(circle at 50% 19px, var(--bg) 0 5px, var(--line-strong) 5px 6px, transparent 6.5px), linear-gradient(var(--brand) 0 7px, transparent 7px), var(--surface);
+  padding-top: 32px;
+}
 :root[data-theme="etiqueta"] .bt-tile { border-style: dashed; border-color: var(--line-strong); }
-:root[data-theme="etiqueta"] .bt-host { background: var(--surface); border: 1px solid var(--line); border-left: 7px solid var(--brand); }
+:root[data-theme="etiqueta"] .bt-host { background: linear-gradient(90deg, var(--brand) 0 7px, transparent 7px), var(--surface); border: 1px solid var(--line); padding-left: 23px; }
+:root[data-theme="etiqueta"] .bt-note-sca { background: var(--fill); border-color: transparent; }
+:root[data-theme="etiqueta"] .bt-note-sca svg { color: var(--accent); }
 
-/* Origen */
-:root[data-theme="origen"] .app-container {
-  background-image:
-    repeating-radial-gradient(ellipse 130% 90% at 88% 12%, transparent 0 21px, var(--contour) 21px 22px),
-    repeating-radial-gradient(ellipse 90% 120% at 4% 96%, transparent 0 27px, var(--contour) 27px 28px);
+/* Origen: the map is drawn by scripts/generate_contours.mjs */
+:root[data-theme="origen"] .app-container { background-image: url('../assets/temas/contornos.svg'); background-size: 480px 960px; }
+:root[data-theme="origen"] .bt-host { position: relative; overflow: hidden; background: var(--surface); }
+:root[data-theme="origen"] .bt-host::before {
+  content: ''; position: absolute; inset: 0; background: url('../assets/temas/contornos.svg') -150px -40px / 480px 960px;
+  transform-origin: 82% 70%; animation: tmContours 1100ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
-:root[data-theme="origen"] .bt-host {
-  background: repeating-radial-gradient(ellipse 120% 150% at 86% 76%, transparent 0 11px, var(--contour) 11px 12px), var(--surface);
-}
+:root[data-theme="origen"] .bt-host > * { position: relative; }
 :root[data-theme="origen"] .bt-batch { background: var(--surface); }
+:root[data-theme="origen"] .bt-note-sca { background: var(--accent-bg); border-color: transparent; }
+:root[data-theme="origen"] .bt-note-sca svg { color: var(--accent); }
 
 /* Sabor */
 :root[data-theme="sabor"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name) { font-weight: 800; }
 :root[data-theme="sabor"] .bt-host { background: #CDB9F5; border-color: transparent; }
 :root[data-theme="sabor"] .bt-host :is(.bt-host-hint, .bt-host-line) { color: #26124F; }
-:root[data-theme="sabor"] :is(.bt-batch, .bt-tile) { border-color: transparent; box-shadow: none; }
-:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):nth-child(4n + 1) { background: #E8DDFC; }
-:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):nth-child(4n + 2) { background: #FFE0C7; }
-:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):nth-child(4n + 3) { background: #D8F1DE; }
-:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):nth-child(4n) { background: #FFDCE4; }
+:root[data-theme="sabor"] .bt-batch { border-color: transparent; box-shadow: none; }
+:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):not(.mode-barra *):nth-child(4n + 1) { background: #E8DDFC; border-color: transparent; }
+:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):not(.mode-barra *):nth-child(4n + 2) { background: #FFE0C7; border-color: transparent; }
+:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):not(.mode-barra *):nth-child(4n + 3) { background: #D8F1DE; border-color: transparent; }
+:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):not(.mode-barra *):nth-child(4n) { background: #FFDCE4; border-color: transparent; }
+:root[data-theme="sabor"] .bt-note-sca { background: #FFFFFF; border-color: transparent; font-weight: 600; }
+:root[data-theme="sabor"] .bt-wrapped-banner { background: #5B35A8; color: #FFFFFF; }
+:root[data-theme="sabor"] :is(.bt-wrapped-icon, .bt-wrapped-go) { background: #FFE0C7; color: #1B1411; }
+
+/* The yearly summary: aqua in the brand themes, the colour of the action button in the styled ones */
+:root:is([data-theme="proporcion"], [data-theme="stretch"], [data-theme="zine"], [data-theme="kissa"], [data-theme="etiqueta"], [data-theme="origen"]) .bt-wrapped-banner { background: var(--action); color: var(--on-action); border-color: transparent; }
+:root:is([data-theme="proporcion"], [data-theme="stretch"], [data-theme="zine"], [data-theme="kissa"], [data-theme="etiqueta"], [data-theme="origen"]) :is(.bt-wrapped-icon, .bt-wrapped-go) { background: var(--on-action); color: var(--action); }
+
+/* ─── The brew guide: a scene behind the companion. The black screen (.mode-barra) stays bare ─── */
+:root:is([data-theme="prensa"], [data-theme="proporcion"], [data-theme="stretch"], [data-theme="zine"], [data-theme="kissa"], [data-theme="etiqueta"], [data-theme="origen"], [data-theme="sabor"]) .bt-guide:not(.mode-barra) { --go: var(--action); --on-go: var(--on-action); --go-shadow: var(--shadow-float); }
+:root[data-theme] .bt-guide:not(.mode-barra) .bt-guide-companion .tago-companion { isolation: isolate; }
+:root:is([data-theme="prensa"], [data-theme="proporcion"], [data-theme="kissa"], [data-theme="sabor"]) .bt-guide:not(.mode-barra) .bt-guide-companion .tago-companion::before { content: ''; position: absolute; inset: -3%; z-index: -1; border-radius: 50%; }
+:root[data-theme="prensa"] .bt-guide:not(.mode-barra) .bt-guide-companion .tago-companion::before { background: radial-gradient(circle, var(--pop) 0 2.6px, transparent 3px) 0 0 / 10px 10px; animation: tmProporcion 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+:root[data-theme="prensa"] .bt-guide:not(.mode-barra) :is(.bt-guide-step, .bt-guide-say) { border: 2px solid var(--ink); }
+:root[data-theme="proporcion"] .bt-guide:not(.mode-barra) .bt-guide-companion .tago-companion::before { background: var(--action); animation: tmDisc 900ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+:root[data-theme="stretch"] .bt-guide:not(.mode-barra) .bt-guide-clock { font-family: var(--font-body) !important; font-weight: 900 !important; font-size: clamp(6rem, 31vw, 9rem) !important; letter-spacing: -0.075em !important; line-height: 0.84 !important; }
+:root[data-theme="stretch"] .bt-guide:not(.mode-barra) .bt-guide-step { background: transparent; border: 0; border-top: 2px solid var(--ink); border-radius: 0; padding-left: 0 !important; padding-right: 0 !important; }
+:root[data-theme="stretch"] .bt-guide:not(.mode-barra) .bt-guide-say { border: 0; padding-left: 0; font: 800 21px/1.05 var(--font-display); letter-spacing: -0.045em; }
+:root[data-theme="stretch"] .bt-guide:not(.mode-barra) .bt-guide-say::after { display: none; }
+:root[data-theme="zine"] .bt-guide:not(.mode-barra) .bt-guide-step { position: relative; rotate: -0.5deg; border-color: transparent; box-shadow: var(--shadow-1); }
+:root[data-theme="zine"] .bt-guide:not(.mode-barra) .bt-guide-step::before { content: ''; position: absolute; top: -9px; right: 26px; width: 74px; height: 17px; rotate: 3deg; background: rgba(214, 190, 130, 0.78); }
+:root[data-theme="zine"] .bt-guide:not(.mode-barra) .bt-guide-say { border: 1.5px dashed var(--accent-line); font-family: var(--font-display); font-size: 16px; }
+:root[data-theme="kissa"] .bt-guide:not(.mode-barra) .bt-guide-companion .tago-companion::before {
+  inset: -5%;
+  background:
+    radial-gradient(circle, #151210 0 5px, #E2A96F 5px 21%, transparent 21.4%),
+    conic-gradient(from 20deg, transparent 0 8%, rgba(246, 239, 231, 0.11) 14%, transparent 21% 58%, rgba(246, 239, 231, 0.08) 64%, transparent 71%),
+    repeating-radial-gradient(circle, rgba(226, 169, 111, 0.16) 0 1px, transparent 1px 6px), #14100E;
+  animation: tmRecord 2400ms cubic-bezier(0.12, 0.7, 0.2, 1) backwards;
+}
+:root[data-theme="etiqueta"] .bt-guide:not(.mode-barra) .bt-guide-step { padding-top: 21px !important; background: linear-gradient(var(--brand) 0 7px, transparent 7px), var(--surface); }
+:root[data-theme="origen"] .bt-guide:not(.mode-barra) { background-image: url('../assets/temas/contornos.svg'); background-size: 480px 960px; }
+:root[data-theme="sabor"] .bt-guide:not(.mode-barra) .bt-guide-companion .tago-companion::before { background: #CDB9F5; border-radius: 47% 53% 58% 42% / 52% 44% 56% 48%; animation: tmSabor 700ms var(--ease-spring) backwards; }
+:root[data-theme="sabor"] .bt-guide:not(.mode-barra) .bt-guide-step { background: #FFE0C7; border-color: transparent; }
+
+/* ─── Motion: --enter when a card arrives, --press under the finger, --slide in the bar ─── */
+main :is(.bt-batch, .bt-section, .bt-host, .bt-ritual, .bt-panel, .bt-label-card, .candy-card) { animation: var(--enter, none); animation-fill-mode: backwards; }
+main .candy-card.soft-fade-in { animation: var(--enter, softFadeIn 250ms cubic-bezier(0.16, 1, 0.3, 1)); animation-fill-mode: backwards; }
+/* The first ones arrive in a row; the rest are off the screen and simply are there */
+main :is(.bt-batch, .bt-section, .candy-card):nth-child(2) { animation-delay: 40ms; }
+main :is(.bt-batch, .bt-section, .candy-card):nth-child(3) { animation-delay: 80ms; }
+main :is(.bt-batch, .bt-section, .candy-card):nth-child(4) { animation-delay: 120ms; }
+main :is(.bt-batch, .bt-section, .candy-card):nth-child(5) { animation-delay: 160ms; }
+main :is(.bt-batch, .bt-section, .candy-card):nth-child(n + 8) { animation: none; }
+:root[data-theme="stretch"] main :is(.bt-batch, .bt-section, .bt-ritual, .bt-panel, .candy-card, .bt-host) { transform-origin: 0 0; }
+:root[data-theme="stretch"] main .bt-page-title { transform-origin: 0 50%; animation: tmLetters 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+:root[data-theme="etiqueta"] main :is(.bt-batch, .bt-section, .bt-ritual, .bt-panel, .candy-card) { transform-origin: 50% 19px; }
+
+@keyframes tmPrensa { 0% { opacity: 0; transform: translate(7px, 7px); } 45% { opacity: 1; transform: translate(-2px, -2px); } 100% { opacity: 1; transform: none; } }
+@keyframes tmProporcion { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes tmStretch { from { opacity: 0; transform: scaleY(0.55); } to { opacity: 1; transform: none; } }
+@keyframes tmLetters { from { opacity: 0; transform: scaleX(0.62); } to { opacity: 1; transform: none; } }
+@keyframes tmZine { from { opacity: 0; transform: translateY(-14px) rotate(3deg) scale(1.03); } to { opacity: 1; transform: none; } }
+@keyframes tmKissa { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+/* Hangs from its hole: each swing is smaller than the one before */
+@keyframes tmEtiqueta {
+  0% { opacity: 0; transform: rotate(-3deg); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  28% { opacity: 1; transform: rotate(1.7deg); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  54% { transform: rotate(-0.9deg); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  78% { transform: rotate(0.35deg); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes tmOrigen { from { opacity: 0; transform: translateY(18px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes tmSabor { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: none; } }
+@keyframes tmDisc { from { transform: translate(38%, 22%) scale(0.9); } to { transform: none; } }
+@keyframes tmRecord { from { opacity: 0; transform: rotate(-200deg); } 30% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes tmContours { from { opacity: 0; transform: scale(1.18); } to { opacity: 1; transform: none; } }
+
+/* Changing theme: the new one grows from the spot you touched (utils/theme.js) */
+.is-changing-theme *, .is-changing-theme *::before, .is-changing-theme *::after { transition: none !important; }
+.is-changing-theme::view-transition-old(root) { animation: none; }
+.is-changing-theme::view-transition-new(root) { animation: btThemeReveal 620ms cubic-bezier(0.5, 0, 0.15, 1); mix-blend-mode: normal; }
+@keyframes btThemeReveal {
+  from { clip-path: circle(0 at var(--from-x, 50%) var(--from-y, 50%)); }
+  to { clip-path: circle(150vmax at var(--from-x, 50%) var(--from-y, 50%)); }
+}
 
 /* ─── Picker in "Perfil": each option wears its own theme ─── */
 .bt-style-theme {
@@ -229,3 +357,10 @@
 .bt-style-theme small { font: 500 12px/1.25 var(--font-body); }
 .bt-style-theme svg { position: absolute; top: 10px; left: 10px; }
 .bt-style-theme[aria-checked="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme] { --enter: none; --press: none; --slide: 0ms; }
+  :root[data-theme] main .bt-page-title, :root[data-theme] .bt-host::before, :root[data-theme] .bt-host::after,
+  :root[data-theme] .bt-guide:not(.mode-barra) .bt-guide-companion .tago-companion::before { animation: none; }
+  ::view-transition-new(root) { animation: none !important; }
+}

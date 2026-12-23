@@ -1738,12 +1738,10 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       {officialRecipe && (
         <section
           aria-label={officialRecipe.is_favorite ? 'Receta Oficial del lote' : 'Última receta del lote'}
+          className={`bt-panel${officialRecipe.is_favorite ? ' is-official' : ''}`}
           style={{
             marginBottom: '14px',
             padding: '13px 14px',
-            borderRadius: 'var(--r-tile)',
-            background: 'var(--surface)',
-            border: officialRecipe.is_favorite ? '1.5px solid var(--accent-line)' : '1px solid var(--line)',
             display: 'flex',
             flexDirection: 'column',
             gap: '10px'

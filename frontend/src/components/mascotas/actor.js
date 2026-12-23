@@ -1,16 +1,26 @@
+import { chase, dangle, lasts, leap, parsePose, REST, stateAt, toFrames } from './physics.js';
+
 /**
  * What each companion can do. Plays one-off gestures (WAAPI) on the parts of the rig;
- * only transform and opacity, always starting and ending at rest.
+ * only transform and opacity, always ending at rest. The weight comes from physics.js.
  */
 
-// How each one moves: tempo stretches every gesture, reach widens or narrows it
+// How each one moves: tempo stretches every gesture, reach widens or narrows it, damping
+// is how soon it stops wobbling (1 = no wobble) and windup how much it gathers itself first
 const STYLE = {
-  cat: { tempo: 1.2, reach: 0.9 },
-  fox: { tempo: 0.88, reach: 1.1 },
-  shiba: { tempo: 0.92, reach: 1.05 },
-  owl: { tempo: 0.95, reach: 0.8 },
-  bear: { tempo: 1.45, reach: 0.95 },
-  crow: { tempo: 0.7, reach: 1.15 }
+  cat: { tempo: 1.2, reach: 0.9, damping: 0.86, windup: 0.06 },
+  fox: { tempo: 0.88, reach: 1.1, damping: 0.6, windup: 0.16 },
+  shiba: { tempo: 0.92, reach: 1.05, damping: 0.5, windup: 0.14 },
+  owl: { tempo: 0.95, reach: 0.8, damping: 1, windup: 0 },
+  bear: { tempo: 1.45, reach: 0.95, damping: 0.78, windup: 0.1 },
+  crow: { tempo: 0.7, reach: 1.15, damping: 0.68, windup: 0.18 }
+};
+
+// Loose parts and what drags them. turn: how much they lag behind a turn; lift: behind a jump
+const LOOSE = {
+  head: { ear0: { turn: 0.045 }, ear1: { turn: 0.045 }, knot: { turn: 0.03, stiffness: 12 } },
+  body: { ear0: { turn: 0.05 }, ear1: { turn: 0.05 }, knot: { turn: 0.09, stiffness: 11 }, tail: { turn: 0.07, stiffness: 9 } },
+  hop: { ear0: { lift: 0.13 }, ear1: { lift: -0.13 }, knot: { lift: 0.14, stiffness: 12 }, tail: { lift: -0.09, stiffness: 11 } }
 };
 
 // What each one does on its own in every mood. Repeating a name makes it more likely.
@@ -98,7 +108,6 @@ const SHOWS = {
 };
 const SHOW_MS = 3600;
 
-const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const EASE_IN_OUT = 'cubic-bezier(0.45, 0, 0.25, 1)';
 const LIDS = new Set(['open', 'closed', 'smile']);
 const UPTURNED_LIDS = new Set(['owl', 'crow']); // their closed lids curve down; joy flips them
@@ -106,21 +115,35 @@ const CELEBRATION_MS = 1500;
 const TASTE_MS = 3400;
 
 export function createActor(parts, id) {
-  const { tempo, reach } = STYLE[id];
+  const { tempo, reach, damping, windup } = STYLE[id];
   const running = new Map();
   const timers = new Set();
   let busyUntil = 0; // a tap or a reaction wins over the automatic gestures
 
+  // The lids: fixed drawings that swap, not weights that move
   const play = (key, frames, options) => {
     const el = parts[key];
     if (!el?.animate) return;
-    const previous = running.get(key);
-    if (previous?.playState === 'running' && !LIDS.has(key)) {
-      // Pick up from wherever the part is now, so an interrupted gesture never jumps
-      frames = [{ ...frames[0], transform: getComputedStyle(el).transform }, ...frames.slice(1)];
-    }
-    previous?.cancel();
+    running.get(key)?.cancel();
     running.set(key, el.animate(frames, { easing: EASE_IN_OUT, ...options }));
+  };
+
+  // What each part is doing now, so the next movement can take over at the same speed
+  const paths = new Map();
+  const nowAt = (key) => { const p = paths.get(key); return p && stateAt(p.path, performance.now() - p.since); };
+  const travel = (key, path, isLoose = false) => {
+    const el = parts[key];
+    if (!el?.animate) return;
+    running.get(key)?.cancel();
+    paths.set(key, { path, since: performance.now(), isLoose });
+    running.set(key, el.animate(toFrames(path), { duration: lasts(path), easing: 'linear' }));
+    if (isLoose) return;
+    Object.entries(LOOSE[key] || {}).forEach(([part, hold]) => {
+      const own = paths.get(part);
+      const state = nowAt(part);
+      if (own && !own.isLoose && state) return; // it is busy with a gesture of its own
+      travel(part, dangle(path, { ...hold, from: state }), true);
+    });
   };
   const after = (ms, fn) => {
     const timer = setTimeout(() => { timers.delete(timer); fn(); }, ms);
@@ -129,11 +152,24 @@ export function createActor(parts, id) {
   const clearTimers = () => { timers.forEach(clearTimeout); timers.clear(); };
 
   // steps: [offset, transform] between two rests
-  const move = (key, steps, ms, { easing, delay = 0 } = {}) => play(key, [
-    { transform: 'none' },
-    ...steps.map(([offset, transform]) => ({ transform, offset })),
-    { transform: 'none' }
-  ], { duration: ms * tempo, delay, ...(easing && { easing }) });
+  const move = (key, steps, ms, { delay = 0 } = {}) => {
+    const total = ms * tempo;
+    const goals = steps.map(([offset, transform]) => [delay + offset * total, parsePose(transform)]);
+    const from = nowAt(key);
+    const first = goals[0];
+    const plan = delay ? [[delay, from?.pose || REST], ...goals] : goals;
+    if (!from && windup && first[0] - delay > 240) {
+      const back = Object.fromEntries(Object.entries(first[1]).map(([axis, v]) => [axis, REST[axis] - (v - REST[axis]) * windup]));
+      plan.splice(delay ? 1 : 0, 0, [delay + 90, back]);
+    }
+    travel(key, chase([...plan, [delay + total, REST]], { damping, from }));
+  };
+  const jump = (...heights) => travel('hop', leap(heights.map((h) => h * reach), Math.min(tempo, 1.15)));
+  // The eyes get there before the head does
+  const gaze = (x, y, ms) => {
+    const there = { ...REST, x, y };
+    travel('gaze', chase([[70, there], [ms, there], [ms + 90, REST]], { damping: 1, from: nowAt('gaze') }));
+  };
   const deg = (n) => `rotate(${(n * reach).toFixed(2)}deg)`;
 
   // Lids meet in the middle: the open eye squashes, then the drawn closed eye takes over.
@@ -166,12 +202,6 @@ export function createActor(parts, id) {
   };
 
   const twitch = (key, dir) => move(key, [[0.25, deg(6 * dir)], [0.5, deg(-2 * dir)], [0.7, deg(4 * dir)]], 460);
-  // The loose parts arrive late, which is what gives them weight
-  const trail = (delay = 60) => {
-    move('knot', [[0.35, 'rotate(9deg)'], [0.62, 'rotate(-7deg)'], [0.82, 'rotate(3deg)']], 850, { delay });
-    move('ear0', [[0.35, 'rotate(-6deg)'], [0.65, 'rotate(3deg)']], 720, { delay });
-    move('ear1', [[0.35, 'rotate(6deg)'], [0.65, 'rotate(-3deg)']], 720, { delay });
-  };
 
   const act = {
     blink: () => lids(50),
@@ -179,16 +209,18 @@ export function createActor(parts, id) {
     doubleBlink: () => { lids(40); after(280, () => lids(40)); },
     ear: () => (Math.random() < 0.5 ? twitch('ear0', -1) : twitch('ear1', 1)),
     look: () => {
-      move('head', [[0.24, deg(-4.5)], [0.74, deg(-4.5)]], 2200);
+      gaze(-1.1, 0.2, 1500 * tempo);
+      move('head', [[0.24, deg(-4.5)], [0.74, deg(-4.5)]], 2200, { delay: 90 });
       after(420, () => twitch('ear0', -1));
     },
     // Birds move the head in quick, separate snaps
     peek: () => {
       const a = Math.random() < 0.6 ? -6 : 4;
-      move('head', [[0.16, deg(a)], [0.8, deg(a)]], 1700, { easing: EASE_OUT });
+      gaze(Math.sign(a) * 0.9, 0, 1250 * tempo);
+      move('head', [[0.12, deg(a)], [0.8, deg(a)]], 1700, { delay: 70 });
     },
     scan: () => {
-      move('head', [[0.08, deg(-7)], [0.36, deg(-7)], [0.45, deg(6)], [0.74, deg(6)], [0.83, deg(-2)], [0.93, deg(-2)]], 2500, { easing: EASE_OUT });
+      move('head', [[0.08, deg(-7)], [0.36, deg(-7)], [0.45, deg(6)], [0.74, deg(6)], [0.83, deg(-2)], [0.93, deg(-2)]], 2500);
       after(900 * tempo, () => lids(40));
     },
     quizzical: () => {
@@ -196,7 +228,8 @@ export function createActor(parts, id) {
       move('ear1', [[0.25, 'rotate(7deg)'], [0.8, 'rotate(7deg)']], 1900);
     },
     swivel: () => {
-      move('head', [[0.18, 'rotate(12deg)'], [0.62, 'rotate(12deg)']], 2300, { easing: EASE_OUT });
+      gaze(0.9, 0, 1300);
+      move('head', [[0.18, 'rotate(12deg)'], [0.62, 'rotate(12deg)']], 2300, { delay: 80 });
       after(750, () => lids(180, { shutMs: 110 }));
     },
     nod: () => {
@@ -216,11 +249,10 @@ export function createActor(parts, id) {
     peck: () => move('head', [
       [0.14, deg(3)], [0.26, `translate(-1%, 1.5%) ${deg(-11)}`], [0.4, deg(-3)],
       [0.52, `translate(-1%, 1.5%) ${deg(-11)}`], [0.7, deg(2)]
-    ], 1500, { easing: EASE_OUT }),
+    ], 1500),
     shake: () => {
       lids(520, { shutMs: 70 });
       move('head', [[0.12, deg(-8)], [0.28, deg(8)], [0.44, deg(-6)], [0.6, deg(4)], [0.78, deg(-1.5)]], 780);
-      trail(40);
     },
     stretch: () => {
       move('body', [[0.25, 'scale(1.045, 0.93)'], [0.5, 'scale(0.95, 1.08)'], [0.74, 'scale(0.95, 1.08)'], [0.9, 'scale(1.01, 0.99)']], 2000);
@@ -238,16 +270,10 @@ export function createActor(parts, id) {
       ], 1500);
       move('knot', [[0.4, 'rotate(6deg)'], [0.55, 'rotate(-5deg)'], [0.7, 'rotate(3deg)']], 1500);
     },
-    flick: () => move('tail', [[0.16, 'rotate(-9deg)'], [0.32, 'rotate(5deg)'], [0.5, 'rotate(-3deg)'], [0.7, 'rotate(1deg)']], 1000, { easing: EASE_OUT }),
+    flick: () => move('tail', [[0.16, 'rotate(-9deg)'], [0.32, 'rotate(5deg)'], [0.5, 'rotate(-3deg)'], [0.7, 'rotate(1deg)']], 1000),
     swish: () => move('tail', [[0.3, 'rotate(-8deg)'], [0.65, 'rotate(6deg)']], 1300),
     wag: () => move('tail', [[0.1, 'rotate(-9deg)'], [0.22, 'rotate(8deg)'], [0.34, 'rotate(-9deg)'], [0.46, 'rotate(8deg)'], [0.58, 'rotate(-8deg)'], [0.7, 'rotate(6deg)'], [0.84, 'rotate(-3deg)']], 1400),
-    bounce: () => {
-      const jump = (from, height) => [
-        [from, 'scale(1.04, 0.95)'], [from + 0.13, `translateY(${-height * reach}%) scale(0.98, 1.03)`], [from + 0.27, 'scale(1.03, 0.96)']
-      ];
-      move('hop', [...jump(0.1, 9), ...jump(0.5, 5)], 1000, { easing: EASE_OUT });
-      trail(80);
-    },
+    bounce: () => jump(9, 4),
     joy: () => {
       lids(1100, { joy: true });
       move('head', [[0.25, deg(3)], [0.75, deg(3)]], 1300);
@@ -308,18 +334,23 @@ export function createActor(parts, id) {
       start([], SHOW_MS);
       SHOWS[id].forEach(([ms, name]) => after(ms, () => act[name]()));
     },
+    // Looks at the spot you touched: x and y from -1 to 1
+    glance: (x, y) => {
+      if (performance.now() < busyUntil) return;
+      gaze(1.3 * x, 0.7 * y, 820);
+      const own = paths.get('head');
+      if (own && nowAt('head')) return; // the head is busy, the eyes are enough
+      const turn = deg(6 * x);
+      move('head', [[0.2, turn], [0.66, turn]], 1250, { delay: 100 });
+    },
     greet: () => {
       start([], CELEBRATION_MS);
       lids(1000, { joy: true });
-      move('hop', [
-        [0.16, 'scale(1.05, 0.93)'], [0.42, 'translateY(-9%) scale(0.96, 1.05)'],
-        [0.68, 'scale(1.04, 0.95)'], [0.85, 'scale(0.99, 1.012)']
-      ], 680, { easing: EASE_OUT });
-      trail();
+      jump(9);
       (act[{ cat: 'flick', fox: 'swish', shiba: 'wag', owl: 'puff', bear: 'sway', crow: 'puff' }[id]])();
     },
     // Hands the eyes back to the closed drawing of the sleepy pose
     rest: () => { clearTimers(); LIDS.forEach((key) => running.get(key)?.cancel()); },
-    stop: () => { clearTimers(); running.forEach((animation) => animation.cancel()); }
+    stop: () => { clearTimers(); running.forEach((animation) => animation.cancel()); paths.clear(); }
   };
 }

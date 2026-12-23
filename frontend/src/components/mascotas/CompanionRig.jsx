@@ -30,12 +30,12 @@ export function useCompanionRig(id) {
 
 // Neck: where the head turns. Tail: resting sweep in degrees. Lean: how far it bends over a pour. Gap: ms between gestures.
 const TRAITS = {
-  cat:   { neck: [200, 200], breath: 4.4, tail: [-4, 4],   sway: 4.2, tilt: -4,   gap: [1900, 3600], lean: 3 },
-  fox:   { neck: [195, 200], breath: 3.6, tail: [-3, 4],   sway: 3.2, tilt: -4,   gap: [1500, 3000], lean: 5 },
-  shiba: { neck: [195, 200], breath: 3.2, tail: [-5, 5],   sway: 1.5, tilt: -3,   gap: [1300, 2700], lean: 4 },
-  owl:   { neck: [225, 200], breath: 4.8, tail: [0, 0],    sway: 4,   tilt: -5,   gap: [2300, 4200], lean: 2 },
-  bear:  { neck: [215, 190], breath: 5,   tail: [-6, 6],   sway: 2.8, tilt: -3.5, gap: [2300, 4300], lean: 3 },
-  crow:  { neck: [200, 150], breath: 3.4, tail: [0, 0],    sway: 3,   tilt: -6,   gap: [1100, 2500], lean: 6 }
+  cat:   { neck: [200, 200], breath: 4.4, depth: 0.018, tail: [-4, 4],   sway: 4.2, tilt: -4,   gap: [1900, 3600], lean: 3 },
+  fox:   { neck: [195, 200], breath: 3.4, depth: 0.016, tail: [-3, 4],   sway: 3.2, tilt: -4,   gap: [1500, 3000], lean: 5 },
+  shiba: { neck: [195, 200], breath: 3, depth: 0.02, tail: [-5, 5],   sway: 1.5, tilt: -3,   gap: [1300, 2700], lean: 4 },
+  owl:   { neck: [225, 200], breath: 4.8, depth: 0.016, tail: [0, 0],    sway: 4,   tilt: -5,   gap: [2300, 4200], lean: 2 },
+  bear:  { neck: [215, 190], breath: 5.6, depth: 0.028,  tail: [-6, 6],   sway: 2.8, tilt: -3.5, gap: [2300, 4300], lean: 3 },
+  crow:  { neck: [200, 150], breath: 2.8, depth: 0.014, tail: [0, 0],    sway: 3,   tilt: -6,   gap: [1100, 2500], lean: 6 }
 };
 
 // Mouths the resting drawing lacks; the other companions already have a mouth or a beak.
@@ -144,6 +144,23 @@ export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0, wor
     return () => clearTimeout(nextTimer);
   }, [id, mood, onScreen, reduced]);
 
+  // Follows your finger with its eyes, wherever you touch
+  useEffect(() => {
+    if (reduced || !onScreen || mood === 'sleepy') return undefined;
+    let timer;
+    const onTouch = ({ clientX, clientY }) => {
+      const box = rootRef.current?.getBoundingClientRect();
+      if (!box?.width) return;
+      const far = (d) => Math.max(-1, Math.min(1, d / 140));
+      const [x, y] = [far(clientX - box.left - box.width * 0.4), far(clientY - box.top - box.height * 0.25)];
+      // Nobody reacts at once, and six of them on one screen must not turn in unison
+      clearTimeout(timer);
+      timer = setTimeout(() => actorRef.current?.glance(x, y), 30 + Math.random() * 120);
+    };
+    window.addEventListener('pointerdown', onTouch, { passive: true });
+    return () => { clearTimeout(timer); window.removeEventListener('pointerdown', onTouch); };
+  }, [mood, onScreen, reduced]);
+
   useEffect(() => {
     if (handledTap.current === tapCount) return;
     handledTap.current = tapCount;
@@ -156,6 +173,7 @@ export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0, wor
   const accessory = worn && <Accessory key={worn} id={id} name={worn} isNew={worn !== wornAtFirst.current} />;
   const vars = {
     '--rig-breath': `${traits.breath}s`,
+    '--rig-depth': traits.depth,
     '--rig-sway': `${traits.sway}s`,
     '--rig-tail-a': `${traits.tail[0]}deg`,
     '--rig-tail-b': `${traits.tail[1]}deg`,
@@ -186,11 +204,13 @@ export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0, wor
                       <Art shapes={ear} />
                     </span>
                   ))}
-                  <span ref={part('open')} className="bt-rig-part bt-rig-open" style={{ transformOrigin: pct(pivots.eyes) }}>
-                    <Art shapes={layers.eyes} />
-                  </span>
-                  <span ref={part('closed')} className="bt-rig-part bt-rig-closed" style={{ transformOrigin: pct(pivots.eyes) }}>
-                    <Art shapes={layers.closed} />
+                  <span ref={part('gaze')} className="bt-rig-part">
+                    <span ref={part('open')} className="bt-rig-part bt-rig-open" style={{ transformOrigin: pct(pivots.eyes) }}>
+                      <Art shapes={layers.eyes} />
+                    </span>
+                    <span ref={part('closed')} className="bt-rig-part bt-rig-closed" style={{ transformOrigin: pct(pivots.eyes) }}>
+                      <Art shapes={layers.closed} />
+                    </span>
                   </span>
                   {smile && (
                     <span ref={part('smile')} className="bt-rig-part bt-rig-smile">

@@ -376,13 +376,9 @@ export default function BrewHistory({
 
   return (
     <div style={{ width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'hidden' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <h2 className="bt-page-title" style={{ margin: 0 }}>
-            Historial
-          </h2>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: 'auto' }}>
+      <div className="bt-view-head">
+        <h2 className="bt-page-title">Historial</h2>
+        <div className="bt-view-tools">
           {expertMode && safeHistory.length >= 2 && (
             <button
               type="button"
@@ -471,51 +467,14 @@ export default function BrewHistory({
         <button
           type="button"
           onClick={() => setShowWrapped(true)}
-          style={{
-            width: '100%',
-            minHeight: '52px',
-            marginBottom: '14px',
-            padding: '10px 14px',
-            borderRadius: 'var(--r-tile)',
-            border: '1px solid rgba(133, 206, 209, 0.45)',
-            background: 'linear-gradient(135deg, #0B1416 0%, #121E21 100%)',
-            color: '#ECF6F6',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px',
-            cursor: 'pointer',
-            textAlign: 'left'
-          }}
+          className="bt-wrapped-banner"
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-            <span style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '10px',
-              background: '#85CED1',
-              color: '#091719',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0
-            }}>
-              <Sparkles size={16} aria-hidden="true" />
-            </span>
-            <span style={{ minWidth: 0 }}>
-              <strong style={{ display: 'block', fontSize: '13px', color: '#ECF6F6' }}>BeanTag Wrapped 2026</strong>
-              <span style={{ display: 'block', fontSize: '11.5px', color: '#8FAEB1' }}>Tu resumen anual + tarjeta Story 9:16</span>
-            </span>
+          <span className="bt-wrapped-icon"><Sparkles size={16} aria-hidden="true" /></span>
+          <span className="bt-wrapped-text">
+            <strong>BeanTag Wrapped 2026</strong>
+            <span>Tu resumen anual + tarjeta Story 9:16</span>
           </span>
-          <span style={{
-            padding: '4px 10px',
-            borderRadius: 'var(--r-pill)',
-            background: '#85CED1',
-            color: '#091719',
-            fontSize: '11.5px',
-            fontWeight: 800,
-            whiteSpace: 'nowrap'
-          }}>
+          <span className="bt-wrapped-go">
             Ver
           </span>
         </button>

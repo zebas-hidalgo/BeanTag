@@ -6,6 +6,7 @@ const IDS = ['cat', 'fox', 'shiba', 'owl', 'bear', 'crow'];
 const MOODS = ['idle', 'thinking', 'happy', 'streak', 'sleepy', 'pouring', 'pressing', 'alert'];
 const NO_EARS_OR_TAIL = new Set(['owl', 'crow']);
 globalThis.getComputedStyle = () => ({ transform: 'none' });
+performance.now = () => 0; // every part of a gesture starts at the same instant, however busy the machine is
 
 function stage(id) {
   const calls = [];

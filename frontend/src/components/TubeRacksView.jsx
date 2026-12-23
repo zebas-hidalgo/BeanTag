@@ -466,7 +466,7 @@ export default function TubeRacksView({ batches, currentUser, onRequireAuth, onS
               <div className="skeleton-line" style={{ width: '48%', height: '16px' }} />
               <div className="bt-rack-row">
                 {[1, 2, 3].map((j) => (
-                  <div key={j} className="skeleton-line" style={{ height: '104px', borderRadius: '14px' }} />
+                  <div key={j} className="skeleton-line" style={{ height: '104px', borderRadius: 'min(var(--r-tile), 14px)' }} />
                 ))}
               </div>
             </div>

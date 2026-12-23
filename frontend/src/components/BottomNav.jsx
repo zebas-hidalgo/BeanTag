@@ -12,6 +12,7 @@ const NAV_ITEMS = [
 ];
 
 export default function BottomNav({ currentView, setCurrentView, canCreate = true }) {
+  const here = NAV_ITEMS.findIndex(({ id }) => id === (['detail', 'creator'].includes(currentView) ? 'inventory' : currentView));
   const showFab = currentView === 'inventory' && canCreate;
 
   return (
@@ -27,8 +28,9 @@ export default function BottomNav({ currentView, setCurrentView, canCreate = tru
         </button>
       )}
       <nav className="bt-nav" aria-label="Navegación principal">
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-          const isActive = currentView === id || (id === 'inventory' && (currentView === 'detail' || currentView === 'creator'));
+        {here >= 0 && <span className="bt-nav-pill" style={{ '--at': here }} aria-hidden="true" />}
+        {NAV_ITEMS.map(({ id, label, icon: Icon }, i) => {
+          const isActive = i === here;
           return (
             <button
               key={id}

@@ -1032,7 +1032,7 @@ export default function QuickBrewView({
 
       {/* 2. Molino, Método y Volumen (Por tazas o Manual) */}
       <section className="bt-section" style={{ marginBottom: '14px' }}>
-        <div className="bt-section-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="bt-section-head" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
           <h3 className="bt-section-title" style={{ margin: 0 }}>2. Equipo y Volumen</h3>
           {expertMode && (scale.connected ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
