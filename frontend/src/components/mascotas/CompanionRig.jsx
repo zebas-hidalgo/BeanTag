@@ -51,7 +51,7 @@ const between = ([min, max]) => min + Math.random() * (max - min);
 const PACE = { thinking: 0.75, happy: 0.75, streak: 0.8, alert: 0.4, sleepy: 1.8 };
 
 // Moods that only differ in how they start
-const SAME_AS = { celebrate: 'happy', delight: 'happy', sour: 'thinking', bitter: 'thinking' };
+const SAME_AS = { celebrate: 'happy', delight: 'happy', hello: 'idle', sour: 'thinking', bitter: 'thinking' };
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(() => Boolean(window.matchMedia?.(REDUCED).matches));
@@ -107,6 +107,7 @@ export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0 }) {
     if (mood === 'sleepy') actor.rest();
     else if (mood === 'celebrate') actor.celebrate();
     else if (mood === 'delight') actor.enter('happy');
+    else if (mood === 'hello') actor.greet();
     else if (changed || mood === 'sour' || mood === 'bitter') actor.enter(mood);
 
     const list = REPERTOIRE[id][SAME_AS[mood] || mood] || REPERTOIRE[id].idle;

@@ -22,7 +22,7 @@ import { getStoredWaterProfile } from '../utils/waterProfiles';
 import { computeSensoryCorrection } from '../utils/sensoryTuner';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
 import { MethodIcon } from './icons/CoffeeIcons';
-import TagoCompanion from './TagoCompanion';
+import CompanionHost from './CompanionHost';
 import { COMPANION_EVENT, getActiveCompanion } from '../utils/companions';
 import StickerShareModal from './StickerShareModal';
 import {
@@ -252,6 +252,7 @@ export default function QuickBrewView({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiRecipe, setAiRecipe] = useState(() => initialDraft?.aiRecipe || null);
+  const recipeOnOpen = useRef(aiRecipe); // restored from last time: the host greets instead of announcing it
   const [recipeSpecKey, setRecipeSpecKey] = useState(() => initialDraft?.recipeSpecKey || '');
   const [cupStyle, setCupStyle] = useState(() => initialDraft?.cupStyle || initialProfile.cupStyle || 'balanced'); // 'clarity' | 'balanced' | 'body'
   const [brewMode, setBrewMode] = useState(() => initialDraft?.brewMode || 'hot'); // 'hot' | 'iced'
@@ -264,7 +265,7 @@ export default function QuickBrewView({
 
   useEffect(() => {
     setTagoTipIdx(-1);
-  }, [method, grinderMode]);
+  }, [method, grinderMode, aiRecipe]);
 
   useEffect(() => {
     const syncDefaults = () => {
@@ -875,47 +876,17 @@ export default function QuickBrewView({
           : 'Elige tu cafetera, tu molino y cuántas tazas quieres para guiarte paso a paso.'}
       </p>
 
-      {/* Compañero barista en portada de Preparar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-          padding: '12px 14px',
-          marginBottom: '14px',
-          borderRadius: 'var(--r-tile)',
-          background: 'var(--accent-bg)',
-          border: '1px solid var(--accent-line)'
-        }}
-      >
-        <TagoCompanion
-          companionId={companion.id}
-          mood={aiLoading ? 'thinking' : (aiRecipe || tagoTipIdx >= 0 ? 'happy' : 'idle')}
-          size={88}
-          label={`${companion.name}, ${companion.trait.toLowerCase()}`}
-          onClick={() => setTagoTipIdx((idx) => (idx + 1) % tagoTips.length)}
-        />
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--accent-text)', marginBottom: '2px' }}>
-            {aiLoading
-              ? companion.getLoadingLine({ method: activeMethodObj.label })
-              : (aiRecipe
-                ? `¡Receta lista para ${activeMethodObj.label}!`
-                : (tagoTipIdx >= 0
-                  ? `Tip de ${companion.name} · ${activeMethodObj.label}`
-                  : `${companion.name} · ${companion.trait}`))}
-          </div>
-          <div style={{ fontSize: '12.5px', color: 'var(--ink-2)', lineHeight: 1.38 }}>
-            {aiLoading
-              ? 'Calculando temperatura, agua y clicks exactos para tu extracción.'
-              : (aiRecipe
-                ? companion.getReadyLine({ method: activeMethodObj.label })
-                : (tagoTipIdx >= 0
-                  ? `${tagoTips[tagoTipIdx]} (Toca a ${companion.name} para otro tip)`
-                  : `${companion.getGreeting({ method: activeMethodObj.label, grinderName: activeGrinderMeta.name, grinderMode })} Toca para un tip.`))}
-          </div>
-        </div>
-      </div>
+      <CompanionHost
+        companion={companion}
+        method={method}
+        methodLabel={activeMethodObj.label}
+        fallback={companion.getGreeting({ method: activeMethodObj.label, grinderName: activeGrinderMeta.name, grinderMode })}
+        loading={aiLoading}
+        ready={Boolean(aiRecipe) && aiRecipe !== recipeOnOpen.current && tagoTipIdx < 0}
+        tip={tagoTips[tagoTipIdx]}
+        onTap={() => setTagoTipIdx((idx) => (idx + 1) % tagoTips.length)}
+        userId={currentUser?.id}
+      />
 
       {/* 1. Foto de Tarjeta / Datos del Café */}
       <section className="bt-section" style={{ marginBottom: '14px' }}>

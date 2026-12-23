@@ -3,6 +3,7 @@ import { ClipboardCopy, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
 import CompanionSays from './CompanionSays';
 import { getActiveCompanionId } from '../../utils/companions';
 import { getTasteReaction } from '../../utils/tasteCompanion';
+import { forgetTaste, rememberTaste } from '../../utils/hostCompanion';
 import { generateCoffeeStickerImage } from '../../utils/cardGenerator';
 import { copyOrShareImage, STICKER_HINTS } from '../../utils/clipboard';
 import { formatTime } from '../../utils/brewStages.js';
@@ -105,6 +106,8 @@ export default function BrewDiagnostic({
     const res = await onSave(fb);
     if (res) {
       setSaved({ ...res, feedback: fb });
+      const { action } = getTasteReaction(getActiveCompanionId(), fb, res.correction);
+      rememberTaste({ taste, action, method: recipe?.method });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('beantag-streak-updated'));
       }
@@ -128,6 +131,8 @@ export default function BrewDiagnostic({
     try {
       await saved.undo();
       setSaved(null);
+      forgetTaste();
+      window.dispatchEvent(new CustomEvent('beantag-streak-updated'));
       setStatus('Deshecho. Puedes valorar otra vez o salir.');
     } catch (err) {
       setStatus(err.message || 'No se pudo deshacer.');
