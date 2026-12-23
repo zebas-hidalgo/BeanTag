@@ -8,6 +8,7 @@ import { stripEmojis, RenderScaChips } from '../utils/scaIcons';
 import { apiUrl } from '../utils/api';
 import { clearRecipeCache } from '../utils/aiRecipeCache';
 import { generateRecipeCardImage, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
+import { preferredCardStyle } from '../utils/theme';
 import { copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { parseGrindToMicrons } from '../utils/grinders';
 import StickerShareModal from './StickerShareModal';
@@ -96,8 +97,7 @@ export default function BrewHistory({
   const [stickerOrientation, setStickerOrientation] = useState('horizontal'); // 'horizontal' | 'vertical'
   const [shareTemplate, setShareTemplate] = useState(() => {
     try {
-      const pref = localStorage.getItem('beantag-share-style');
-      return normalizeCardStyle(pref);
+      return normalizeCardStyle(preferredCardStyle());
     } catch (e) {
       return DEFAULT_CARD_STYLE;
     }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Moon, Sun, Download, Upload, FileSpreadsheet, CheckCircle2, Check, AlertTriangle, Loader2, Sparkles, Compass, Share2, ClipboardList, X, Coffee, Zap, Cpu, Palette, SlidersHorizontal, SunMoon, LogOut, User, ArrowRight, Droplet, Trash2 } from 'lucide-react';
-import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
+import { normalizeTheme, preferredCardStyle, THEME_OPTIONS } from '../utils/theme';
 import { WATER_PROFILES, getStoredWaterProfile, setStoredWaterProfile } from '../utils/waterProfiles';
 import { isExpertMode, setExpertMode, getUserBrewProfile } from '../utils/userProfile';
 import { COMPANIONS, COMPANION_EVENT, getActiveCompanionId, getCompanionById, setActiveCompanionId } from '../utils/companions';
@@ -41,13 +41,9 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
   useEffect(() => {
     setLocalExpertMode(Boolean(expertMode));
   }, [expertMode]);
-  // App Theme State & compact family filter ('light' | 'dark' | 'auto')
+  // App Theme State & family filter ('estilo' | 'light' | 'dark')
   const [appTheme, setAppTheme] = useState(() => normalizeTheme(localStorage.getItem('beantag-theme')));
-  const [themeTab, setThemeTab] = useState(() => {
-    const initial = normalizeTheme(localStorage.getItem('beantag-theme'));
-    const meta = THEME_OPTIONS.find(t => t.id === initial);
-    return meta?.mode === 'dark' ? 'dark' : 'light';
-  });
+  const [themeTab, setThemeTab] = useState('estilo');
 
   useEffect(() => {
     if (theme && theme !== appTheme) {
@@ -93,6 +89,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
       setTheme(nextTheme);
     }
     syncPreference({ theme: nextTheme });
+    setMenuShareTemplate(normalizeCardStyle(preferredCardStyle()));
     try {
       window.dispatchEvent(new Event('beantag-theme-changed'));
     } catch (e) {}
@@ -123,8 +120,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
   const [menuShareImage, setMenuShareImage] = useState(null);
   const [menuShareTemplate, setMenuShareTemplate] = useState(() => {
     try {
-      const pref = localStorage.getItem('beantag-share-style');
-      return normalizeCardStyle(pref);
+      return normalizeCardStyle(preferredCardStyle());
     } catch (e) {
       return DEFAULT_CARD_STYLE;
     }
@@ -775,12 +771,22 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
               <button
                 type="button"
                 role="tab"
+                aria-selected={themeTab === 'estilo'}
+                className={`bt-seg-btn${themeTab === 'estilo' ? ' is-active' : ''}`}
+                onClick={() => setThemeTab('estilo')}
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                <span>Con estilo</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={themeTab === 'light'}
                 className={`bt-seg-btn${themeTab === 'light' ? ' is-active' : ''}`}
                 onClick={() => setThemeTab('light')}
               >
                 <Sun size={14} aria-hidden="true" />
-                <span>Claros ({THEME_OPTIONS.filter(t => t.mode === 'light').length})</span>
+                <span>Claros</span>
               </button>
               <button
                 type="button"
@@ -790,7 +796,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                 onClick={() => setThemeTab('dark')}
               >
                 <Moon size={14} aria-hidden="true" />
-                <span>Oscuros ({THEME_OPTIONS.filter(t => t.mode === 'dark').length})</span>
+                <span>Oscuros</span>
               </button>
             </div>
 
@@ -803,8 +809,25 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                 gap: '8px',
               }}
             >
-              {THEME_OPTIONS.filter(t => t.mode === themeTab).map((t) => {
+              {THEME_OPTIONS.filter(t => (t.group || t.mode) === themeTab).map((t) => {
                 const isActive = appTheme === t.id;
+                if (t.group === 'estilo') {
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActive}
+                      className="bt-style-theme"
+                      onClick={() => handleThemeChange(t.id)}
+                      style={{ background: t.swatch, color: t.ink, borderRadius: t.radius, '--dot': t.accent }}
+                    >
+                      <span style={{ font: t.font }}>{t.label}</span>
+                      <small>{t.desc}</small>
+                      {isActive && <Check size={18} aria-hidden="true" />}
+                    </button>
+                  );
+                }
                 return (
                   <button
                     key={t.id}
@@ -900,7 +923,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
-              {THEME_OPTIONS.filter(t => ['aqua', 'aqua-dark', 'light', 'dark'].includes(t.id) || t.id === appTheme).slice(0, 4).map((t) => {
+              {THEME_OPTIONS.filter(t => ['aqua', 'aqua-dark', 'light', ['aqua', 'aqua-dark', 'light', 'auto'].includes(appTheme) ? 'dark' : appTheme].includes(t.id)).map((t) => {
                 const isActive = appTheme === t.id;
                 return (
                   <button
@@ -956,7 +979,7 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
                 cursor: 'pointer'
               }}
             >
-              Ver más paletas ({THEME_OPTIONS.length})
+              Ver todos los temas ({THEME_OPTIONS.length})
             </button>
           </div>
         )}

@@ -8,6 +8,7 @@ import { getActiveCompanionId } from '../../utils/companions';
 import { getTasteReaction } from '../../utils/tasteCompanion';
 import { forgetTaste, rememberTaste } from '../../utils/hostCompanion';
 import { generateCoffeeStickerImage } from '../../utils/cardGenerator';
+import { preferredCardStyle } from '../../utils/theme';
 import { copyOrShareImage, STICKER_HINTS } from '../../utils/clipboard';
 import { formatTime } from '../../utils/brewStages.js';
 import { getUserBrewProfile } from '../../utils/userProfile';
@@ -36,10 +37,6 @@ const BODIES = [
 ];
 
 const tasteLabel = (key) => (TASTES_GRINDER.find((t) => t.key === key) || TASTES_GRINDER[1]).label;
-
-function readStickerStyle() {
-  try { return localStorage.getItem('beantag-share-style') || undefined; } catch (e) { return undefined; }
-}
 
 function Segmented({ label, options, value, onChange }) {
   const id = `bt-diag-${label.toLowerCase().replace(/\s+/g, '-')}`;
@@ -96,7 +93,7 @@ export default function BrewDiagnostic({
     let alive = true;
     generateCoffeeStickerImage(
       { ...recipe, water_total_g: recipe?.water_total_g || recipe?.dose_out_g || waterG, brew_time: formatTime(elapsedSeconds), batch },
-      { template: readStickerStyle(), orientation: 'horizontal', includeRecipe: true }
+      { template: preferredCardStyle() || undefined, orientation: 'horizontal', includeRecipe: true }
     )
       .then((url) => { if (alive) setSticker(url); })
       .catch(() => { if (alive) setSticker(null); });

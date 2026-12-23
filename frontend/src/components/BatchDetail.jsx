@@ -9,6 +9,7 @@ import { apiUrl, apiFetchJson } from '../utils/api';
 import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe } from '../utils/aiRecipeCache';
 import AiBrewLoader from './AiBrewLoader';
 import { generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
+import { preferredCardStyle } from '../utils/theme';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
 import { GRINDERS, getGrinderConfig, scaleGrinderSettingForDose, calculateDoseDeltaMicrons, DEFAULT_JMAX_DIAL, parseJmaxDial } from '../utils/grinders';
 import { getStoredWaterProfile } from '../utils/waterProfiles';
@@ -327,8 +328,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
   const [shareIncludeRecipe, setShareIncludeRecipe] = useState(false); // Default to bean-only for batch detail
   const [shareTemplate, setShareTemplate] = useState(() => {
     try {
-      const pref = localStorage.getItem('beantag-share-style');
-      return normalizeCardStyle(pref);
+      return normalizeCardStyle(preferredCardStyle());
     } catch (e) {
       return DEFAULT_CARD_STYLE;
     }

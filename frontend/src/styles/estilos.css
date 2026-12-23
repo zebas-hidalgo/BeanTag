@@ -1,0 +1,231 @@
+/**
+ * «Con estilo» — app themes born from the share cards (ids = card ids).
+ * Unlike the colour themes in tokens.css they also change type, corners, borders and texture.
+ * Data (timer, grind, doses) always keeps --font-data. Checked by scripts/test_style_themes.mjs.
+ */
+
+/* ── Prensa: two-ink overprint, hard corners, misregistered pink ── */
+:root[data-theme="prensa"] {
+  color-scheme: light;
+  --bg: #F7ECD4; --surface: #FFF8E6; --raised: #FFFDF5;
+  --fill: rgba(16, 61, 48, 0.06); --fill-strong: rgba(16, 61, 48, 0.10); --fill-solid: #F3E6C8;
+  --glass: rgba(255, 248, 230, 0.92); --glass-strong: rgba(255, 248, 230, 0.98); --glass-edge: #103D30;
+  --ink: #103D30; --ink-2: #244F40; --ink-muted: #3F5F50; --ink-disabled: #8FA093;
+  --line: rgba(16, 61, 48, 0.55); --line-strong: #103D30;
+  --action: #103D30; --on-action: #F7ECD4;
+  --accent: #A3124F; --accent-strong: #7A0F3D; --accent-bg: #FFC9DC; --accent-text: #7A0F3D;
+  --accent-line: #103D30; --accent-glow: rgba(255, 127, 174, 0.45); --on-accent: #FFFFFF; --brand: #A3124F; --focus: #A3124F;
+  --pop: #FF7FAE;
+  --font-display: 'Inter', -apple-system, system-ui, sans-serif;
+  --r-xs: 0px; --r-control: 0px; --r-tile: 0px; --r-card: 0px; --r-pill: 0px;
+  --shadow-1: none; --shadow-2: 5px 5px 0 var(--pop); --shadow-float: 4px 4px 0 var(--pop);
+}
+
+/* ── Proporción: two discs on electric blue ── */
+:root[data-theme="proporcion"] {
+  color-scheme: dark;
+  --bg: #2536D9; --surface: #141F86; --raised: #1B28A0;
+  --fill: rgba(255, 255, 255, 0.07); --fill-strong: rgba(255, 255, 255, 0.12); --fill-solid: #1A2690;
+  --glass: rgba(11, 17, 71, 0.86); --glass-strong: rgba(17, 27, 118, 0.98); --glass-edge: rgba(255, 255, 255, 0.18);
+  --ink: #FFFFFF; --ink-2: #E6EAFF; --ink-muted: #D5DBFF; --ink-disabled: #8D98E8;
+  --line: rgba(255, 255, 255, 0.20); --line-strong: rgba(255, 255, 255, 0.36);
+  --action: #FF7A2F; --on-action: #0B1147;
+  --accent: #FFB98F; --accent-strong: #FFD0B3; --accent-bg: rgba(255, 122, 47, 0.16); --accent-text: #FFD0B3;
+  --accent-line: rgba(255, 185, 143, 0.55); --accent-glow: rgba(255, 122, 47, 0.30); --on-accent: #0B1147; --brand: #FF7A2F; --focus: #FFFFFF;
+  --r-control: 16px; --r-tile: 26px; --r-card: 34px;
+  --font-display: 'Inter', -apple-system, system-ui, sans-serif;
+}
+
+/* ── Tipográfica: no boxes, rules and huge letters ── */
+:root[data-theme="stretch"] {
+  color-scheme: light;
+  --bg: #F0EEE9; --surface: #F0EEE9; --raised: #FFFFFF;
+  --fill: rgba(17, 17, 17, 0.05); --fill-strong: rgba(17, 17, 17, 0.09); --fill-solid: #E6E3DC;
+  --glass: rgba(240, 238, 233, 0.94); --glass-strong: rgba(240, 238, 233, 0.99); --glass-edge: rgba(17, 17, 17, 0.85);
+  --ink: #111111; --ink-2: #33312D; --ink-muted: #4A4740; --ink-disabled: #9B978E;
+  --line: rgba(17, 17, 17, 0.28); --line-strong: #111111;
+  --action: #111111; --on-action: #F0EEE9;
+  --accent: #2440E6; --accent-strong: #1A2FB4; --accent-bg: rgba(36, 64, 230, 0.10); --accent-text: #1A2FB4;
+  --accent-line: #2440E6; --accent-glow: rgba(36, 64, 230, 0.20); --on-accent: #FFFFFF; --focus: #2440E6;
+  --font-display: 'Inter', -apple-system, system-ui, sans-serif;
+  --r-xs: 0px; --r-control: 2px; --r-tile: 2px; --r-card: 0px; --r-pill: 2px;
+  --shadow-1: none; --shadow-2: none; --shadow-float: none;
+}
+
+/* ── Collage: cut paper, tape, classic letters and red ink ── */
+:root[data-theme="zine"] {
+  color-scheme: light;
+  --bg: #E3DAC7; --surface: #FBF8F1; --raised: #FFFDF8;
+  --fill: rgba(30, 27, 22, 0.05); --fill-strong: rgba(30, 27, 22, 0.09); --fill-solid: #F1EBDD;
+  --glass: rgba(251, 248, 241, 0.92); --glass-strong: rgba(251, 248, 241, 0.98); --glass-edge: rgba(30, 27, 22, 0.22);
+  --ink: #1E1B16; --ink-2: #3B362E; --ink-muted: #4F4A42; --ink-disabled: #A09889;
+  --line: rgba(30, 27, 22, 0.24); --line-strong: rgba(30, 27, 22, 0.45);
+  --action: #A81F19; --on-action: #FBF8F1;
+  --accent: #A3201A; --accent-strong: #821712; --accent-bg: rgba(179, 38, 30, 0.10); --accent-text: #821712;
+  --accent-line: rgba(163, 32, 26, 0.60); --accent-glow: rgba(163, 32, 26, 0.18); --on-accent: #FFFFFF; --brand: #A81F19; --focus: #A3201A;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --r-xs: 1px; --r-control: 3px; --r-tile: 3px; --r-card: 2px; --r-pill: 4px;
+  --shadow-1: 1px 2px 3px rgba(30, 27, 22, 0.16); --shadow-2: 3px 8px 18px -4px rgba(30, 27, 22, 0.34); --shadow-float: 2px 5px 12px -2px rgba(30, 27, 22, 0.36);
+}
+
+/* ── Kissa: night listening bar, gold hairlines, record grooves ── */
+:root[data-theme="kissa"] {
+  color-scheme: dark;
+  --bg: #151210; --surface: #1F1A16; --raised: #2A231D;
+  --fill: rgba(246, 239, 231, 0.06); --fill-strong: rgba(246, 239, 231, 0.11); --fill-solid: #261F1A;
+  --glass: rgba(31, 26, 22, 0.88); --glass-strong: rgba(31, 26, 22, 0.98); --glass-edge: rgba(226, 169, 111, 0.30);
+  --ink: #F6EFE7; --ink-2: #DDD0C2; --ink-muted: #B5A89A; --ink-disabled: #6E6358;
+  --line: rgba(226, 169, 111, 0.28); --line-strong: rgba(226, 169, 111, 0.50);
+  --action: #E2A96F; --on-action: #151210;
+  --accent: #E2A96F; --accent-strong: #F0C397; --accent-bg: rgba(226, 169, 111, 0.14); --accent-text: #F0C397;
+  --accent-line: rgba(226, 169, 111, 0.50); --accent-glow: rgba(226, 169, 111, 0.22); --on-accent: #151210; --brand: #E2A96F; --focus: #E2A96F;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --r-xs: 2px; --r-control: 6px; --r-tile: 8px; --r-card: 10px;
+}
+
+/* ── Etiqueta: the hang-tag of the jar, red band and punched hole ── */
+:root[data-theme="etiqueta"] {
+  color-scheme: light;
+  --bg: #E8E1D6; --surface: #FBFAF8; --raised: #FFFFFF;
+  --fill: rgba(27, 20, 17, 0.05); --fill-strong: rgba(27, 20, 17, 0.09); --fill-solid: #EFEAE2;
+  --glass: rgba(251, 250, 248, 0.90); --glass-strong: rgba(251, 250, 248, 0.98); --glass-edge: rgba(27, 20, 17, 0.16);
+  --ink: #1B1411; --ink-2: #443B35; --ink-muted: #5C554D; --ink-disabled: #A59C92;
+  --line: #D6CFC4; --line-strong: #A89F92;
+  --action: #BC3720; --on-action: #FFFFFF;
+  --accent: #A92F1A; --accent-strong: #862312; --accent-bg: rgba(194, 59, 34, 0.10); --accent-text: #862312;
+  --accent-line: rgba(194, 59, 34, 0.50); --accent-glow: rgba(194, 59, 34, 0.20); --on-accent: #FFFFFF; --brand: #C23B22; --focus: #A92F1A;
+  --r-control: 8px; --r-tile: 10px; --r-card: 14px; --r-pill: 10px;
+}
+
+/* ── Origen: topographic map, contour lines and field green ── */
+:root[data-theme="origen"] {
+  color-scheme: light;
+  --bg: #E9E3D3; --surface: #F7F3E8; --raised: #FFFDF6;
+  --fill: rgba(38, 44, 22, 0.06); --fill-strong: rgba(38, 44, 22, 0.10); --fill-solid: #E9E3D2;
+  --glass: rgba(247, 243, 232, 0.90); --glass-strong: rgba(247, 243, 232, 0.98); --glass-edge: rgba(75, 90, 42, 0.30);
+  --ink: #20210F; --ink-2: #40422A; --ink-muted: #55573C; --ink-disabled: #A0A088;
+  --line: rgba(75, 90, 42, 0.26); --line-strong: rgba(75, 90, 42, 0.50);
+  --action: #3D4B21; --on-action: #F7F3E8;
+  --accent: #4A5A24; --accent-strong: #38451A; --accent-bg: rgba(110, 134, 54, 0.18); --accent-text: #38451A;
+  --accent-line: rgba(75, 90, 42, 0.46); --accent-glow: rgba(110, 134, 54, 0.24); --on-accent: #FFFFFF; --focus: #4A5A24;
+  --contour: rgba(75, 90, 42, 0.13);
+  --r-control: 12px; --r-tile: 18px; --r-card: 22px;
+}
+
+/* ── Sabor: one colour per tasting note, round and playful ── */
+:root[data-theme="sabor"] {
+  color-scheme: light;
+  --bg: #FCF8F0; --surface: #FFFFFF; --raised: #FFFFFF;
+  --fill: rgba(27, 20, 17, 0.05); --fill-strong: rgba(27, 20, 17, 0.08); --fill-solid: #F6EFE3;
+  --glass: rgba(255, 255, 255, 0.90); --glass-strong: rgba(255, 255, 255, 0.98); --glass-edge: rgba(27, 20, 17, 0.10);
+  --ink: #1B1411; --ink-2: #40362F; --ink-muted: #5C5148; --ink-disabled: #A89D92;
+  --line: rgba(27, 20, 17, 0.12); --line-strong: rgba(27, 20, 17, 0.26);
+  --action: #1B1411; --on-action: #FCF8F0;
+  --accent: #5B35A8; --accent-strong: #43237F; --accent-bg: #E1D4FA; --accent-text: #43237F;
+  --accent-line: #CDB9F5; --accent-glow: rgba(205, 185, 245, 0.60); --on-accent: #FFFFFF; --brand: #E2562B; --focus: #5B35A8;
+  --r-control: 18px; --r-tile: 26px; --r-card: 32px;
+}
+
+/* Dark pair: the states of the other dark themes, lifted for the electric blue */
+:root[data-theme="kissa"],
+:root[data-theme="proporcion"] {
+  --ok: #7BE3AE; --ok-bg: rgba(92, 201, 142, 0.14); --ok-text: #B4F5D2;
+  --warn: #F5C77F; --warn-bg: rgba(240, 179, 90, 0.14); --warn-text: #FBE0B0;
+  --bad: #FFB0A4; --bad-bg: rgba(255, 138, 122, 0.14); --bad-text: #FFD6CF;
+  --cryo: #93C5FD; --cryo-bg: rgba(96, 165, 250, 0.14); --cryo-text: #CFE4FF;
+  --valve-closed-bg: rgba(239, 68, 68, 0.18); --valve-closed-text: #FCD0D0;
+  --valve-half-bg: rgba(245, 158, 11, 0.18);  --valve-half-text: #FDE68A;
+  --valve-open-bg: rgba(16, 185, 129, 0.18);  --valve-open-text: #A7F3D0;
+  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.30);
+  --shadow-2: 0 12px 32px -10px rgba(0, 0, 0, 0.60);
+  --shadow-float: 0 14px 34px -10px rgba(0, 0, 0, 0.62);
+}
+
+/* ─── Beyond tokens ─── */
+
+/* Prensa */
+:root[data-theme="prensa"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name, .bt-host-title) {
+  font-weight: 900; text-transform: uppercase; letter-spacing: -0.035em;
+}
+:root[data-theme="prensa"] :is(.bt-page-title, .bt-diag-title) { text-shadow: 2px 2px 0 var(--pop); }
+:root[data-theme="prensa"] :is(.bt-section-title, .bt-batch-name, .bt-modal-title) { font-weight: 800; }
+:root[data-theme="prensa"] :is(.bt-section, .bt-batch, .bt-tile, .bt-host, .bt-label-card, .candy-card, .barista-card, .bento-widget) { border: 2px solid var(--ink); }
+:root[data-theme="prensa"] .bt-batch { background: var(--surface); }
+
+/* Proporción */
+:root[data-theme="proporcion"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name) { font-weight: 800; letter-spacing: -0.045em; }
+:root[data-theme="proporcion"] .bt-batch { background: var(--surface); }
+:root[data-theme="proporcion"] .bt-host {
+  background: radial-gradient(circle at 100% 100%, #FF7A2F 0 92px, transparent 93px), radial-gradient(circle at 78% 130%, rgba(207, 228, 255, 0.20) 0 190px, transparent 191px), var(--surface);
+  border-color: transparent; overflow: hidden;
+}
+
+/* Tipográfica */
+:root[data-theme="stretch"] :is(.bt-page-title, .bt-diag-title) { font-weight: 900; font-size: 2.6rem; line-height: 0.92; letter-spacing: -0.06em; text-transform: uppercase; }
+:root[data-theme="stretch"] :is(.bt-hero-name, .bt-label-name, .bt-host-title) { font-weight: 900; letter-spacing: -0.045em; text-transform: uppercase; }
+:root[data-theme="stretch"] :is(.bt-section-title, .bt-batch-name, .bt-modal-title) { font-weight: 800; font-size: 19px; letter-spacing: -0.035em; }
+:root[data-theme="stretch"] :is(.bt-section, .bt-batch, .bt-tile, .bt-host, .candy-card, .barista-card) {
+  background: transparent; border: 0; border-top: 2px solid var(--ink); border-radius: 0; box-shadow: none; padding-left: 0; padding-right: 0;
+}
+:root[data-theme="stretch"] .bt-tile { border-top-width: 1px; }
+
+/* Collage */
+:root[data-theme="zine"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name, .bt-host-title, .bt-section-title, .bt-batch-name, .bt-modal-title) { font-weight: 700; letter-spacing: -0.015em; }
+:root[data-theme="zine"] .bt-batch { background: var(--surface); }
+:root[data-theme="zine"] .bt-batch:nth-child(odd) { rotate: -0.5deg; }
+:root[data-theme="zine"] .bt-batch:nth-child(even) { rotate: 0.4deg; }
+:root[data-theme="zine"] .bt-batch::before {
+  content: ''; position: absolute; top: -8px; left: 50%; width: 74px; height: 17px; margin-left: -37px;
+  background: rgba(214, 190, 130, 0.72); rotate: -2deg; pointer-events: none;
+}
+:root[data-theme="zine"] .bt-host { background: var(--surface); border: 1.5px dashed var(--accent-line); }
+:root[data-theme="zine"] .bt-tile { border-style: dashed; }
+
+/* Kissa */
+:root[data-theme="kissa"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name, .bt-host-title, .bt-section-title, .bt-batch-name, .bt-modal-title) { font-weight: 700; letter-spacing: -0.005em; }
+:root[data-theme="kissa"] :is(.bt-section, .bt-batch, .bt-label-card) { outline: 1px solid rgba(226, 169, 111, 0.14); outline-offset: -6px; }
+:root[data-theme="kissa"] .bt-host {
+  background: repeating-radial-gradient(circle at 84% 62%, rgba(226, 169, 111, 0.10) 0 1px, transparent 1px 7px), var(--surface);
+}
+
+/* Etiqueta */
+:root[data-theme="etiqueta"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name) { font-weight: 800; }
+:root[data-theme="etiqueta"] :is(.bt-section, .bt-batch) { border-top: 7px solid var(--brand); }
+:root[data-theme="etiqueta"] .bt-batch { background: radial-gradient(circle at 50% 9px, var(--bg) 0 5px, var(--line-strong) 5px 6px, transparent 6.5px), var(--surface); padding-top: 22px; }
+:root[data-theme="etiqueta"] .bt-tile { border-style: dashed; border-color: var(--line-strong); }
+:root[data-theme="etiqueta"] .bt-host { background: var(--surface); border: 1px solid var(--line); border-left: 7px solid var(--brand); }
+
+/* Origen */
+:root[data-theme="origen"] .app-container {
+  background-image:
+    repeating-radial-gradient(ellipse 130% 90% at 88% 12%, transparent 0 21px, var(--contour) 21px 22px),
+    repeating-radial-gradient(ellipse 90% 120% at 4% 96%, transparent 0 27px, var(--contour) 27px 28px);
+}
+:root[data-theme="origen"] .bt-host {
+  background: repeating-radial-gradient(ellipse 120% 150% at 86% 76%, transparent 0 11px, var(--contour) 11px 12px), var(--surface);
+}
+:root[data-theme="origen"] .bt-batch { background: var(--surface); }
+
+/* Sabor */
+:root[data-theme="sabor"] :is(.bt-page-title, .bt-diag-title, .bt-hero-name, .bt-label-name) { font-weight: 800; }
+:root[data-theme="sabor"] .bt-host { background: #CDB9F5; border-color: transparent; }
+:root[data-theme="sabor"] .bt-host :is(.bt-host-hint, .bt-host-line) { color: #26124F; }
+:root[data-theme="sabor"] :is(.bt-batch, .bt-tile) { border-color: transparent; box-shadow: none; }
+:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):nth-child(4n + 1) { background: #E8DDFC; }
+:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):nth-child(4n + 2) { background: #FFE0C7; }
+:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):nth-child(4n + 3) { background: #D8F1DE; }
+:root[data-theme="sabor"] :is(.bt-batch, .bt-tile):nth-child(4n) { background: #FFDCE4; }
+
+/* ─── Picker in "Perfil": each option wears its own theme ─── */
+.bt-style-theme {
+  position: relative; overflow: hidden; min-height: 92px; padding: 12px;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+  border: 1px solid rgba(128, 128, 128, 0.35); text-align: left; cursor: pointer;
+}
+.bt-style-theme::before {
+  content: ''; position: absolute; top: -18px; right: -18px; width: 54px; height: 54px; border-radius: 50%; background: var(--dot);
+}
+.bt-style-theme > span { line-height: 1; letter-spacing: -0.02em; }
+.bt-style-theme small { font: 500 12px/1.25 var(--font-body); }
+.bt-style-theme svg { position: absolute; top: 10px; left: 10px; }
+.bt-style-theme[aria-checked="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }

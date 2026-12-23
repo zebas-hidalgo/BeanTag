@@ -1801,6 +1801,8 @@ body.keyboard-open .bt-sticky-cta {
 
 /* Static crisp halo on dark / OLED themes so dark silhouettes (Kuro, Noctis, Kuma & Sora) separate cleanly */
 :root[data-theme="dark"] .bt-comp-img,
+:root[data-theme="kissa"] .bt-comp-img,
+:root[data-theme="proporcion"] .bt-comp-img,
 :root[data-theme="espresso"] .bt-comp-img,
 :root[data-theme="aqua-dark"] .bt-comp-img,
 :root[data-theme="kissaten"] .bt-comp-img,
@@ -1809,6 +1811,8 @@ body.keyboard-open .bt-sticky-cta {
 :root[data-theme="borgona"] .bt-comp-img,
 :root[data-theme="indigo"] .bt-comp-img,
 :root[data-theme="dark"] .bt-comp-svg,
+:root[data-theme="kissa"] .bt-comp-svg,
+:root[data-theme="proporcion"] .bt-comp-svg,
 :root[data-theme="espresso"] .bt-comp-svg,
 :root[data-theme="aqua-dark"] .bt-comp-svg,
 :root[data-theme="kissaten"] .bt-comp-svg,

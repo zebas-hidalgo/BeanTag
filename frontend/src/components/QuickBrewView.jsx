@@ -31,6 +31,7 @@ import {
   normalizeCardStyle,
   generateCoffeeStickerImage
 } from '../utils/cardGenerator';
+import { preferredCardStyle } from '../utils/theme';
 import { copyToClipboard, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 
 const BrewGuideModal = lazy(() => import('./BrewGuideModal'));
@@ -523,7 +524,7 @@ export default function QuickBrewView({
   const [shareImage, setShareImage] = useState(null);
   const [shareTemplate, setShareTemplate] = useState(() => {
     try {
-      return normalizeCardStyle(localStorage.getItem('beantag-share-style'));
+      return normalizeCardStyle(preferredCardStyle());
     } catch (e) {
       return DEFAULT_CARD_STYLE;
     }

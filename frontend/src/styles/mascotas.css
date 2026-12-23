@@ -111,6 +111,8 @@
 /* The rig draws the same halo as a stroke behind each part, so no filter runs while it moves */
 .mode-barra .bt-rig,
 :root[data-theme="dark"] .bt-rig,
+:root[data-theme="kissa"] .bt-rig,
+:root[data-theme="proporcion"] .bt-rig,
 :root[data-theme="espresso"] .bt-rig,
 :root[data-theme="aqua-dark"] .bt-rig,
 :root[data-theme="kissaten"] .bt-rig,
