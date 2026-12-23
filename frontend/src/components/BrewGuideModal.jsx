@@ -52,6 +52,9 @@ import { parseTimeToSeconds, formatTime, parseStages } from '../utils/brewStages
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
 import { MethodIcon, CoffeeScaleIcon } from './icons/CoffeeIcons';
 import BrewDiagnostic from './brew/BrewDiagnostic';
+import GuideCompanion from './brew/GuideCompanion';
+import BrewCelebration from './brew/BrewCelebration';
+import { getGuideAct, shouldCelebrate } from '../utils/guideCompanion';
 
 function buildPregroundCorrection(fb, baseTemp = 93) {
   const taste = fb?.taste || 'balanced';
@@ -105,6 +108,8 @@ export default function BrewGuideModal({
 }) {
   // Navigation & View Mode
   const [viewMode, setViewMode] = useState('timer'); // 'timer' | 'diagnostic'
+  const [celebrating, setCelebrating] = useState(false);
+  const endCelebration = useCallback(() => setCelebrating(false), []);
   const [isMuted, setIsMuted] = useState(false);
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(() => {
     try {
@@ -564,6 +569,17 @@ export default function BrewGuideModal({
     syncStepsWithWeight
   ]);
 
+  // The rating is already waiting underneath, so the celebration adds no extra tap
+  const showResult = useCallback(() => {
+    setCelebrating(shouldCelebrate({
+      elapsed: elapsedSeconds,
+      total: totalBrewDuration,
+      stageIndex: currentStageIndex,
+      stageCount: stages.length
+    }));
+    setViewMode('diagnostic');
+  }, [elapsedSeconds, totalBrewDuration, currentStageIndex, stages.length]);
+
   // Handler: Skip forward to next stage (preserves real elapsedSeconds so saved brew duration stays accurate)
   const handleNextStage = useCallback(() => {
     if (navigator.vibrate) navigator.vibrate(16);
@@ -587,9 +603,9 @@ export default function BrewGuideModal({
           speakBaristaGuidance('Extracción lista. Disfruta tu café.');
         }
       }
-      setViewMode('diagnostic');
+      showResult();
     }
-  }, [currentStageIndex, stages, isMuted, isVoiceEnabled, getStageSpeechText]);
+  }, [currentStageIndex, stages, isMuted, isVoiceEnabled, getStageSpeechText, showResult]);
 
   // Handler: Terminate extraction immediately
   const handleFinishExtraction = useCallback(() => {
@@ -602,8 +618,8 @@ export default function BrewGuideModal({
         speakBaristaGuidance('Extracción completada. Evaluando resultados en bitácora.');
       }
     }
-    setViewMode('diagnostic');
-  }, [isMuted, isVoiceEnabled, scale]);
+    showResult();
+  }, [isMuted, isVoiceEnabled, scale, showResult]);
 
   // Handler: Reset Timer (with confirmation if brew is already underway to prevent wet-hand accidents)
   const handleResetTimer = useCallback(async () => {
@@ -705,6 +721,19 @@ export default function BrewGuideModal({
   const stageElapsed = Math.max(0, elapsedSeconds - (currentStage?.startSec || 0));
   const stageProgress = currentStage?.duration ? Math.min(100, Math.max(0, (stageElapsed / currentStage.duration) * 100)) : 0;
 
+  // With a scale the weight says whether water is still going in; without it, the suggested pace does
+  const companionAct = getGuideAct({
+    started: elapsedSeconds > 0,
+    isActive,
+    done: totalBrewDuration > 0 && elapsedSeconds >= totalBrewDuration && currentStageIndex >= stages.length - 1,
+    isPouring: scale.connected && currentStage?.total_water_g > 0
+      ? scale.weightG < currentStage.total_water_g - 1
+      : isPouringActiveWindow,
+    stage: currentStage,
+    remaining: stageRemainingSec,
+    method: recipe?.method
+  });
+
   if (typeof document === 'undefined') return null;
 
   return createPortal(
@@ -726,6 +755,9 @@ export default function BrewGuideModal({
         fontFamily: 'var(--font-body)'
       }}
     >
+      {celebrating && (
+        <BrewCelebration detail={`${recipe?.method || 'Café'} · ${formatTime(elapsedSeconds)}`} onDone={endCelebration} />
+      )}
       {showTimerOpts && (
         <div
           onClick={() => setShowTimerOpts(false)}
@@ -1062,6 +1094,8 @@ export default function BrewGuideModal({
           /* ⏱️ VIEW 1: EXTRACTION TIMER VIEW                             */
           /* ============================================================== */
           <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <GuideCompanion act={companionAct} small={scale.connected || isVoiceEnabled} />
+
             {/* Minimalist Hero: Time & Weight Stacked Cockpit */}
             <div
               style={{

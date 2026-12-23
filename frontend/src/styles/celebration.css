@@ -1,0 +1,188 @@
+/* Closing scene of the brew guide: a flat poster, moved with transform/opacity only */
+.bt-fest {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 4vh, 36px);
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 24px calc(20px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  color: #FBF6EC;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  --rig-halo: none;
+}
+.bt-fest .bt-rig {
+  --rig-halo: none;
+}
+.bt-fest.is-leaving {
+  opacity: 0;
+  transition: opacity 260ms ease-in;
+}
+.bt-fest-ground {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 240vmax;
+  height: 240vmax;
+  margin: -120vmax 0 0 -120vmax;
+  border-radius: 50%;
+  background: var(--ground);
+  animation: btFestGround 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.bt-fest-stage {
+  --fest-size: min(70vw, 40vh, 360px);
+  position: relative;
+  width: var(--fest-size);
+  height: var(--fest-size);
+  display: grid;
+  place-items: center;
+}
+.bt-fest-disc {
+  position: absolute;
+  inset: -9%;
+  border-radius: 50%;
+  background: #F3E8D6;
+  animation: btFestDisc 720ms 120ms cubic-bezier(0.34, 1.4, 0.5, 1) both;
+}
+.bt-fest-stage .tago-companion {
+  width: 86% !important;
+  height: 86% !important;
+}
+.bt-fest-text {
+  position: relative;
+  margin-top: clamp(8px, 2vh, 20px);
+  animation: btFestText 520ms 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.bt-fest-title {
+  margin: 0;
+  max-width: 13ch;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 9.4vw, 46px);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.bt-fest-detail {
+  margin: 12px 0 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 600;
+}
+.bt-fest-next {
+  position: relative;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 1.5px solid currentColor;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: inherit;
+  font: 600 15px/1 var(--font-display);
+  cursor: pointer;
+  animation: btFestText 520ms 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.bt-fest-next:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.bt-fest-pieces {
+  position: absolute;
+  inset: 0;
+}
+.bt-fest-piece {
+  position: absolute;
+  left: var(--x);
+  top: 0;
+  opacity: 0;
+}
+.bt-fest-piece > svg {
+  display: block;
+}
+/* Kuro: steam that climbs without hurry */
+.is-steam .bt-fest-piece {
+  top: 100%;
+  animation: btFestRise calc(3.4s * var(--pace)) var(--wait) ease-out both;
+}
+/* Ren: petals carried across */
+.is-petals .bt-fest-piece {
+  top: -40px;
+  animation: btFestDrift calc(3s * var(--pace)) var(--wait) linear both;
+}
+/* Mochi: a handful of beans thrown in the air */
+.is-beans .bt-fest-piece {
+  left: 50%;
+  top: 40%;
+  animation: btFestToss calc(2.1s * var(--pace)) var(--wait) both;
+}
+/* Noctis: a dial that marks its ticks one by one */
+.is-dial .bt-fest-piece {
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  animation: btFestTick 1.8s var(--wait) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* Kuma: ripe cherries that drop and settle */
+.is-cherries .bt-fest-piece {
+  top: -40px;
+  animation: btFestDrop calc(2.2s * var(--pace)) var(--wait) both;
+}
+/* Sora: feathers that swing on the way down */
+.is-feathers .bt-fest-piece {
+  top: -40px;
+  animation: btFestFeather calc(3.4s * var(--pace)) var(--wait) ease-in-out both;
+}
+
+@keyframes btFestGround { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes btFestDisc { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes btFestText { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes btFestRise {
+  0% { opacity: 0; transform: translateY(0) scale(1.4); }
+  20% { opacity: 0.8; }
+  100% { opacity: 0; transform: translateY(-88vh) scale(2.8, 3.4); }
+}
+@keyframes btFestDrift {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg); }
+  10% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-22vw, 108vh) rotate(var(--turn)); }
+}
+@keyframes btFestToss {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(0.4); animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1); }
+  8% { opacity: 1; }
+  45% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5); }
+  100% { opacity: 1; transform: translate(calc(var(--dx) * 1.4), 70vh) rotate(calc(var(--turn) * 2)); }
+}
+@keyframes btFestTick {
+  0% { opacity: 0; transform: rotate(var(--angle)) translateY(calc(var(--fest-size) * -0.5)) scaleY(0.2); }
+  30%, 100% { opacity: 1; transform: rotate(var(--angle)) translateY(calc(var(--fest-size) * -0.655)) scaleY(1); }
+}
+@keyframes btFestDrop {
+  0% { opacity: 1; transform: translateY(0) rotate(0deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  55% { transform: translateY(calc(100vh + 4px)) rotate(var(--turn)); animation-timing-function: ease-out; }
+  72% { transform: translateY(93vh) rotate(calc(var(--turn) * 1.15)); animation-timing-function: ease-in; }
+  88%, 100% { opacity: 1; transform: translateY(calc(100vh + 4px)) rotate(calc(var(--turn) * 1.25)); }
+}
+@keyframes btFestFeather {
+  0% { opacity: 0; transform: translate(0, 0) rotate(-50deg); }
+  12% { opacity: 1; }
+  32% { transform: translate(16vw, 32vh) rotate(48deg); }
+  56% { transform: translate(-8vw, 58vh) rotate(-46deg); }
+  80% { opacity: 1; transform: translate(13vw, 86vh) rotate(42deg); }
+  100% { opacity: 0; transform: translate(2vw, 108vh) rotate(-10deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-fest-ground,
+  .bt-fest-disc,
+  .bt-fest-text,
+  .bt-fest-next { animation: none; }
+  .bt-fest-pieces { display: none; }
+}

@@ -1,0 +1,298 @@
+/**
+ * What each companion can do. Plays one-off gestures (WAAPI) on the parts of the rig;
+ * only transform and opacity, always starting and ending at rest.
+ */
+
+// How each one moves: tempo stretches every gesture, reach widens or narrows it
+const STYLE = {
+  cat: { tempo: 1.2, reach: 0.9 },
+  fox: { tempo: 0.88, reach: 1.1 },
+  shiba: { tempo: 0.92, reach: 1.05 },
+  owl: { tempo: 0.95, reach: 0.8 },
+  bear: { tempo: 1.45, reach: 0.95 },
+  crow: { tempo: 0.7, reach: 1.15 }
+};
+
+// What each one does on its own in every mood. Repeating a name makes it more likely.
+export const REPERTOIRE = {
+  cat: {
+    idle: ['blink', 'blink', 'slowBlink', 'ear', 'look', 'flick', 'stretch'],
+    thinking: ['blink', 'flick', 'ear', 'quizzical'],
+    pouring: ['blink', 'flick', 'sniff', 'slowBlink'],
+    pressing: ['slowBlink', 'flick', 'blink'],
+    alert: ['ear', 'flick', 'blink'],
+    happy: ['joy', 'slowBlink', 'flick', 'stretch'],
+    streak: ['joy', 'flick', 'slowBlink'],
+    sleepy: ['doze', 'flick']
+  },
+  fox: {
+    idle: ['blink', 'ear', 'look', 'sniff', 'quizzical', 'doubleBlink', 'swish'],
+    thinking: ['quizzical', 'ear', 'doubleBlink', 'sniff'],
+    pouring: ['sniff', 'ear', 'blink', 'swish'],
+    pressing: ['ear', 'blink', 'quizzical'],
+    alert: ['ear', 'doubleBlink', 'swish'],
+    happy: ['joy', 'swish', 'bounce', 'ear'],
+    streak: ['joy', 'swish', 'ear'],
+    sleepy: ['doze', 'ear']
+  },
+  shiba: {
+    idle: ['blink', 'joy', 'wag', 'ear', 'look', 'shake', 'nod'],
+    thinking: ['quizzical', 'wag', 'blink', 'ear'],
+    pouring: ['wag', 'nod', 'blink', 'joy'],
+    pressing: ['nod', 'blink', 'wag'],
+    alert: ['wag', 'ear', 'bounce'],
+    happy: ['joy', 'wag', 'bounce', 'nod'],
+    streak: ['joy', 'wag', 'bounce'],
+    sleepy: ['doze', 'wag', 'ear']
+  },
+  owl: {
+    idle: ['slowBlink', 'blink', 'scan', 'swivel', 'puff'],
+    thinking: ['swivel', 'blink', 'scan'],
+    pouring: ['blink', 'scan', 'slowBlink', 'nod'],
+    pressing: ['slowBlink', 'nod'],
+    alert: ['doubleBlink', 'scan'],
+    happy: ['joy', 'puff', 'nod', 'swivel'],
+    streak: ['joy', 'puff', 'blink'],
+    sleepy: ['doze', 'puff']
+  },
+  bear: {
+    idle: ['blink', 'slowBlink', 'sniff', 'look', 'sway', 'ear', 'stretch'],
+    thinking: ['slowBlink', 'nod', 'ear', 'sniff'],
+    pouring: ['sniff', 'slowBlink', 'nod'],
+    pressing: ['blink', 'slowBlink', 'ear'],
+    alert: ['ear', 'nod', 'blink'],
+    happy: ['joy', 'sway', 'sway', 'nod'],
+    streak: ['joy', 'sway', 'ear'],
+    sleepy: ['doze', 'doze', 'ear', 'sway']
+  },
+  crow: {
+    idle: ['peek', 'blink', 'scan', 'quizzical', 'peck', 'doubleBlink', 'puff'],
+    thinking: ['quizzical', 'scan', 'doubleBlink'],
+    pouring: ['peek', 'blink', 'peck'],
+    pressing: ['scan', 'blink', 'peek'],
+    alert: ['scan', 'peek', 'bounce'],
+    happy: ['bounce', 'joy', 'quizzical', 'puff'],
+    streak: ['joy', 'bounce', 'peek'],
+    sleepy: ['doze', 'peek']
+  }
+};
+
+// The first reaction when the moment changes
+export const ENTRANCES = {
+  cat: { pouring: ['sniff'], pressing: ['slowBlink'], alert: ['ear', 'stretch'], happy: ['stretch', 'joy', 'flick'] },
+  fox: { pouring: ['sniff', 'swish'], pressing: ['quizzical'], alert: ['ear', 'quizzical'], happy: ['bounce', 'joy', 'swish'] },
+  shiba: { pouring: ['nod', 'wag'], pressing: ['nod'], alert: ['bounce', 'wag'], happy: ['bounce', 'joy', 'wag', 'shake'] },
+  owl: { pouring: ['scan'], pressing: ['nod'], alert: ['swivel', 'doubleBlink'], happy: ['puff', 'joy', 'swivel'] },
+  bear: { pouring: ['sniff'], pressing: ['nod', 'slowBlink'], alert: ['nod', 'ear'], happy: ['sway', 'joy'] },
+  crow: { pouring: ['peck'], pressing: ['scan'], alert: ['scan', 'doubleBlink'], happy: ['bounce', 'puff', 'joy'] }
+};
+
+// The closing scene, as [ms, gesture]
+const SHOWS = {
+  cat: [[250, 'stretch'], [1500, 'flick'], [2750, 'joy']],
+  fox: [[250, 'bounce'], [300, 'swish'], [1250, 'joy'], [1500, 'swish'], [2600, 'quizzical']],
+  shiba: [[200, 'bounce'], [200, 'wag'], [1150, 'bounce'], [1200, 'joy'], [1500, 'wag'], [2500, 'shake']],
+  owl: [[300, 'puff'], [1100, 'swivel'], [2500, 'joy'], [2900, 'nod']],
+  bear: [[250, 'joy'], [260, 'sway'], [3150, 'nod']],
+  crow: [[200, 'bounce'], [900, 'bounce'], [1650, 'peck'], [2600, 'joy'], [2700, 'puff']]
+};
+const SHOW_MS = 3600;
+
+const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const EASE_IN_OUT = 'cubic-bezier(0.45, 0, 0.25, 1)';
+const LIDS = new Set(['open', 'closed', 'smile']);
+const UPTURNED_LIDS = new Set(['owl', 'crow']); // their closed lids curve down; joy flips them
+const CELEBRATION_MS = 1500;
+
+export function createActor(parts, id) {
+  const { tempo, reach } = STYLE[id];
+  const running = new Map();
+  const timers = new Set();
+  let busyUntil = 0; // a tap or a reaction wins over the automatic gestures
+
+  const play = (key, frames, options) => {
+    const el = parts[key];
+    if (!el?.animate) return;
+    const previous = running.get(key);
+    if (previous?.playState === 'running' && !LIDS.has(key)) {
+      // Pick up from wherever the part is now, so an interrupted gesture never jumps
+      frames = [{ ...frames[0], transform: getComputedStyle(el).transform }, ...frames.slice(1)];
+    }
+    previous?.cancel();
+    running.set(key, el.animate(frames, { easing: EASE_IN_OUT, ...options }));
+  };
+  const after = (ms, fn) => {
+    const timer = setTimeout(() => { timers.delete(timer); fn(); }, ms);
+    timers.add(timer);
+  };
+  const clearTimers = () => { timers.forEach(clearTimeout); timers.clear(); };
+
+  // steps: [offset, transform] between two rests
+  const move = (key, steps, ms, { easing, delay = 0 } = {}) => play(key, [
+    { transform: 'none' },
+    ...steps.map(([offset, transform]) => ({ transform, offset })),
+    { transform: 'none' }
+  ], { duration: ms * tempo, delay, ...(easing && { easing }) });
+  const deg = (n) => `rotate(${(n * reach).toFixed(2)}deg)`;
+
+  // Lids meet in the middle: the open eye squashes, then the drawn closed eye takes over.
+  const lids = (closedMs, { joy = false, shutMs = 80 } = {}) => {
+    // A blink never cuts a smile or another blink short: the eye would flash open
+    if (!joy && running.get('closed')?.playState === 'running') return;
+    const duration = shutMs * 2 + closedMs;
+    const a = shutMs / duration;
+    const b = 1 - a;
+    play('open', [
+      { transform: 'scaleY(1)', opacity: 1, offset: 0 },
+      { transform: 'scaleY(0.12)', opacity: 1, offset: a },
+      { transform: 'scaleY(0.12)', opacity: 0, offset: Math.min(a + 0.001, 0.5) },
+      { transform: 'scaleY(0.12)', opacity: 0, offset: Math.max(b - 0.001, 0.5) },
+      { transform: 'scaleY(0.12)', opacity: 1, offset: b },
+      { transform: 'scaleY(1)', opacity: 1, offset: 1 }
+    ], { duration, easing: 'linear' });
+    const flip = joy && UPTURNED_LIDS.has(id) ? 'scaleY(-1)' : 'none';
+    play('closed', [
+      { opacity: 0, transform: flip, offset: 0 },
+      { opacity: 0, transform: flip, offset: Math.max(a - 0.001, 0) },
+      { opacity: 1, transform: flip, offset: a },
+      { opacity: 1, transform: flip, offset: b },
+      { opacity: 0, transform: flip, offset: Math.min(b + 0.001, 1) },
+      { opacity: 0, transform: flip, offset: 1 }
+    ], { duration, easing: 'linear' });
+    if (joy) {
+      play('smile', [{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }], { duration });
+    }
+  };
+
+  const twitch = (key, dir) => move(key, [[0.25, deg(6 * dir)], [0.5, deg(-2 * dir)], [0.7, deg(4 * dir)]], 460);
+  // The loose parts arrive late, which is what gives them weight
+  const trail = (delay = 60) => {
+    move('knot', [[0.35, 'rotate(9deg)'], [0.62, 'rotate(-7deg)'], [0.82, 'rotate(3deg)']], 850, { delay });
+    move('ear0', [[0.35, 'rotate(-6deg)'], [0.65, 'rotate(3deg)']], 720, { delay });
+    move('ear1', [[0.35, 'rotate(6deg)'], [0.65, 'rotate(-3deg)']], 720, { delay });
+  };
+
+  const act = {
+    blink: () => lids(50),
+    slowBlink: () => lids(520, { shutMs: 190 }),
+    doubleBlink: () => { lids(40); after(280, () => lids(40)); },
+    ear: () => (Math.random() < 0.5 ? twitch('ear0', -1) : twitch('ear1', 1)),
+    look: () => {
+      move('head', [[0.24, deg(-4.5)], [0.74, deg(-4.5)]], 2200);
+      after(420, () => twitch('ear0', -1));
+    },
+    // Birds move the head in quick, separate snaps
+    peek: () => {
+      const a = Math.random() < 0.6 ? -6 : 4;
+      move('head', [[0.16, deg(a)], [0.8, deg(a)]], 1700, { easing: EASE_OUT });
+    },
+    scan: () => {
+      move('head', [[0.08, deg(-7)], [0.36, deg(-7)], [0.45, deg(6)], [0.74, deg(6)], [0.83, deg(-2)], [0.93, deg(-2)]], 2500, { easing: EASE_OUT });
+      after(900 * tempo, () => lids(40));
+    },
+    quizzical: () => {
+      move('head', [[0.2, deg(11)], [0.45, deg(11)], [0.6, deg(8)], [0.8, deg(11)]], 1900);
+      move('ear1', [[0.25, 'rotate(7deg)'], [0.8, 'rotate(7deg)']], 1900);
+    },
+    swivel: () => {
+      move('head', [[0.18, 'rotate(12deg)'], [0.62, 'rotate(12deg)']], 2300, { easing: EASE_OUT });
+      after(750, () => lids(180, { shutMs: 110 }));
+    },
+    nod: () => {
+      move('head', [[0.22, `translateY(1.2%) ${deg(-5)}`], [0.45, deg(1.5)], [0.68, `translateY(0.9%) ${deg(-3.5)}`]], 1000);
+      move('knot', [[0.4, 'rotate(4deg)'], [0.75, 'rotate(-3deg)']], 1100, { delay: 60 });
+    },
+    // Down to the steam, three short breaths, and a pleased blink
+    sniff: () => {
+      const near = 'translate(-1.2%, 1%)';
+      move('body', [[0.18, 'skewX(2.5deg)'], [0.82, 'skewX(2.5deg)']], 2100);
+      move('head', [
+        [0.18, `${near} ${deg(-6)}`], [0.28, `${near} ${deg(-4.2)}`], [0.38, `${near} ${deg(-6)}`],
+        [0.48, `${near} ${deg(-4.2)}`], [0.58, `${near} ${deg(-6)}`], [0.8, `${near} ${deg(-5)}`]
+      ], 2100);
+      after(1150 * tempo, () => lids(360, { shutMs: 130 }));
+    },
+    peck: () => move('head', [
+      [0.14, deg(3)], [0.26, `translate(-1%, 1.5%) ${deg(-11)}`], [0.4, deg(-3)],
+      [0.52, `translate(-1%, 1.5%) ${deg(-11)}`], [0.7, deg(2)]
+    ], 1500, { easing: EASE_OUT }),
+    shake: () => {
+      lids(520, { shutMs: 70 });
+      move('head', [[0.12, deg(-8)], [0.28, deg(8)], [0.44, deg(-6)], [0.6, deg(4)], [0.78, deg(-1.5)]], 780);
+      trail(40);
+    },
+    stretch: () => {
+      move('body', [[0.25, 'scale(1.045, 0.93)'], [0.5, 'scale(0.95, 1.08)'], [0.74, 'scale(0.95, 1.08)'], [0.9, 'scale(1.01, 0.99)']], 2000);
+      after(700 * tempo, () => lids(560, { shutMs: 160 }));
+    },
+    sway: () => {
+      move('body', [[0.2, 'skewX(5deg)'], [0.42, 'skewX(-4.5deg)'], [0.64, 'skewX(4deg)'], [0.84, 'skewX(-2deg)']], 2000);
+      move('head', [[0.24, deg(6)], [0.46, deg(-6)], [0.68, deg(5)], [0.88, deg(-1)]], 2000);
+    },
+    // Feathers up, a small shiver, and settle
+    puff: () => {
+      move('body', [
+        [0.22, 'scale(1.07, 1.035)'], [0.34, 'scale(1.07, 1.035) skewX(0.9deg)'], [0.44, 'scale(1.07, 1.035) skewX(-0.9deg)'],
+        [0.54, 'scale(1.07, 1.035) skewX(0.7deg)'], [0.66, 'scale(1.03, 1.015)']
+      ], 1500);
+      move('knot', [[0.4, 'rotate(6deg)'], [0.55, 'rotate(-5deg)'], [0.7, 'rotate(3deg)']], 1500);
+    },
+    flick: () => move('tail', [[0.16, 'rotate(-9deg)'], [0.32, 'rotate(5deg)'], [0.5, 'rotate(-3deg)'], [0.7, 'rotate(1deg)']], 1000, { easing: EASE_OUT }),
+    swish: () => move('tail', [[0.3, 'rotate(-8deg)'], [0.65, 'rotate(6deg)']], 1300),
+    wag: () => move('tail', [[0.1, 'rotate(-9deg)'], [0.22, 'rotate(8deg)'], [0.34, 'rotate(-9deg)'], [0.46, 'rotate(8deg)'], [0.58, 'rotate(-8deg)'], [0.7, 'rotate(6deg)'], [0.84, 'rotate(-3deg)']], 1400),
+    bounce: () => {
+      const jump = (from, height) => [
+        [from, 'scale(1.04, 0.95)'], [from + 0.13, `translateY(${-height * reach}%) scale(0.98, 1.03)`], [from + 0.27, 'scale(1.03, 0.96)']
+      ];
+      move('hop', [...jump(0.1, 9), ...jump(0.5, 5)], 1000, { easing: EASE_OUT });
+      trail(80);
+    },
+    joy: () => {
+      lids(1100, { joy: true });
+      move('head', [[0.25, deg(3)], [0.75, deg(3)]], 1300);
+    },
+    // The head sinks little by little and comes back with a start
+    doze: () => {
+      move('head', [
+        [0.3, 'translateY(1%) rotate(-3deg)'], [0.4, 'translateY(0.8%) rotate(-2.5deg)'], [0.72, 'translateY(2.2%) rotate(-6.5deg)'],
+        [0.79, 'rotate(2deg)']
+      ], Math.min(4400 / tempo, 4400) * 0.7);
+    }
+  };
+
+  const start = (names, ms) => {
+    clearTimers();
+    busyUntil = performance.now() + ms;
+    names.forEach((name) => act[name]());
+  };
+
+  return {
+    // Automatic gesture: gives way to taps and reactions
+    gesture: (name) => {
+      if (performance.now() < busyUntil) return;
+      clearTimers();
+      act[name]();
+    },
+    enter: (mood) => {
+      const names = ENTRANCES[id][mood];
+      if (names) start(names, CELEBRATION_MS);
+    },
+    celebrate: () => {
+      start([], SHOW_MS);
+      SHOWS[id].forEach(([ms, name]) => after(ms, () => act[name]()));
+    },
+    greet: () => {
+      start([], CELEBRATION_MS);
+      lids(1000, { joy: true });
+      move('hop', [
+        [0.16, 'scale(1.05, 0.93)'], [0.42, 'translateY(-9%) scale(0.96, 1.05)'],
+        [0.68, 'scale(1.04, 0.95)'], [0.85, 'scale(0.99, 1.012)']
+      ], 680, { easing: EASE_OUT });
+      trail();
+      (act[{ cat: 'flick', fox: 'swish', shiba: 'wag', owl: 'puff', bear: 'sway', crow: 'puff' }[id]])();
+    },
+    // Hands the eyes back to the closed drawing of the sleepy pose
+    rest: () => { clearTimers(); LIDS.forEach((key) => running.get(key)?.cancel()); },
+    stop: () => { clearTimers(); running.forEach((animation) => animation.cancel()); }
+  };
+}
