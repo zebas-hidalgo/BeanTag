@@ -209,7 +209,7 @@ function estimateWaterGrams(r) {
   return dose > 0 ? Math.round(dose * 15) : 0;
 }
 
-function normalizeMethodLabel(method) {
+export function normalizeMethodLabel(method) {
   const clean = String(method || 'Filtro').replace(/\s*\(.*\)\s*$/, '').trim();
   const n = stripAccents(clean);
   if (!n) return 'Filtro';

@@ -4,8 +4,9 @@ import { Moon, Sun, Download, Upload, FileSpreadsheet, CheckCircle2, Check, Aler
 import { normalizeTheme, THEME_OPTIONS } from '../utils/theme';
 import { WATER_PROFILES, getStoredWaterProfile, setStoredWaterProfile } from '../utils/waterProfiles';
 import { isExpertMode, setExpertMode, getUserBrewProfile } from '../utils/userProfile';
-import { COMPANIONS, COMPANION_EVENT, getActiveCompanionId, setActiveCompanionId } from '../utils/companions';
+import { COMPANIONS, COMPANION_EVENT, getActiveCompanionId, getCompanionById, setActiveCompanionId } from '../utils/companions';
 import TagoCompanion from './TagoCompanion';
+import Wardrobe from './Wardrobe';
 const Wrapped2026Modal = lazy(() => import('./Wrapped2026Modal'));
 import { apiUrl, apiFetchJson } from '../utils/api';
 import { GRINDERS } from '../utils/grinders';
@@ -635,6 +636,8 @@ export default function Settings({ theme, setTheme, currentUser, expertMode = fa
             );
           })}
         </div>
+
+        <Wardrobe userId={currentUser?.id} companionName={getCompanionById(activeCompanion).name} />
       </section>
 
 

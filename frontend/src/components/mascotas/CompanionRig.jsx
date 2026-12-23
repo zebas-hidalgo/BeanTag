@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createActor, REPERTOIRE } from './actor';
+import { ACCESSORY_ART, ACCESSORY_FIT } from './accessories';
 import '../../styles/mascotas.css';
 
 /**
@@ -74,7 +75,22 @@ function Art({ shapes, halo, children }) {
   );
 }
 
-export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0 }) {
+function Accessory({ id, name, isNew }) {
+  const [x, y, turn, scale] = ACCESSORY_FIT[id][name];
+  return (
+    <span className={`bt-rig-part${isNew ? ' bt-rig-worn' : ''}`} style={{ transformOrigin: pct([x, y]) }}>
+      <Art>
+        <g transform={`translate(${x} ${y}) rotate(${turn}) scale(${scale})`}>
+          {ACCESSORY_ART[name].shapes.map(({ fill, d, turn: spin, edge }, i) => (
+            <path key={i} fill={fill} d={d} stroke={edge} strokeWidth={edge && 2} transform={spin ? `rotate(${spin})` : undefined} />
+          ))}
+        </g>
+      </Art>
+    </span>
+  );
+}
+
+export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0, worn = null }) {
   const rootRef = useRef(null);
   const partsRef = useRef({});
   const actorRef = useRef(null);
@@ -82,6 +98,7 @@ export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0 }) {
   const lastMood = useRef(mood);
   const [onScreen, setOnScreen] = useState(true);
   const reduced = useReducedMotion();
+  const wornAtFirst = useRef(worn); // only what is put on in front of the person pops in
   const part = (key) => (el) => { partsRef.current[key] = el; };
 
   useEffect(() => {
@@ -136,6 +153,7 @@ export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0 }) {
   const { layers, pivots, halo } = rig;
   const traits = TRAITS[id];
   const smile = SMILES[id];
+  const accessory = worn && <Accessory key={worn} id={id} name={worn} isNew={worn !== wornAtFirst.current} />;
   const vars = {
     '--rig-breath': `${traits.breath}s`,
     '--rig-sway': `${traits.sway}s`,
@@ -162,6 +180,7 @@ export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0 }) {
               <span className="bt-rig-part bt-rig-pose" style={{ transformOrigin: pct(traits.neck) }}>
                 <span ref={part('head')} className="bt-rig-part" style={{ transformOrigin: pct(traits.neck) }}>
                   <Art shapes={layers.head} halo={halo.head} />
+                  {worn === 'beret' && accessory /* the ears come through it */}
                   {layers.ears.map((ear, i) => (
                     <span key={i} ref={part(`ear${i}`)} className="bt-rig-part" style={{ transformOrigin: pct(pivots.ears[i]) }}>
                       <Art shapes={ear} />
@@ -180,12 +199,14 @@ export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0 }) {
                       </Art>
                     </span>
                   )}
+                  {worn === 'flower' && accessory}
                 </span>
               </span>
               <span ref={part('knot')} className="bt-rig-part" style={{ transformOrigin: KNOT_PIVOT[id] }}>
                 <Art shapes={layers.knot} />
               </span>
               <span className="bt-rig-part"><Art shapes={layers.scarf} /></span>
+              {worn === 'medal' && accessory}
             </span>
           </span>
         </span>

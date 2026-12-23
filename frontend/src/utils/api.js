@@ -11,6 +11,19 @@ export function apiUrl(path) {
   return `${base}${cleanPath}`;
 }
 
+/** The brew history of whoever is signed in; null when there is nobody or it could not be read. */
+export async function fetchMyRecipes() {
+  const token = localStorage.getItem('beantag-token');
+  if (!token) return null;
+  try {
+    const res = await fetch(apiUrl('api/recipes'), { headers: { Authorization: `Bearer ${token}` } });
+    const list = res.ok ? await res.json() : null;
+    return Array.isArray(list) ? list : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Resilient JSON fetch helper for AI & network calls:
  * - Combines an internal hard timeout AbortController with an optional external AbortSignal

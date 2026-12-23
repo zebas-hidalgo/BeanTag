@@ -265,3 +265,119 @@
 @media (prefers-reduced-motion: reduce) {
   .bt-host-text { animation: none; }
 }
+
+/* ── Accessories: earned, put on, and listed in the profile ── */
+.bt-rig-worn {
+  animation: btRigWorn 520ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes btRigWorn {
+  from { opacity: 0; transform: translateY(-9%) scale(0.6); }
+  40% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+.bt-won,
+.bt-wardrobe-list {
+  display: grid;
+  gap: 8px;
+}
+.bt-won-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--r-tile);
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-line);
+  animation: btGuideSay 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.bt-won-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  font: 500 13px/1.35 var(--font-body);
+  color: var(--ink-2);
+}
+.bt-won-text strong {
+  font: 700 15px/1.25 var(--font-display);
+  color: var(--ink);
+}
+.bt-won-wear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--surface);
+  font: 700 13px/1 var(--font-body);
+  cursor: pointer;
+}
+.bt-won-wear[aria-pressed='true'] {
+  background: transparent;
+  color: var(--accent-text);
+}
+.bt-wardrobe {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+}
+.bt-wardrobe-title {
+  margin: 0;
+  font: 700 15px/1.25 var(--font-display);
+  color: var(--ink);
+}
+.bt-wardrobe-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 6px;
+}
+.bt-wardrobe-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 500 12px/1.3 var(--font-body);
+  text-align: center;
+  cursor: pointer;
+}
+.bt-wardrobe-item strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.bt-wardrobe-item span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bt-wardrobe-item small {
+  font: 600 12px/1.3 var(--font-data);
+  color: var(--accent-text);
+}
+.bt-wardrobe-item.is-worn {
+  border: 1.5px solid var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.bt-wardrobe-item.is-locked {
+  cursor: default;
+}
+.bt-wardrobe-item.is-locked svg {
+  opacity: 0.35;
+}
+.bt-won-wear:focus-visible,
+.bt-wardrobe-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bt-rig-worn,
+  .bt-won-row { animation: none; }
+}

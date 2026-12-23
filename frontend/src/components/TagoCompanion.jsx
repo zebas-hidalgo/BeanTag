@@ -6,6 +6,7 @@ import {
   getActiveCompanionId,
   getCompanionById
 } from '../utils/companions';
+import { getWorn, WARDROBE_EVENT } from '../utils/companionWardrobe';
 
 const VALID_MOODS = new Set(['idle', 'happy', 'thinking', 'streak', 'sleepy', 'pouring', 'pressing', 'alert', 'celebrate', 'delight', 'sour', 'bitter', 'hello']);
 
@@ -19,12 +20,14 @@ export default function TagoCompanion({
   companionId = null,
   className = '',
   onClick,
-  label
+  label,
+  wearing // an accessory to show instead of the one chosen; null for none
 }) {
   const safeMood = VALID_MOODS.has(mood) ? mood : 'idle';
   const [selectedId, setSelectedId] = useState(() => getActiveCompanionId());
   const activeId = companionId || selectedId;
   const companion = getCompanionById(activeId);
+  const [chosen, setChosen] = useState(getWorn);
   const [imgFailed, setImgFailed] = useState(false);
   const [tapCount, setTapCount] = useState(0);
   const rig = useCompanionRig(companion.id);
@@ -43,6 +46,12 @@ export default function TagoCompanion({
     };
   }, [companionId]);
 
+  useEffect(() => {
+    const onDressed = () => setChosen(getWorn());
+    window.addEventListener(WARDROBE_EVENT, onDressed);
+    return () => window.removeEventListener(WARDROBE_EVENT, onDressed);
+  }, []);
+
   useEffect(() => setImgFailed(false), [companion.id]);
 
   const handleTap = (e) => {
@@ -59,7 +68,7 @@ export default function TagoCompanion({
 
   let art;
   if (rig) {
-    art = <CompanionRig id={companion.id} rig={rig} mood={safeMood} tapCount={tapCount} />;
+    art = <CompanionRig id={companion.id} rig={rig} mood={safeMood} tapCount={tapCount} worn={wearing === undefined ? chosen : wearing} />;
   } else if (imgFailed) {
     art = <CompanionSvg id={companion.id} mood={safeMood} size={size} />;
   } else {

@@ -1,6 +1,6 @@
 // What the companion does in the brew guide must match what the person is doing at that moment.
 import assert from 'node:assert/strict';
-import { getGuideAct, getGuideLine, GUIDE_MOODS, CELEBRATIONS, shouldCelebrate } from '../frontend/src/utils/guideCompanion.js';
+import { getGuideAct, getGuideLine, GUIDE_MOODS, CELEBRATIONS } from '../frontend/src/utils/guideCompanion.js';
 import { COMPANIONS } from '../frontend/src/utils/companions.js';
 import { parseStages } from '../frontend/src/utils/brewStages.js';
 
@@ -57,15 +57,6 @@ test('a whole recipe only produces known moments', () => {
       }
     }
   }
-});
-
-test('celebrates a finished brew, not an abandoned one', () => {
-  const end = { elapsed: 175, total: 180, stageIndex: 4, stageCount: 5 };
-  assert.equal(shouldCelebrate(end), true);
-  assert.equal(shouldCelebrate({ ...end, elapsed: 400 }), true);
-  assert.equal(shouldCelebrate({ ...end, elapsed: 15 }), false);
-  assert.equal(shouldCelebrate({ ...end, stageIndex: 1 }), false);
-  assert.equal(shouldCelebrate({ ...end, total: 0 }), false);
 });
 
 const luminance = (hex) => {

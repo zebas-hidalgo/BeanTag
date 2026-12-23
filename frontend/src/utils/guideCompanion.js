@@ -109,8 +109,3 @@ export const CELEBRATIONS = {
   bear: { title: 'Hora de disfrutar el calor.', ground: '#5E4033', scene: 'cherries' },
   crow: { title: 'Hasta la última gota.', ground: '#2B414D', scene: 'feathers' }
 };
-
-// Only a brew that got to its last step, near its time. Stopping halfway goes straight to the rating.
-export function shouldCelebrate({ elapsed, total, stageIndex, stageCount }) {
-  return total > 0 && stageIndex >= stageCount - 1 && elapsed >= total * 0.75;
-}

@@ -6,7 +6,7 @@ const TASTE_LASTS_DAYS = 14;
 const BACK_AFTER_DAYS = 7;
 
 // How the last cup came out, on this device and for this account only
-function currentOwner() {
+export function currentOwner() {
   try {
     return String(JSON.parse(localStorage.getItem('beantag-user') || 'null')?.id ?? 'guest');
   } catch {

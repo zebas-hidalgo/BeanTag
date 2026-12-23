@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import TagoCompanion from './TagoCompanion';
-import { apiUrl } from '../utils/api';
+import { fetchMyRecipes } from '../utils/api';
 import { computeBrewStreak } from '../utils/brewStreak';
+import { syncWardrobe } from '../utils/companionWardrobe';
 import { getHostGreeting, readLastTaste } from '../utils/hostCompanion';
 
 // SQLite dates come as UTC without saying so
@@ -16,14 +17,12 @@ function useHostFacts(userId) {
     let alive = true;
     const load = () => {
       setLastTaste(readLastTaste());
-      const token = localStorage.getItem('beantag-token');
-      if (!userId || !token) { setHistory({}); return; }
-      fetch(apiUrl('api/recipes'), { headers: { Authorization: `Bearer ${token}` } })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((list) => {
-          if (alive && Array.isArray(list)) setHistory({ stats: computeBrewStreak(list), lastBrewAt: toTime(list[0]?.created_at) });
-        })
-        .catch(() => { /* offline: the greeting just says less */ });
+      if (!userId) { setHistory({}); return; }
+      fetchMyRecipes().then((list) => {
+        if (!alive || !list) return; // offline: the greeting just says less
+        setHistory({ stats: computeBrewStreak(list), lastBrewAt: toTime(list[0]?.created_at) });
+        syncWardrobe(list);
+      });
     };
     load();
     window.addEventListener('beantag-streak-updated', load);

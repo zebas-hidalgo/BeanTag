@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { ClipboardCopy, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
 import CompanionSays from './CompanionSays';
+import AccessoryWon from './AccessoryWon';
+import { fetchMyRecipes } from '../../utils/api';
+import { markSeen, revoke, syncWardrobe } from '../../utils/companionWardrobe';
 import { getActiveCompanionId } from '../../utils/companions';
 import { getTasteReaction } from '../../utils/tasteCompanion';
 import { forgetTaste, rememberTaste } from '../../utils/hostCompanion';
@@ -77,6 +80,8 @@ export default function BrewDiagnostic({
   const [sticker, setSticker] = useState(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [won, setWon] = useState([]); // accessories to announce with this brew
+  const [dressed, setDressed] = useState(false);
   const [showFineTuning, setShowFineTuning] = useState(false);
   const isPreground = getUserBrewProfile().grinderMode === 'preground' || recipe?.grinder_id === 'preground';
   const tasteOptions = isPreground ? TASTES_PREGROUND : TASTES_GRINDER;
@@ -108,8 +113,12 @@ export default function BrewDiagnostic({
       setSaved({ ...res, feedback: fb });
       const { action } = getTasteReaction(getActiveCompanionId(), fb, res.correction);
       rememberTaste({ taste, action, method: recipe?.method });
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('beantag-streak-updated'));
+      window.dispatchEvent(new CustomEvent('beantag-streak-updated'));
+      if (!res.guestLocal) {
+        fetchMyRecipes().then((list) => {
+          const fresh = list ? syncWardrobe(list).fresh : [];
+          if (fresh.length) { setWon(fresh); markSeen(fresh); }
+        });
       }
     }
     else setStatus('No se pudo guardar. Revisa tu conexión y tu sesión, e inténtalo otra vez.');
@@ -132,6 +141,9 @@ export default function BrewDiagnostic({
       await saved.undo();
       setSaved(null);
       forgetTaste();
+      revoke(won);
+      setWon([]);
+      setDressed(false);
       window.dispatchEvent(new CustomEvent('beantag-streak-updated'));
       setStatus('Deshecho. Puedes valorar otra vez o salir.');
     } catch (err) {
@@ -155,12 +167,14 @@ export default function BrewDiagnostic({
     return (
       <div className="bt-diag">
         <div className="bt-diag-done">
-          <CompanionSays line={reaction.line} mood={reaction.mood} variant="taste" />
+          <CompanionSays line={reaction.line} mood={dressed ? 'delight' : reaction.mood} variant="taste" />
           <h2 className="bt-diag-title">{saved.guestLocal ? 'Diagnóstico listo' : 'Guardado en tu bitácora'}</h2>
           <p className="bt-diag-sub">
             {tasteLabel(saved.feedback.taste)} · {formatTime(elapsedSeconds)} · {deductionNote}
           </p>
         </div>
+
+        {won.length > 0 && <AccessoryWon ids={won} onWear={() => setDressed(true)} />}
 
         {changed && (
           <div className="bt-diag-next">

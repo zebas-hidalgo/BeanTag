@@ -6,6 +6,7 @@ import Inventory from './components/Inventory';
 import BottomNav from './components/BottomNav';
 import { apiUrl } from './utils/api';
 import { normalizeTheme } from './utils/theme';
+import { WARDROBE_EVENT } from './utils/companionWardrobe';
 import { confirmDialog } from './utils/confirmDialog';
 import { getUserBrewProfile, isExpertMode } from './utils/userProfile';
 
@@ -91,6 +92,9 @@ export default function App() {
     window.addEventListener('beantag-theme-changed', handleThemeChange);
     return () => window.removeEventListener('beantag-theme-changed', handleThemeChange);
   }, []);
+
+  // Accessories belong to the account: the companions on screen change with it
+  useEffect(() => { window.dispatchEvent(new CustomEvent(WARDROBE_EVENT)); }, [currentUser?.id]);
 
   useEffect(() => {
     if (theme) {

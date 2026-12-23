@@ -54,7 +54,7 @@ import { MethodIcon, CoffeeScaleIcon } from './icons/CoffeeIcons';
 import BrewDiagnostic from './brew/BrewDiagnostic';
 import GuideCompanion from './brew/GuideCompanion';
 import BrewCelebration from './brew/BrewCelebration';
-import { getGuideAct, shouldCelebrate } from '../utils/guideCompanion';
+import { getGuideAct } from '../utils/guideCompanion';
 
 function buildPregroundCorrection(fb, baseTemp = 93) {
   const taste = fb?.taste || 'balanced';
@@ -569,16 +569,12 @@ export default function BrewGuideModal({
     syncStepsWithWeight
   ]);
 
-  // The rating is already waiting underneath, so the celebration adds no extra tap
+  // Every finished brew is celebrated, also the ones that end early. The rating is already
+  // waiting underneath, so it adds no extra tap
   const showResult = useCallback(() => {
-    setCelebrating(shouldCelebrate({
-      elapsed: elapsedSeconds,
-      total: totalBrewDuration,
-      stageIndex: currentStageIndex,
-      stageCount: stages.length
-    }));
+    setCelebrating(true);
     setViewMode('diagnostic');
-  }, [elapsedSeconds, totalBrewDuration, currentStageIndex, stages.length]);
+  }, []);
 
   // Handler: Skip forward to next stage (preserves real elapsedSeconds so saved brew duration stays accurate)
   const handleNextStage = useCallback(() => {
