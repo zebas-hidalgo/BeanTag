@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
+import { brewSettings, nextBrewOf } from '../utils/brewRecord';
 import { confirmDialog, alertDialog } from '../utils/confirmDialog';
 import { formatLocalDateStr } from '../utils/date';
 import { Trash2, Image as ImageIcon, Share2, ClipboardCopy, X, Search, RotateCcw, Filter, Zap, Droplet, Coffee, Edit3, SlidersHorizontal, Play, Sparkles, ArrowLeftRight, Star } from 'lucide-react';
 import { stripEmojis, RenderScaChips } from '../utils/scaIcons';
 import { apiUrl } from '../utils/api';
+import { clearRecipeCache } from '../utils/aiRecipeCache';
 import { generateRecipeCardImage, generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { parseGrindToMicrons } from '../utils/grinders';
@@ -44,7 +46,8 @@ export default function BrewHistory({
     const ratioMatch = String(item.ratio || '1:16').match(/1\s*:\s*([\d.]+)/);
     const ratioNum = ratioMatch ? parseFloat(ratioMatch[1]) : 16;
     const waterTotal = parseFloat(item.dose_out_g) || Math.round(doseIn * ratioNum);
-    const tempNum = parseFloat(String(item.temperature || 93).replace(/[^0-9.]/g, '')) || 93;
+    const next = nextBrewOf(item);
+    const tempNum = parseFloat(String(next.temperature || 93).replace(/[^0-9.]/g, '')) || 93;
     const matchedBatch = (Array.isArray(batches) ? batches : []).find(b => b.id === item.batch_id) || {
       id: item.batch_id,
       name: item.batch_name || 'Café de Especialidad',
@@ -60,7 +63,10 @@ export default function BrewHistory({
         ratio: item.ratio || `1:${ratioNum}`,
         temperature: tempNum,
         brew_time: item.brew_time || '3:00 min',
-        grind: item.grind || '',
+        grind: next.grind,
+        grinder: item.grinder || undefined,
+        grinder_id: item.grinder || undefined,
+        brew_mode: item.brew_mode || 'hot',
         notes: item.notes || ''
       }
     });
@@ -115,8 +121,7 @@ export default function BrewHistory({
       batch_id: batchObj.id,
       method: tunedData.method || repeatBrew.recipe.method,
       ratio: tunedData.ratio || repeatBrew.recipe.ratio,
-      grind: tunedData.grind || repeatBrew.recipe.grind,
-      temperature: typeof tunedData.temperature === 'number' ? `${tunedData.temperature}°C` : tunedData.temperature,
+      ...brewSettings(tunedData),
       brew_time: tunedData.brew_time || repeatBrew.recipe.brew_time,
       notes: tunedData.notes || '',
       sensory_extraction: tunedData.sensory_extraction || 'En Punto',
@@ -245,6 +250,7 @@ export default function BrewHistory({
         })
         .then(data => {
           if (data.success) {
+            clearRecipeCache();
             setSelectedRecipe(null);
             fetch(apiUrl('api/recipes'), { headers })
               .then(res => res.json())
@@ -297,6 +303,7 @@ export default function BrewHistory({
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error al actualizar receta');
+      clearRecipeCache();
 
       // Updates history state immutably
       setHistory(prev => (Array.isArray(prev) ? prev.map(r => r.id === editingRecipe.id ? data.recipe : r) : [data.recipe]));
@@ -867,6 +874,12 @@ export default function BrewHistory({
                 <span style={{ color: 'var(--color-text-muted)', fontWeight: 'bold' }}>Molienda:</span>
                 <strong>{selectedRecipe.grind || 'N/A'} {parseGrindToMicrons(selectedRecipe.grind) ? `(~${parseGrindToMicrons(selectedRecipe.grind)} µm)` : ''}</strong>
               </div>
+              {selectedRecipe.next_grind && selectedRecipe.next_grind !== selectedRecipe.grind && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--color-text-muted)', fontWeight: 'bold' }}>Para la próxima:</span>
+                  <strong>{selectedRecipe.next_grind}</strong>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontWeight: 'bold' }}>Ratio:</span>
                 <strong>{selectedRecipe.ratio || 'N/A'}</strong>

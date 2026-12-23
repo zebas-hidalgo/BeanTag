@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
+import { brewSettings, nextBrewOf } from '../utils/brewRecord';
 import { formatLocalDateStr } from '../utils/date';
 import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
 import { Calculator, Droplet, Thermometer, Gauge, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake, Star } from 'lucide-react';
 import { copyToClipboard, copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { apiUrl, apiFetchJson } from '../utils/api';
-import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe, invalidateBatchRecipes } from '../utils/aiRecipeCache';
+import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe } from '../utils/aiRecipeCache';
 import AiBrewLoader from './AiBrewLoader';
 import { generateCoffeeStickerImage, getPreferredCardFormat, setPreferredCardFormat, normalizeCardStyle, DEFAULT_CARD_STYLE } from '../utils/cardGenerator';
 import { FAMOUS_RECIPES } from '../utils/famousRecipes';
@@ -891,8 +892,9 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
             let loadedTimemoreC3 = timemoreC3Clicks;
             let loadedBaratza = baratzaStep;
 
-            if (targetRecipe.grind) {
-              const gStr = targetRecipe.grind;
+            const next = nextBrewOf(targetRecipe);
+            if (next.grind) {
+              const gStr = next.grind;
               const jmaxDial = parseJmaxDial(gStr);
               if (jmaxDial) {
                 loadedJmax = jmaxDial;
@@ -967,7 +969,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
             baseDoseRef.current = initDose;
             setDoseAdjustmentFeedback(null);
             setDoseOutG(targetRecipe.dose_out_g !== null && targetRecipe.dose_out_g !== undefined ? targetRecipe.dose_out_g : 36.0);
-            setWaterTemp(targetRecipe.temperature ? parseInt(targetRecipe.temperature) || 93 : 93);
+            setWaterTemp(parseInt(next.temperature, 10) || 93);
             setEspressoPressure(targetRecipe.espresso_pressure !== null && targetRecipe.espresso_pressure !== undefined ? targetRecipe.espresso_pressure : 9);
             setEspressoPreinfusion(targetRecipe.espresso_preinfusion !== null && targetRecipe.espresso_preinfusion !== undefined ? targetRecipe.espresso_preinfusion : 5);
             setSensoryBalance(targetRecipe.sensory_balance || 'Dulce');
@@ -1022,7 +1024,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
     }, { preferredRackId: selectedPullRackId });
   };
 
-  const handleLoadRecipeToForm = (rec) => {
+  const handleLoadRecipeToForm = (saved) => {
+    const rec = saved && { ...saved, ...nextBrewOf(saved) };
     if (!rec) return;
     const loadedMethod = rec.method || method;
     if (rec.method) setMethod(rec.method);
@@ -1261,6 +1264,8 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       ratio: ratioText,
       grind: getGrindString(),
       temperature: `${waterTemp}°C`,
+      grinder: grinderType,
+      brew_mode: aiAppliedSummary?.method === method ? aiAppliedSummary.brew_mode : brewMode,
       brew_time: brewTime,
       notes: notes.trim(),
       sensory_balance: sensoryBalance,
@@ -1273,7 +1278,6 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       skip_deduction: skipDeduct,
       preferred_rack_id: selectedPullRackId || null
     });
-    invalidateBatchRecipes(batch.id);
 
     if (skipDeduct) {
       setDoseAlreadyConsumed(false);
@@ -1311,8 +1315,7 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
         batch_id: batch?.id,
         method: tunedData.method || method,
         ratio: tunedData.ratio || `1:${ratioVal}`,
-        grind: tunedData.grind,
-        temperature: typeof tunedData.temperature === 'number' ? `${tunedData.temperature}°C` : tunedData.temperature,
+        ...brewSettings(tunedData),
         brew_time: tunedData.brew_time,
         notes: tunedData.notes,
         sensory_extraction: tunedData.sensory_extraction,
@@ -1349,15 +1352,16 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
       const authHeaders = authToken ? { 'Authorization': `Bearer ${authToken}` } : {};
       const prevGrindSnapshot = getGrindString();
       const prevTempSnapshot = waterTemp;
-      if (tunedData.temperature) setTemperature(typeof tunedData.temperature === 'number' ? tunedData.temperature : parseInt(tunedData.temperature, 10));
-      if (tunedData.grind) applyGrindTextToActive(tunedData.grind);
+      const next = nextBrewOf(tunedData);
+      if (next.temperature) setTemperature(next.temperature);
+      if (next.grind) applyGrindTextToActive(next.grind);
 
       // Persist "Next calibrated brew" badge when sensory correction changed grind/temp
       const corr = tunedData.correction;
       if (batch?.id && corr && corr.diagnosis && corr.diagnosis !== 'balanced') {
         const badgeData = {
-          grind: corr.newGrindText || tunedData.grind,
-          temperature: corr.newTemp || tunedData.temperature,
+          grind: next.grind,
+          temperature: parseInt(next.temperature, 10),
           prevGrind: prevGrindSnapshot,
           prevTemp: prevTempSnapshot,
           diagnosis: corr.diagnosis,
@@ -1495,9 +1499,11 @@ export default function BatchDetail({ batchId, batches = [], currentUser, expert
 
   const doseNum = parseFloat(batch.dose_weight) || 20.0;
   const isLowStock = batch.remaining_doses <= 2;
-  const officialRecipe = Array.isArray(batch.recipes) && batch.recipes.length > 0
+  const savedRecipe = Array.isArray(batch.recipes) && batch.recipes.length > 0
     ? (batch.recipes.find(r => Boolean(r.is_favorite)) || batch.recipes[0])
     : null;
+  // Es la receta para preparar ahora: si esa taza dejó una corrección, se enseña ya corregida
+  const officialRecipe = savedRecipe ? { ...savedRecipe, ...nextBrewOf(savedRecipe) } : null;
   const lastRecipe = officialRecipe;
 
   // Cava Criogénica & Tiempos de Reposo

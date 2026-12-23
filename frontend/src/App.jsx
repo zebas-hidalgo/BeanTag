@@ -4,6 +4,7 @@ import { Nfc, CheckCircle2, AlertCircle, Info, X, Scale } from 'lucide-react';
 import { useSharedTimemoreScale } from './context/TimemoreScaleContext';
 import Inventory from './components/Inventory';
 import BottomNav from './components/BottomNav';
+import { clearRecipeCache } from './utils/aiRecipeCache';
 import { apiUrl } from './utils/api';
 import { normalizeTheme } from './utils/theme';
 import { WARDROBE_EVENT } from './utils/companionWardrobe';
@@ -248,6 +249,7 @@ export default function App() {
     setBatches([]);
     localStorage.removeItem('beantag-token');
     localStorage.removeItem('beantag-user');
+    clearRecipeCache();
     if (currentView === 'creator') {
       setCurrentView('inventory');
     }
@@ -547,6 +549,7 @@ export default function App() {
     })
     .then(data => {
       if (data.success) {
+        clearRecipeCache();
         fetchBatches();
         if (!opts.stay) {
           const freed = Array.isArray(data.freed_slots) && data.freed_slots.length > 0 ? data.freed_slots[0] : null;
@@ -579,6 +582,7 @@ export default function App() {
     if (recipeId) {
       const del = await fetch(apiUrl(`api/recipes/${recipeId}`), { method: 'DELETE', headers });
       if (!del.ok) throw new Error('No se pudo deshacer el registro');
+      clearRecipeCache();
     }
     if (batchId && !skipDeduction) {
       const body = isBag && doseG ? { weight_change: Number(doseG) } : { change: 1 };

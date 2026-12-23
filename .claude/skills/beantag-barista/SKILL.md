@@ -132,9 +132,10 @@ El texto de dial se re-escribe preservando el prefijo original (`J-Max:`, `Coman
 ## 6. Cascada de modelos y fallback offline
 
 Código (`backend/aiEngine.js`, `backend/server.js`):
-- Modelos Gemini válidos: `gemini-2.5-flash-lite`, `gemini-2.5-flash`, `gemini-3-flash-preview` (`aiEngine.js:7-10`); **default `gemini-2.5-flash`**, fallback `gemini-2.5-flash-lite` (`:13-14`). `sanitizeModel` mapea nombres inválidos (`:224-236`).
-- `callGeminiWithRetry` (`:2394-2412`): cascada `[modelo pedido, 2.5-flash, 2.5-flash-lite]` sin duplicados. `3-flash-preview` **solo entra si se pide explícitamente** y va primero. Timeout 6.5 s texto / 15 s multimodal (`:2437-2438`, `GEMINI_TIMEOUT_MS`). Último modelo permite 2 intentos, los demás 1 (`:2469`).
-- `callGroqWithRetry` (`:2579-2681`): modelo por defecto `llama-3.3-70b-versatile` (visión: `qwen/qwen3.8-27b`); cascada texto `[modelo, openai/gpt-oss-20b]` (`:2678-2680`). `gpt-oss` usa `reasoning_effort: low`.
+- Modelos Gemini válidos: `gemini-3.8-flash` (default) y `gemini-3.5-flash-lite` (fallback). `sanitizeModel` mapea ahí los nombres viejos. Gemini 3 usa `thinkingLevel`, nunca `thinkingBudget`; `minimal` solo en lite.
+- `callGeminiWithRetry`: cascada `[modelo pedido, 3.8-flash, 3.5-flash-lite]` sin duplicados. Timeout 6.5 s texto / 15 s multimodal (`GEMINI_TIMEOUT_MS`).
+- `callGroqWithRetry`: modelo por defecto `openai/gpt-oss-120b` (visión: `qwen/qwen3.8-27b`); cascada texto `[modelo, openai/gpt-oss-20b]`. `gpt-oss` usa `reasoning_effort: low`.
+- **Memoria de la última taza**: `recipes.grind/temperature` es lo usado y `next_grind/next_temperature` lo recomendado. Si hay una taza con opinión del mismo café, método y modo (caliente/hielo), `computeOfflineRecipe` parte de ella (`_from_last_brew`) y `normalizeRecipe` no deja que la IA mueva molienda ni temperatura (`anchorExact`).
 - Orquestador `callAiWithCascade` (`server.js:2314-2360`): orden `gemini→groq` (o `groq→gemini` si `provider==='groq'`), presupuesto 11 s, hedge a 3.2 s, **circuit breaker** por proveedor (2 fallos → 45 s, `server.js:2146-2160`), caché LRU de recetas 30 min / 300 entradas (`:2140-2145`).
 - **Fallback offline**: `computeOfflineRecipe(batch)` (`aiEngine.js:1198`) es determinista y marca `_source: 'barista_fallback'`. Anónimos sin API key, o sin claves, reciben receta offline sin gastar claves del servidor (`server.js:2638-2661`, nota "Modo Barista Offline"). Todo resultado de IA pasa por `normalizeRecipe` (clamps D50, cámara, bypass).
 - Funciones offline exportadas (`aiEngine.js:2814-2848`): `computeOfflineRecipe`, `computeOfflineTuning`, `computeOfflineSommelier`, `computeWaterProfile`.
@@ -142,8 +143,6 @@ Código (`backend/aiEngine.js`, `backend/server.js`):
 ### Discrepancias código vs docs
 | Tema | Docs dicen (`WORKFLOW_BRIEF` §2, `PRODUCT` §2.3, `MASTER_BRIEF` §4) | Código real |
 |---|---|---|
-| Cascada Gemini | `2.5-flash → 3-flash-preview → 2.5-flash-lite` | `2.5-flash → 2.5-flash-lite`; `3-flash-preview` solo si se selecciona a mano |
-| Cascada Groq | `openai/gpt-oss-120b → 20b` | `llama-3.3-70b-versatile → openai/gpt-oss-20b` (no hay 120b en el código) |
 | Pulsar rango D50 | — | 740-860 en `normalizeRecipe` vs 740-880 en `computeOfflineRecipe` |
 
 ## 7. Agua (`waterProfiles.js` frontend / `WATER_PROFILES` backend `aiEngine.js:~290`)

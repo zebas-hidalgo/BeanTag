@@ -1,29 +1,36 @@
-import { computeOfflineRecipe, computeOfflineTuning, sanitizeModel, DEFAULT_GEMINI_MODEL, VALID_GEMINI_MODELS } from '../backend/aiEngine.js';
+import { callGeminiWithRetry, computeOfflineRecipe, computeOfflineTuning, sanitizeModel, DEFAULT_GEMINI_MODEL, VALID_GEMINI_MODELS } from '../backend/aiEngine.js';
 
 console.log('🧪 Testing AI Engine & Gemini Fallback Mechanisms...\n');
 
 let failed = false;
 
-// 1. Model Sanitization (2.5-flash -> 3-flash-preview -> 2.5-flash-lite)
+// 1. Model Sanitization (3.8-flash -> 3.5-flash-lite)
 console.log('1️⃣ Testing model sanitization...');
 if (sanitizeModel('') !== DEFAULT_GEMINI_MODEL) {
   console.error('❌ Empty model did not fallback to default');
   failed = true;
 }
-if (sanitizeModel('gemini-2.5-flash') !== 'gemini-2.5-flash') {
-  console.error('❌ Valid gemini-2.5-flash model was not recognized');
-  failed = true;
-}
-if (sanitizeModel('gemini-3-flash-preview') !== 'gemini-3-flash-preview') {
-  console.error('❌ Valid gemini-3-flash-preview model was not recognized');
-  failed = true;
-}
-if (sanitizeModel('gemini-3.7-flash') !== 'gemini-3-flash-preview') {
-  console.error('❌ Experimental 3.7 model was not mapped to gemini-3-flash-preview');
+if (sanitizeModel('gemini-3.5-flash-lite') !== 'gemini-3.5-flash-lite') {
+  console.error('❌ Valid gemini-3.5-flash-lite model was not recognized');
   failed = true;
 }
 if (sanitizeModel('gemini-2.0-flash') !== DEFAULT_GEMINI_MODEL) {
   console.error(`❌ Deprecated gemini-2.0-flash did not fallback to ${DEFAULT_GEMINI_MODEL}`);
+  failed = true;
+}
+
+// Gemini 3 rechaza thinkingBudget junto a thinkingLevel, y 3.8-flash no admite 'minimal'
+const realFetch = globalThis.fetch;
+const sent = [];
+globalThis.fetch = async (url, init) => {
+  sent.push([String(url).match(/models\/([^:]+)/)[1], JSON.parse(init.body).generationConfig]);
+  throw new Error('sin red');
+};
+await callGeminiWithRetry('hola', 'clave-de-prueba').catch(() => {});
+globalThis.fetch = realFetch;
+const levels = Object.fromEntries(sent.map(([m, c]) => [m, c.thinkingConfig]));
+if (JSON.stringify(levels) !== JSON.stringify({ 'gemini-3.8-flash': { thinkingLevel: 'low' }, 'gemini-3.5-flash-lite': { thinkingLevel: 'minimal' } })) {
+  console.error('❌ Wrong thinking config', JSON.stringify(levels));
   failed = true;
 }
 console.log('✅ Model sanitization operates correctly');

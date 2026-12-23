@@ -35,6 +35,7 @@ const { getDb, initDb, withTransaction } = require('./database');
 const {
   VALID_GEMINI_MODELS,
   DEFAULT_GEMINI_MODEL,
+  DEFAULT_GROQ_MODEL,
   FALLBACK_GEMINI_MODEL,
   sanitizeModel,
   clicksToJMax,
@@ -676,7 +677,7 @@ app.get('/api/batches', async (req, res) => {
     }
     const placeholders = ids.map(() => '?').join(',');
     const topRecipesRows = await db.all(
-      `SELECT id, batch_id, method, ratio, grind, temperature, brew_time, rating, dose_in_g, dose_out_g, is_favorite, created_at
+      `SELECT id, batch_id, method, ratio, grind, temperature, next_grind, next_temperature, brew_time, rating, dose_in_g, dose_out_g, is_favorite, created_at
        FROM recipes
        WHERE batch_id IN (${placeholders})
        ORDER BY is_favorite DESC, COALESCE(rating, 0) DESC, created_at DESC`,
@@ -729,7 +730,7 @@ app.get('/api/batches/:id', async (req, res) => {
       }
       const { user_id: _omitUserId, share_token: _omitShareToken, ...publicBatch } = batch;
       const publicRecipes = await db.all(
-        `SELECT id, batch_id, method, ratio, grind, temperature, brew_time, rating, dose_in_g, dose_out_g, sensory_balance, sensory_body, is_favorite, created_at
+        `SELECT id, batch_id, method, ratio, grind, temperature, next_grind, next_temperature, brew_time, rating, dose_in_g, dose_out_g, sensory_balance, sensory_body, is_favorite, created_at
          FROM recipes
          WHERE batch_id = ?
          ORDER BY is_favorite DESC, created_at DESC`,
@@ -974,6 +975,7 @@ app.post('/api/recipes', async (req, res) => {
     batch_id, method, ratio, grind, temperature, brew_time, rating, notes, 
     sensory_balance, sensory_body, sensory_extraction,
     dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion,
+    next_grind, next_temperature, grinder, brew_mode,
     skip_deduction, preferred_rack_id
   } = req.body;
   if (!batch_id || !method) {
@@ -1019,9 +1021,9 @@ app.post('/api/recipes', async (req, res) => {
             : Math.max(0, (freshBatch.remaining_doses || 0) - 1));
 
       const insertResult = await db.run(
-        `INSERT INTO recipes (batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, user_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, doseInVal, dose_out_g, espresso_pressure, espresso_preinfusion, userId]
+        `INSERT INTO recipes (batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, user_id, next_grind, next_temperature, grinder, brew_mode)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, doseInVal, dose_out_g, espresso_pressure, espresso_preinfusion, userId, next_grind || null, next_temperature || null, grinder || null, brew_mode || null]
       );
       const recipeId = insertResult ? insertResult.lastID : null;
 
@@ -1142,8 +1144,8 @@ app.post('/api/quick-recipes', async (req, res) => {
       }
 
       const insertResult = await db.run(
-        `INSERT INTO recipes (batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, user_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO recipes (batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, user_id, next_grind, next_temperature, grinder, brew_mode)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           targetBatchId,
           recipe.method,
@@ -1160,7 +1162,11 @@ app.post('/api/quick-recipes', async (req, res) => {
           waterOutVal,
           null,
           null,
-          userId
+          userId,
+          recipe.next_grind || null,
+          recipe.next_temperature || null,
+          recipe.grinder || null,
+          recipe.brew_mode || null
         ]
       );
       return insertResult.lastID;
@@ -1365,7 +1371,7 @@ app.put('/api/recipes/:id', async (req, res) => {
   try {
     const db = await getDb();
     const recipe = await db.get(
-      'SELECT r.id, r.batch_id, b.user_id FROM recipes r JOIN batches b ON r.batch_id = b.id WHERE r.id = ?',
+      'SELECT r.*, b.user_id FROM recipes r JOIN batches b ON r.batch_id = b.id WHERE r.id = ?',
       req.params.id
     );
 
@@ -1377,11 +1383,17 @@ app.put('/api/recipes/:id', async (req, res) => {
       return res.status(403).json({ error: 'Solo el propietario puede editar esta receta.' });
     }
 
+    // La recomendación salió del ajuste y el sabor anotados: si cambian, ya no vale
+    const same = (a, b) => String(a ?? '') === String(b ?? '');
+    const keepsNext = same(method, recipe.method) && same(grind, recipe.grind)
+      && same(temperature, recipe.temperature) && same(sensory_extraction, recipe.sensory_extraction);
+
     await db.run(
       `UPDATE recipes 
        SET method = ?, ratio = ?, grind = ?, temperature = ?, brew_time = ?, 
            rating = ?, notes = ?, sensory_balance = ?, sensory_body = ?, sensory_extraction = ?,
-           dose_in_g = ?, dose_out_g = ?, espresso_pressure = ?, espresso_preinfusion = ?
+           dose_in_g = ?, dose_out_g = ?, espresso_pressure = ?, espresso_preinfusion = ?,
+           next_grind = ?, next_temperature = ?, grinder = ?
        WHERE id = ?`,
       [
         method, ratio, grind, temperature, brew_time,
@@ -1391,6 +1403,10 @@ app.put('/api/recipes/:id', async (req, res) => {
         parseNum(dose_out_g),
         parseNum(espresso_pressure),
         parseNum(espresso_preinfusion),
+        keepsNext ? recipe.next_grind : null,
+        keepsNext ? recipe.next_temperature : null,
+        // '' marca una fila corregida a mano: su molienda es la usada (ver isOldGuideBrew)
+        keepsNext ? recipe.grinder : (recipe.grinder || ''),
         req.params.id
       ]
     );
@@ -2182,8 +2198,8 @@ app.post('/api/backup/import', requireAuth, async (req, res) => {
       const ownedRows = await db.all('SELECT id FROM batches WHERE user_id = ?', [userId]);
       const owned = new Set(ownedRows.map(r => String(r.id)));
 
-      const insertRecipeSql = `${verb} INTO recipes (id, batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, is_favorite, created_at, user_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      const insertRecipeSql = `${verb} INTO recipes (id, batch_id, method, ratio, grind, temperature, brew_time, rating, notes, sensory_balance, sensory_body, sensory_extraction, dose_in_g, dose_out_g, espresso_pressure, espresso_preinfusion, is_favorite, created_at, user_id, next_grind, next_temperature, grinder, brew_mode)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
       let skipped = 0;
       for (const r of recipes) {
@@ -2194,7 +2210,8 @@ app.post('/api/backup/import', requireAuth, async (req, res) => {
           r.dose_in_g, r.dose_out_g, r.espresso_pressure, r.espresso_preinfusion,
           r.is_favorite ? 1 : 0,
           r.created_at,
-          userId
+          userId,
+          r.next_grind ?? null, r.next_temperature ?? null, r.grinder ?? null, r.brew_mode ?? null
         ]);
       }
 
@@ -2418,7 +2435,7 @@ function buildRecipeCacheKey(userId, params) {
   const daysBucket = d === null || d === undefined ? 'none' : (d < 7 ? 'fresh' : d <= 28 ? 'peak' : d <= 45 ? 'mature' : 'aged');
   const burrFamily = (params.grinder === 'ode_gen2' || params.grinder === 'df54') ? 'flat' : 'conical';
   const recents = Array.isArray(params.recent_brews)
-    ? params.recent_brews.map(r => `${r.method || ''}|${r.grind || ''}|${r.sensory_extraction || ''}|${r.brew_time || ''}`).join(';')
+    ? params.recent_brews.map(r => `${r.method || ''}|${r.grind || ''}|${r.temperature || ''}|${r.next_grind || ''}|${r.next_temperature || ''}|${r.grinder || ''}|${r.sensory_extraction || ''}|${r.brew_time || ''}`).join(';')
     : '';
   const payload = JSON.stringify([
     recents ? (userId || 'anon') : 'shared',
@@ -2511,7 +2528,7 @@ function getAiConfig(req) {
   let model;
   if (provider === 'groq') {
     if (!rawModel || String(rawModel).toLowerCase().includes('gemini')) {
-      model = 'llama-3.3-70b-versatile';
+      model = DEFAULT_GROQ_MODEL;
     } else {
       model = rawModel;
     }
@@ -2543,7 +2560,7 @@ app.get('/api/ai/status', (req, res) => {
     provider: groqConfigured ? 'groq' : (geminiConfigured ? 'gemini' : 'offline'),
     groq_configured: groqConfigured,
     gemini_configured: geminiConfigured,
-    default_model: 'llama-3.3-70b-versatile',
+    default_model: DEFAULT_GROQ_MODEL,
     vision_model: 'qwen/qwen3.8-27b'
   });
 });
@@ -2577,7 +2594,7 @@ async function callAiWithCascade(promptOrContents, { provider, groqKey, geminiKe
       return {
         name: 'groq',
         run: () => {
-          const groqModel = (!model || String(model).toLowerCase().includes('gemini')) ? 'llama-3.3-70b-versatile' : model;
+          const groqModel = (!model || String(model).toLowerCase().includes('gemini')) ? DEFAULT_GROQ_MODEL : model;
           return callGroqWithRetry(promptOrContents, groqKey, groqModel, false, null, null, {
             deadlineMs,
             maxCompletionTokens: useRecipeSchema ? 1000 : 1400
@@ -2736,7 +2753,7 @@ app.post('/api/test-groq', requireAuth, aiRateLimit, async (req, res) => {
     return res.status(400).json({ success: false, error: 'No se ingresó ninguna clave API de Groq.' });
   }
 
-  const targetModel = (model && !String(model).toLowerCase().includes('gemini')) ? model : 'llama-3.3-70b-versatile';
+  const targetModel = (model && !String(model).toLowerCase().includes('gemini')) ? model : DEFAULT_GROQ_MODEL;
   try {
     const probePrompt = 'Responde exclusivamente con el JSON: {"status":"ok","echo":"groq_barista_ok"}';
     const result = await callGroqWithRetry(probePrompt, groqKey.trim(), targetModel);
@@ -2830,22 +2847,40 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
   if (isAuthenticated) {
     try {
       const db = await getDb();
-      const methodFilter = getMethodFamilyFilter(targetMethod);
+      const family = getMethodFamilyFilter(targetMethod);
+      // Con hielo se muele mucho más fino: una taza fría no debe decidir la caliente, ni al revés
+      const methodFilter = { clause: `${family.clause} AND COALESCE(r.brew_mode, 'hot') = ?`, params: [...family.params, brewMode] };
+      const columns = 'r.method, r.grind, r.temperature, r.next_grind, r.next_temperature, r.grinder, r.brew_time, r.sensory_extraction, r.notes';
       if (batchIdForHistory) {
         const batchRow = await db.get('SELECT user_id FROM batches WHERE id = ?', [batchIdForHistory]);
         if (batchRow && await canAccessResource(db, req.user, batchRow.user_id)) {
           recentBrews = await db.all(
-            `SELECT r.method, r.grind, r.temperature, r.brew_time, r.sensory_extraction, r.notes
+            `SELECT ${columns}
              FROM recipes r
              WHERE r.batch_id = ? AND ${methodFilter.clause}
-             ORDER BY r.created_at DESC LIMIT 3`,
+             ORDER BY r.created_at DESC, r.id DESC LIMIT 3`,
             [batchIdForHistory, ...methodFilter.params]
+          );
+        }
+      }
+      // Preparar no conoce la ficha del café, pero sí su nombre
+      const cleanName = String(batch_name).trim().toLowerCase();
+      if (!batchIdForHistory && !['', 'café de especialidad', 'preparación rápida'].includes(cleanName)) {
+        const mine = await db.all('SELECT id, name FROM batches WHERE user_id = ?', [req.user.id]);
+        const ids = mine.filter(b => String(b.name || '').trim().toLowerCase() === cleanName).map(b => b.id);
+        if (ids.length > 0) {
+          recentBrews = await db.all(
+            `SELECT ${columns}
+             FROM recipes r
+             WHERE r.batch_id IN (${ids.map(() => '?').join(',')}) AND ${methodFilter.clause}
+             ORDER BY r.created_at DESC, r.id DESC LIMIT 3`,
+            [...ids, ...methodFilter.params]
           );
         }
       }
       if (recentBrews.length === 0) {
         const palateRows = await db.all(
-          `SELECT r.method, r.grind, r.temperature, r.brew_time, r.sensory_extraction, r.notes
+          `SELECT ${columns}
            FROM recipes r
            JOIN batches b ON r.batch_id = b.id
            WHERE (r.user_id = ? OR b.user_id = ?) AND ${methodFilter.clause}
@@ -2892,6 +2927,7 @@ app.post('/api/recommend-recipe', aiRateLimit, async (req, res) => {
     bypassWaterG: parseFloat(body.bypass_water_g) || null,
     anchorMicrons: Number.isFinite(anchorMicrons) && anchorMicrons > 0 ? anchorMicrons : null,
     anchorTemp: Number.isFinite(anchorTemp) ? anchorTemp : null,
+    anchorExact: Boolean(anchorRec?._from_last_brew),
     roastLevel: roast_level,
     waterProfileId,
     brewMode

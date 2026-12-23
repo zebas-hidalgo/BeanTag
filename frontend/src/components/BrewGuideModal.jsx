@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { buildBrewRecord } from '../utils/brewRecord';
 import { confirmDialog } from '../utils/confirmDialog';
 import {
   Play,
@@ -688,9 +689,14 @@ export default function BrewGuideModal({
         dose_in_g: recipe?.dose_in_g || 15,
         water_total_g: recipe?.water_total_g || stages[stages.length - 1]?.total_water_g || 250,
         ratio: recipe?.ratio || '1:15',
-        temperature: corr.newTemp,
         brew_time: formatTime(elapsedSeconds),
-        grind: corr.newGrindText,
+        ...buildBrewRecord({
+          grind: isPreground ? (recipe?.grind || 'Café ya molido') : currentDialText,
+          temperature: currentWaterTemp,
+          correction: corr,
+          grinder: isPreground ? 'preground' : activeGrinderId,
+          brewMode: recipe?.brew_mode
+        }),
         rating: corr.rating,
         sensory_extraction: EXTRACTION[fb.taste] || 'En Punto',
         notes: `Sabor ${TASTE_WORD[fb.taste] || fb.taste}, caudal ${FLOW_WORD[fb.flow] || fb.flow}, cuerpo ${BODY_WORD[fb.body] || fb.body}. ${corr.explanation || ''}`.trim(),

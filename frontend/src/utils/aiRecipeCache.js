@@ -86,16 +86,7 @@ export function setCachedRecipe(key, recipe, batchId = '') {
   safeWriteStore(next);
 }
 
-export function invalidateBatchRecipes(batchId) {
-  if (!batchId) return;
-  const target = String(batchId).trim().toLowerCase();
-  const store = safeReadStore();
-  let changed = false;
-  for (const [k, v] of Object.entries(store)) {
-    if (v?.batchId === target || k.startsWith(`${target}|`)) {
-      delete store[k];
-      changed = true;
-    }
-  }
-  if (changed) safeWriteStore(store);
+/** Cada propuesta parte de la última taza: al guardar, corregir o borrar una, las anteriores ya no valen. */
+export function clearRecipeCache() {
+  try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
 }

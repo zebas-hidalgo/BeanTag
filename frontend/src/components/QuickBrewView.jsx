@@ -4,9 +4,10 @@ import {
   Minus, Plus, Coffee, CheckCircle2, AlertTriangle, Lock, Zap, Unlock, Droplet,
   BookmarkPlus, Sliders, Check, Snowflake, Scale, RotateCcw, Trophy
 } from 'lucide-react';
+import { nextBrewOf } from '../utils/brewRecord';
 import { apiUrl, apiFetchJson } from '../utils/api';
 import { AI_PHOTO_NOTICE } from './LegalLinks';
-import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe } from '../utils/aiRecipeCache';
+import { buildRecipeCacheKey, getCachedRecipe, setCachedRecipe, clearRecipeCache } from '../utils/aiRecipeCache';
 import AiBrewLoader from './AiBrewLoader';
 import RecipeStepsCard from './brew/RecipeStepsCard';
 import { useSharedTimemoreScale } from '../context/TimemoreScaleContext';
@@ -383,6 +384,10 @@ export default function QuickBrewView({
           ratio: rec?.ratio || `1:${activeMethodObj.baseRatio}`,
           grind: rec?.grind || aiRecipe?.active_grinder_dial?.dial || '',
           temperature: rec?.temperature || 93,
+          next_grind: rec?.next_grind || null,
+          next_temperature: rec?.next_temperature || null,
+          grinder: rec?.grinder || grinder,
+          brew_mode: rec?.brew_mode || 'hot',
           brew_time: rec?.brew_time || '3:00 min',
           dose_in_g: rec?.dose_in_g || doseInG,
           dose_out_g: rec?.water_total_g || targetWaterMl,
@@ -394,6 +399,7 @@ export default function QuickBrewView({
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'No se pudo guardar.');
+    clearRecipeCache();
     if (data.batch_id) setSavedBatchId(data.batch_id);
     if (saveToCava) setSavedToCava(true);
     if (data.recipe_id) setSavedRecipeId(data.recipe_id);
@@ -466,11 +472,11 @@ export default function QuickBrewView({
       const grinderName = prev.active_grinder_dial?.grinder_name || activeGrinderMeta.name;
       return {
         ...prev,
-        temperature: newTemp ? `${newTemp}°C` : prev.temperature,
+        temperature: newTemp ? `${parseInt(newTemp, 10)}°C` : prev.temperature,
         grind: newGrindText || prev.grind,
         active_grinder_dial: prev.active_grinder_dial
-          ? { ...prev.active_grinder_dial, dial: newGrindText || prev.active_grinder_dial.dial }
-          : { grinder_name: grinderName, dial: newGrindText }
+          ? { ...prev.active_grinder_dial, dial: newGrindText || prev.active_grinder_dial.dial, dial_text: newGrindText || prev.active_grinder_dial.dial_text }
+          : { grinder_name: grinderName, dial: newGrindText, dial_text: newGrindText }
       };
     });
   };
@@ -485,7 +491,8 @@ export default function QuickBrewView({
 
   const handleSaveTunedFromGuide = async (tunedData) => {
     if (!tunedData) return null;
-    const applyTuning = () => applyGrindAndTemp(tunedData.newGrindText || tunedData.grind, tunedData.newTemp || tunedData.temperature);
+    const next = nextBrewOf(tunedData);
+    const applyTuning = () => applyGrindAndTemp(next.grind, next.temperature);
     if (currentUser) {
       try {
         const res = await postQuickRecipe({

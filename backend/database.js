@@ -272,6 +272,15 @@ async function initDb() {
     await db.exec('PRAGMA user_version = 3;');
   }
 
+  if (currentVersion < 4) {
+    // grind/temperature: lo que se usó. next_*: lo recomendado para la próxima taza
+    const cols = new Set((await db.all('PRAGMA table_info(recipes)')).map(c => c.name));
+    for (const col of ['next_grind', 'next_temperature', 'grinder', 'brew_mode']) {
+      if (!cols.has(col)) await db.exec(`ALTER TABLE recipes ADD COLUMN ${col} TEXT;`);
+    }
+    await db.exec('PRAGMA user_version = 4;');
+  }
+
   return db;
 }
 

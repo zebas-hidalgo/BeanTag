@@ -5,13 +5,13 @@
  */
 
 const VALID_GEMINI_MODELS = [
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-3-flash-preview'
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite'
 ];
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
-const FALLBACK_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
 const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
 const VALID_TTS_VOICES = new Set(['Kore', 'Aoede', 'Puck', 'Charon', 'Zephyr', 'Sulafat']);
 
@@ -229,8 +229,7 @@ function sanitizeModel(requestedModel) {
   if (VALID_GEMINI_MODELS.includes(clean)) {
     return clean;
   }
-  if (clean.includes('lite')) return 'gemini-2.5-flash-lite';
-  if (clean.includes('3')) return 'gemini-3-flash-preview';
+  if (clean.includes('lite')) return FALLBACK_GEMINI_MODEL;
   return DEFAULT_GEMINI_MODEL;
 }
 
@@ -1142,10 +1141,12 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   else if (isMoka) { minSafeM = 340; maxSafeM = 520; defaultM = 420; }
   else if (isDrip) { minSafeM = 600; maxSafeM = 860; defaultM = 720; }
 
+  // Si el ancla sale de la última taza del usuario, la IA no la mueve: es una medida, no una estimación
   const anchorM = Number(opts?.anchorMicrons);
+  const anchorSlack = opts?.anchorExact ? 0 : 50;
   if (Number.isFinite(anchorM) && anchorM > 0) {
-    minSafeM = Math.max(minSafeM, Math.round(anchorM - 50));
-    maxSafeM = Math.min(maxSafeM, Math.round(anchorM + 50));
+    minSafeM = Math.max(minSafeM, Math.round(anchorM - anchorSlack));
+    maxSafeM = Math.min(maxSafeM, Math.round(anchorM + anchorSlack));
     defaultM = Math.max(minSafeM, Math.min(maxSafeM, Math.round(anchorM)));
   }
 
@@ -1217,8 +1218,9 @@ function normalizeRecipe(rawRec, targetMethod, dose, requestedGrinder = 'femoboo
   const anchorTemp = Number(opts?.anchorTemp);
   if (Number.isFinite(anchorTemp) && anchorTemp >= 80 && anchorTemp <= 100) {
     const roundedAnchorT = Math.round(anchorTemp);
-    minTemp = Math.max(minTemp, roundedAnchorT - 3);
-    maxTemp = Math.min(maxTemp, roundedAnchorT + 3);
+    const tempSlack = opts?.anchorExact ? 0 : 3;
+    minTemp = Math.max(minTemp, roundedAnchorT - tempSlack);
+    maxTemp = Math.min(maxTemp, roundedAnchorT + tempSlack);
     defaultTemp = Math.max(minTemp, Math.min(maxTemp, roundedAnchorT));
   }
 
@@ -1596,11 +1598,25 @@ function computeOfflineRecipe(batch) {
   const recentSameBatch = Array.isArray(batch.recent_brews)
     ? batch.recent_brews.filter(r => r && !r.isUserPalateFallback)
     : [];
-  if (recentSameBatch.length > 0) {
-    const lastBrew = recentSameBatch[0];
+  // Sin opinión no hay taza de la que aprender: puede ser solo una receta guardada
+  const lastBrew = recentSameBatch.find(r => r.sensory_extraction || r.next_grind) || null;
+  let fromLastBrew = false;
+  if (lastBrew) {
     const ext = String(lastBrew.sensory_extraction || '').toLowerCase();
     const stepShift = isEspresso ? 15 : 30;
-    if (/sub|ácid|acid|agrio|sour/.test(ext)) {
+    const nextGrind = lastBrew.next_grind || (isOldGuideBrew(lastBrew) ? lastBrew.grind : null);
+    const nextMicrons = dialToMicrons(nextGrind, lastBrew.grinder || batch.grinder);
+    const usedMicrons = dialToMicrons(lastBrew.grind, lastBrew.grinder || batch.grinder);
+    const lastTemp = parseInt(lastBrew.next_temperature || lastBrew.temperature, 10);
+    if (nextMicrons || usedMicrons) {
+      fromLastBrew = true;
+      let target = nextMicrons || usedMicrons;
+      if (!nextMicrons && /sub|ácid|acid|agrio|sour/.test(ext)) target -= stepShift;
+      else if (!nextMicrons && /sobre|amarg|bitter|seco/.test(ext)) target += stepShift;
+      deltaMicrons = target - baseMicrons;
+      if (lastTemp >= 80 && lastTemp <= 100) baseTemp = lastTemp;
+      reasons.push(`Memoria Barista: parte de tu última taza en ${method} (${target} µm)`);
+    } else if (/sub|ácid|acid|agrio|sour/.test(ext)) {
       deltaMicrons -= stepShift;
       reasons.push(`Memoria Barista: cerramos -${stepShift} µm respecto al ancla tras tu última taza sub-extraída en ${method}`);
     } else if (/sobre|amarg|bitter|seco/.test(ext)) {
@@ -2020,13 +2036,73 @@ function computeOfflineRecipe(batch) {
     _source: 'barista_fallback'
   };
 
-  return normalizeRecipe(rawRec, method, dose, activeGrinderRaw, {
+  const recipe = normalizeRecipe(rawRec, method, dose, activeGrinderRaw, {
     exactWaterG: (hasExplicitWater || bypassWaterG > 0) ? totalWaterG : null,
     bypassWaterG: bypassWaterG || null,
     roastLevel: batch.roast_level,
     waterProfileId,
     brewMode
   });
+  if (recipe && fromLastBrew) recipe._from_last_brew = true;
+  return recipe;
+}
+
+// Nombre de cada molino tal como lo escribe la app delante del ajuste, y cómo leer su número
+const DIAL_READERS = {
+  timemore_c3: { name: /timemore\s*c3/i, write: micronsToTimemoreC3 },
+  timemore: { name: /timemore(?:\s*c2)?/i, write: micronsToTimemore },
+  jmax: { name: /(?:1zpresso\s*)?j-?max/i, write: (m) => micronsToJMax(m).display },
+  k_ultra: { name: /(?:1zpresso\s*)?k-?ultra/i, write: micronsToKUltra },
+  ode_gen2: { name: /(?:fellow\s*)?ode(?:\s*gen\s*2)?/i, write: micronsToOdeGen2 },
+  df54: { name: /df\s*-?\s*54/i, write: micronsToDF54 },
+  comandante: { name: /comandante(?:\s*c40)?(?:\s*mk\s*\d)?/i, write: micronsToComandante },
+  femobook_a2: { name: /femobook(?:\s*a2)?/i, write: micronsToFemobook },
+  kingrinder_k6: { name: /kingrinder(?:\s*k6)?/i, write: micronsToKingrinder },
+  baratza: { name: /baratza(?:\s*encore)?(?:\s*\/?\s*esp(?=\s*:))?/i, write: micronsToBaratza }
+};
+
+function readDial(text, key) {
+  const clean = String(text || '').replace(DIAL_READERS[key].name, ' ').replace(/\(.*$/, '');
+  if (key === 'jmax') {
+    const m = clean.match(/(\d+)\.(\d+)\.(\d+)/);
+    return m ? jMaxToClicks(+m[1], +m[2], +m[3]) : null;
+  }
+  const m = clean.match(/\d+(?:\.\d+)?/);
+  if (!m) return null;
+  if (key === 'ode_gen2') {
+    const [whole, sub = '0'] = m[0].split('.');
+    return +whole * 3 + +sub;
+  }
+  return parseFloat(m[0]);
+}
+
+/**
+ * Micras de un ajuste guardado, o null si no se puede leer. El nombre escrito en el texto manda
+ * sobre grinderId. Invierte los conversores probándolos, así ida y vuelta dan el mismo ajuste.
+ */
+function dialToMicrons(text, grinderId = '') {
+  const str = String(text || '').trim();
+  if (!str) return null;
+  const key = Object.keys(DIAL_READERS).find(k => DIAL_READERS[k].name.test(str)) || resolveBackendGrinderKey(grinderId);
+  const wanted = readDial(str, key);
+  if (!Number.isFinite(wanted)) return null;
+  // El Encore ESP tiene su propia escala para espresso
+  const [from, to] = key === 'baratza' ? (/esp\s*ajuste/i.test(str) ? [180, 320] : [321, 1300]) : [180, 1300];
+  let best = Infinity;
+  let matches = [];
+  for (let m = from; m <= to; m++) {
+    const dial = readDial(DIAL_READERS[key].write(m), key);
+    if (dial === null) continue;
+    const gap = Math.abs(dial - wanted);
+    if (gap < best) { best = gap; matches = []; }
+    if (gap === best) matches.push(m);
+  }
+  return matches.length ? matches[Math.floor(matches.length / 2)] : null;
+}
+
+// Antes de guardar next_grind, la guía escribía en grind el ajuste ya corregido
+function isOldGuideBrew(brew) {
+  return !brew.next_grind && brew.grinder == null && /^Sabor .+, caudal .+, cuerpo /.test(String(brew.notes || ''));
 }
 
 function resolveMicronsFromTuningInput(data = {}) {
@@ -2560,7 +2636,7 @@ function generateAiRecipePrompt(batch, precomputedAnchor = null) {
   const hasBatchHistory = recentBrews.some(r => !r?.isUserPalateFallback);
   const historyBlock = recentBrews.length > 0
     ? `\n${hasBatchHistory ? 'HISTORIAL EN ESTE LOTE (ajusta si hubo defecto)' : 'REFERENCIA PALADAR USUARIO'}:\n${recentBrews.map((r, i) =>
-        `${i + 1}. ${r.method || targetMethod} | ${r.grind || '—'} | ${r.temperature || '—'} | ${r.brew_time || '—'} | ${r.sensory_extraction || '—'}${r.notes ? ` | ${r.notes}` : ''}`
+        `${i + 1}. ${r.method || targetMethod} | ${r.next_grind ? `usó ${r.grind || '—'}, siguiente ${r.next_grind}` : (r.grind || '—')} | ${r.temperature || '—'} | ${r.brew_time || '—'} | ${r.sensory_extraction || '—'}${r.notes ? ` | ${r.notes}` : ''}`
       ).join('\n')}\n`
     : '';
 
@@ -2570,7 +2646,7 @@ function generateAiRecipePrompt(batch, precomputedAnchor = null) {
 
   const user = `CAFÉ: ${batch.batch_name || 'Especialidad'} | ${origin} | ${variety} (${process}, ${altitude}) | Tueste ${roast_level} | Reposo: ${daysSinceRoast !== null ? `${daysSinceRoast}d${isFrozen ? ' congelado' : ''} (óptimo ${degasWindow.readyFrom}-${degasWindow.peakUntil}d)` : 'óptimo'}${sca_score ? ` | SCA ${sca_score}` : ''} | Notas: ${roaster_notes || 'Clásico'}
 EQUIPO: ${targetMethod}${isIced ? ` [FLASH BREW: ${iceTargetForPrompt}g hielo + ${hotTargetForPrompt}g caliente = ${anchorWater}g]` : ''} | Dosis: ${batch.optimize_min_dose && batch.target_water_g ? `optimizar entre ${Math.max(5, Math.round((anchorWater / leanRatio) * 2) / 2)}-${Math.round((anchorWater / strongRatio) * 2) / 2}g` : `${dose}g`} | Muelas: ${activeBurrType} | Agua: ${waterProfileCfg.label} (${waterProfileCfg.desc}) | Objetivo: ${cupStyleLabel}
-ANCLA FÍSICA: Molienda ${anchorMicrons} µm (${minM}-${maxM} µm) | Agua ${anchorWater}g (${anchor.ratio})${isIced ? ` [pours = ${hotTargetForPrompt}g calientes]` : ''} | Temp ${anchor.temperature}°C (±2°C) | Tiempo ref ${anchor.brew_time}
+ANCLA FÍSICA: Molienda ${anchorMicrons} µm (${anchor._from_last_brew ? 'FIJA: sale de la última taza del usuario, no la cambies' : `${minM}-${maxM} µm`}) | Agua ${anchorWater}g (${anchor.ratio})${isIced ? ` [pours = ${hotTargetForPrompt}g calientes]` : ''} | Temp ${anchor.temperature}°C (${anchor._from_last_brew ? 'fija' : '±2°C'}) | Tiempo ref ${anchor.brew_time}
 ${historyBlock}${methodBlueprint}`;
 
   return { system: BARISTA_SYSTEM_PROMPT, user };
@@ -2589,15 +2665,7 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
   const modelToTry = hasExplicitModel ? sanitizeModel(initialModel) : null;
   const deadlineMs = opts && Number.isFinite(Number(opts.deadlineMs)) ? Number(opts.deadlineMs) : null;
 
-  // Fast GA cascade for recipes: gemini-2.5-flash -> gemini-2.5-flash-lite
-  const cascadeOrder = modelToTry && modelToTry !== 'gemini-3-flash-preview'
-    ? [modelToTry, 'gemini-2.5-flash', 'gemini-2.5-flash-lite']
-    : [
-        ...(modelToTry ? [modelToTry] : []),
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite'
-      ];
-  const models = [...new Set(cascadeOrder)];
+  const models = [...new Set([modelToTry || DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL])];
 
   // Normalize contents structure (support string, { system, user }, or multimodal array)
   let systemInstruction = null;
@@ -2635,18 +2703,17 @@ async function callGeminiWithRetry(contentsOrPrompt, apiKey, initialModel, enabl
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${cleanKey}`;
     const generationConfig = {
       responseMimeType: 'application/json',
-      temperature: 0.35,
-      maxOutputTokens: (opts && opts.maxOutputTokens) || (opts?.responseSchema ? 950 : 1400)
+      // Lo que el modelo piensa también gasta de este límite: sin margen, el JSON llega cortado
+      maxOutputTokens: ((opts && opts.maxOutputTokens) || (opts?.responseSchema ? 950 : 1400)) + 1500
     };
 
     if (opts && opts.responseSchema && !isMultimodal) {
       generationConfig.responseSchema = opts.responseSchema;
     }
 
-    // Explicitly disable default hidden thinking when enableThinking is false on Gemini 2.5 models
-    if (currentModel === 'gemini-2.5-flash' || currentModel === 'gemini-2.5-flash-lite') {
-      generationConfig.thinkingConfig = { thinkingBudget: enableThinking ? 1024 : 0 };
-    }
+    // gemini-3.8-flash no admite 'minimal'; Gemini 3 usa niveles, no thinkingBudget
+    const quickLevel = currentModel === FALLBACK_GEMINI_MODEL ? 'minimal' : 'low';
+    generationConfig.thinkingConfig = { thinkingLevel: enableThinking ? 'medium' : quickLevel };
 
     const payload = JSON.stringify({
       ...(systemInstruction ? { systemInstruction } : {}),
@@ -2819,13 +2886,14 @@ async function callGroqWithRetry(
       }
       return m;
     }
-    if (!m || typeof m !== 'string' || m.trim() === '') {
-      return 'llama-3.3-70b-versatile';
+    // Groq retiró llama-3.3-70b-versatile el 2026-08-16
+    if (!m || typeof m !== 'string' || m.trim() === '' || m.trim() === 'llama-3.3-70b-versatile') {
+      return DEFAULT_GROQ_MODEL;
     }
     return m.trim();
   }
 
-  const rawModel = effectiveModel || (effectiveIsVision ? 'qwen/qwen3.8-27b' : 'llama-3.3-70b-versatile');
+  const rawModel = effectiveModel || (effectiveIsVision ? 'qwen/qwen3.8-27b' : DEFAULT_GROQ_MODEL);
   const selectedModel = normalizeGroqModel(rawModel, effectiveIsVision);
   const baseTimeout = typeof effectiveTimeoutMs === 'number'
     ? effectiveTimeoutMs
@@ -3024,6 +3092,8 @@ module.exports = {
   micronsToBaratza,
   computeOfflineRecipe,
   computeOfflineTuning,
+  dialToMicrons,
+  DEFAULT_GROQ_MODEL,
   computeOfflineSommelier,
   computeWaterProfile,
   WATER_PROFILES,
