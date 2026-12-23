@@ -50,6 +50,9 @@ const between = ([min, max]) => min + Math.random() * (max - min);
 // Livelier moments leave less time between gestures than the companion's own rhythm
 const PACE = { thinking: 0.75, happy: 0.75, streak: 0.8, alert: 0.4, sleepy: 1.8 };
 
+// Moods that only differ in how they start
+const SAME_AS = { celebrate: 'happy', delight: 'happy', sour: 'thinking', bitter: 'thinking' };
+
 function useReducedMotion() {
   const [reduced, setReduced] = useState(() => Boolean(window.matchMedia?.(REDUCED).matches));
   useEffect(() => {
@@ -103,9 +106,10 @@ export default function CompanionRig({ id, rig, mood = 'idle', tapCount = 0 }) {
     if (!actor) return undefined;
     if (mood === 'sleepy') actor.rest();
     else if (mood === 'celebrate') actor.celebrate();
-    else if (changed) actor.enter(mood);
+    else if (mood === 'delight') actor.enter('happy');
+    else if (changed || mood === 'sour' || mood === 'bitter') actor.enter(mood);
 
-    const list = REPERTOIRE[id][mood === 'celebrate' ? 'happy' : mood] || REPERTOIRE[id].idle;
+    const list = REPERTOIRE[id][SAME_AS[mood] || mood] || REPERTOIRE[id].idle;
     const pace = PACE[mood] || 1;
     let last = '';
     let nextTimer;

@@ -172,6 +172,9 @@
 .bt-guide-companion.is-small {
   --guide-companion: clamp(72px, 11vh, 96px);
 }
+.bt-guide-companion.is-taste {
+  --guide-companion: clamp(112px, 20vh, 172px);
+}
 .bt-guide-companion .tago-companion {
   width: var(--guide-companion) !important;
   height: var(--guide-companion) !important;
@@ -215,7 +218,7 @@
 }
 /* Short phones: the clock and the buttons go first */
 @media (max-height: 620px) {
-  .bt-guide-companion { display: none; }
+  .bt-guide-companion:not(.is-taste) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bt-guide-say > span { animation: none; }

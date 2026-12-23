@@ -7,7 +7,7 @@ import {
   getCompanionById
 } from '../utils/companions';
 
-const VALID_MOODS = new Set(['idle', 'happy', 'thinking', 'streak', 'sleepy', 'pouring', 'pressing', 'alert', 'celebrate']);
+const VALID_MOODS = new Set(['idle', 'happy', 'thinking', 'streak', 'sleepy', 'pouring', 'pressing', 'alert', 'celebrate', 'delight', 'sour', 'bitter']);
 
 /**
  * BeanTag Companion — the user's selected barista companion as a layered, animated rig.

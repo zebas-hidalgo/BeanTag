@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ClipboardCopy, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
-import TagoCompanion from '../TagoCompanion';
+import CompanionSays from './CompanionSays';
+import { getActiveCompanionId } from '../../utils/companions';
+import { getTasteReaction } from '../../utils/tasteCompanion';
 import { generateCoffeeStickerImage } from '../../utils/cardGenerator';
 import { copyOrShareImage, STICKER_HINTS } from '../../utils/clipboard';
 import { formatTime } from '../../utils/brewStages.js';
@@ -136,6 +138,7 @@ export default function BrewDiagnostic({
 
   if (saved) {
     const corr = saved.correction || {};
+    const reaction = getTasteReaction(getActiveCompanionId(), saved.feedback, corr);
     const changed = corr.diagnosis && corr.diagnosis !== 'balanced';
     const deductionNote = saved.guestLocal
       ? 'modo invitado (sin modificar inventario)'
@@ -147,7 +150,7 @@ export default function BrewDiagnostic({
     return (
       <div className="bt-diag">
         <div className="bt-diag-done">
-          <TagoCompanion mood="happy" size={92} />
+          <CompanionSays line={reaction.line} mood={reaction.mood} variant="taste" />
           <h2 className="bt-diag-title">{saved.guestLocal ? 'Diagnóstico listo' : 'Guardado en tu bitácora'}</h2>
           <p className="bt-diag-sub">
             {tasteLabel(saved.feedback.taste)} · {formatTime(elapsedSeconds)} · {deductionNote}

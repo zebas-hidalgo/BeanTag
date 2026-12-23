@@ -54,7 +54,7 @@ for (const id of IDS) {
 }
 console.log(`ok   ${checked} movements are valid and return to rest`);
 
-for (const mood of Object.keys(ENTRANCES.cat)) {
+for (const mood of ['pouring', 'pressing', 'alert', 'happy', 'sour', 'bitter']) {
   const looks = IDS.map((id) => JSON.stringify(perform(id, (actor) => actor.enter(mood))));
   looks.forEach((look, i) => assert.ok(look.length > 2, `${IDS[i]} does not react to ${mood}`));
   assert.equal(new Set(looks).size, IDS.length, `two companions react the same to ${mood}`);

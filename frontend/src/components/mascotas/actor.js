@@ -79,12 +79,12 @@ export const REPERTOIRE = {
 
 // The first reaction when the moment changes
 export const ENTRANCES = {
-  cat: { pouring: ['sniff'], pressing: ['slowBlink'], alert: ['ear', 'stretch'], happy: ['stretch', 'joy', 'flick'] },
-  fox: { pouring: ['sniff', 'swish'], pressing: ['quizzical'], alert: ['ear', 'quizzical'], happy: ['bounce', 'joy', 'swish'] },
-  shiba: { pouring: ['nod', 'wag'], pressing: ['nod'], alert: ['bounce', 'wag'], happy: ['bounce', 'joy', 'wag', 'shake'] },
-  owl: { pouring: ['scan'], pressing: ['nod'], alert: ['swivel', 'doubleBlink'], happy: ['puff', 'joy', 'swivel'] },
-  bear: { pouring: ['sniff'], pressing: ['nod', 'slowBlink'], alert: ['nod', 'ear'], happy: ['sway', 'joy'] },
-  crow: { pouring: ['peck'], pressing: ['scan'], alert: ['scan', 'doubleBlink'], happy: ['bounce', 'puff', 'joy'] }
+  cat: { pouring: ['sniff'], pressing: ['slowBlink'], alert: ['ear', 'stretch'], happy: ['stretch', 'joy', 'flick'], sour: ['pucker', 'flick'], bitter: ['shudder', 'flick'] },
+  fox: { pouring: ['sniff', 'swish'], pressing: ['quizzical'], alert: ['ear', 'quizzical'], happy: ['bounce', 'joy', 'swish'], sour: ['pucker', 'swish'], bitter: ['shudder', 'swish'] },
+  shiba: { pouring: ['nod', 'wag'], pressing: ['nod'], alert: ['bounce', 'wag'], happy: ['bounce', 'joy', 'wag', 'shake'], sour: ['pucker', 'wag'], bitter: ['shudder', 'wag'] },
+  owl: { pouring: ['scan'], pressing: ['nod'], alert: ['swivel', 'doubleBlink'], happy: ['puff', 'joy', 'swivel'], sour: ['pucker'], bitter: ['shudder'] },
+  bear: { pouring: ['sniff'], pressing: ['nod', 'slowBlink'], alert: ['nod', 'ear'], happy: ['sway', 'joy'], sour: ['pucker'], bitter: ['shudder'] },
+  crow: { pouring: ['peck'], pressing: ['scan'], alert: ['scan', 'doubleBlink'], happy: ['bounce', 'puff', 'joy'], sour: ['pucker'], bitter: ['shudder'] }
 };
 
 // The closing scene, as [ms, gesture]
@@ -103,6 +103,7 @@ const EASE_IN_OUT = 'cubic-bezier(0.45, 0, 0.25, 1)';
 const LIDS = new Set(['open', 'closed', 'smile']);
 const UPTURNED_LIDS = new Set(['owl', 'crow']); // their closed lids curve down; joy flips them
 const CELEBRATION_MS = 1500;
+const TASTE_MS = 3400;
 
 export function createActor(parts, id) {
   const { tempo, reach } = STYLE[id];
@@ -251,6 +252,29 @@ export function createActor(parts, id) {
       lids(1100, { joy: true });
       move('head', [[0.25, deg(3)], [0.75, deg(3)]], 1300);
     },
+    // Sour: everything shrinks, eyes shut tight, and a quick tremble
+    pucker: () => {
+      lids(900, { shutMs: 60 });
+      const back = 'translateY(2%) scale(0.96, 0.94)';
+      move('head', [
+        [0.1, `${back} rotate(4deg)`], [0.2, `${back} rotate(-3deg)`], [0.28, `${back} rotate(4deg)`], [0.36, `${back} rotate(-3deg)`],
+        [0.44, `${back} rotate(3deg)`], [0.62, `${back} rotate(1deg)`], [0.82, 'translateY(-0.6%) rotate(-1deg)']
+      ], 1500);
+      move('body', [[0.1, 'scale(0.96, 0.95)'], [0.62, 'scale(0.96, 0.95)'], [0.82, 'scale(1.01, 1.015)']], 1500);
+      move('ear0', [[0.12, 'rotate(-9deg)'], [0.62, 'rotate(-9deg)']], 1500);
+      move('ear1', [[0.12, 'rotate(9deg)'], [0.62, 'rotate(9deg)']], 1500);
+    },
+    // Bitter: looks away from the cup, and a shiver runs down the back
+    shudder: () => {
+      lids(700, { shutMs: 120 });
+      move('head', [[0.16, 'rotate(10deg)'], [0.5, 'rotate(10deg)'], [0.6, 'rotate(5deg)'], [0.7, 'rotate(8deg)'], [0.8, 'rotate(3deg)']], 1900);
+      move('body', [
+        [0.16, 'skewX(-3deg)'], [0.46, 'skewX(-3deg)'], [0.52, 'skewX(-1deg)'], [0.58, 'skewX(-3.4deg)'], [0.64, 'skewX(-1deg)'],
+        [0.7, 'skewX(-2.6deg)'], [0.8, 'skewX(0.8deg)']
+      ], 1900);
+      move('ear0', [[0.2, 'rotate(-7deg)'], [0.7, 'rotate(-7deg)']], 1900);
+      move('ear1', [[0.2, 'rotate(7deg)'], [0.7, 'rotate(7deg)']], 1900);
+    },
     // The head sinks little by little and comes back with a start
     doze: () => {
       move('head', [
@@ -275,7 +299,10 @@ export function createActor(parts, id) {
     },
     enter: (mood) => {
       const names = ENTRANCES[id][mood];
-      if (names) start(names, CELEBRATION_MS);
+      if (!names) return;
+      const tasted = mood === 'sour' || mood === 'bitter';
+      start(names, tasted ? TASTE_MS : CELEBRATION_MS);
+      if (tasted) after(2300, () => act.nod()); // it can be fixed
     },
     celebrate: () => {
       start([], SHOW_MS);
