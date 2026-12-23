@@ -551,7 +551,9 @@
   background: var(--note-bg, var(--fill));
   color: var(--note-ink, var(--ink-2));
 }
-.bt-note svg { color: var(--note-icon, currentColor); }
+/* Mixed with the ink so a dark brown still reads on a dark theme */
+.bt-sca-icon { flex: none; color: color-mix(in oklab, var(--note-icon, currentColor) var(--note-tone, 78%), var(--ink)); }
+.bt-sca-tint { opacity: 0.26; }
 .bt-notes-card { gap: 5px; }
 .bt-notes-card .bt-note {
   min-height: 24px;

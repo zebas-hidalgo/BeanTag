@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { brewSettings, nextBrewOf } from '../utils/brewRecord';
 import { formatLocalDateStr } from '../utils/date';
-import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
+import { stripEmojis } from '../utils/scaIcons';
 import { Calculator, Droplet, Thermometer, Gauge, Coffee, Save, Edit2, Trash2, ArrowLeft, Settings2, X, Edit3, Nfc, Filter, BookOpen, ListOrdered, Mountain, Play, Share2, Image as ImageIcon, Award, Sparkles, ClipboardCopy, Layers, Cylinder, Compass, Target, Trophy, Sliders, Lightbulb, Check, Eye, FlaskConical, Snowflake, Star } from 'lucide-react';
 import { copyToClipboard, copyOrShareImage, shareImageNative, STICKER_HINTS } from '../utils/clipboard';
 import { apiUrl, apiFetchJson } from '../utils/api';

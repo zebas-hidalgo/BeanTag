@@ -2,7 +2,7 @@ import React, { useState, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus, Zap, Snowflake, CheckCircle2, Mountain, X, MoreHorizontal, MapPin, Flag, ClipboardList, Coffee, Flame, Search as SearchIcon, Package, Share2, AlertTriangle, FlaskConical } from 'lucide-react';
 import { getRoast, roastStyle } from '../utils/roast';
-import { getScaIcon, getScaColorForNote, stripEmojis, cleanNotesString } from '../utils/scaIcons';
+import { ScaNoteIcon, getScaColorForNote, stripEmojis, cleanNotesString } from '../utils/scaIcons';
 import { groupRackSlots, formatRackPositions } from '../utils/rackLocation';
 import TagoCompanion from './TagoCompanion';
 
@@ -397,7 +397,7 @@ export default function Inventory({ batches, currentUser, expertMode = false, on
                               className="bt-note bt-note-sca"
                               style={{ '--note-icon': colors.border }}
                             >
-                              {getScaIcon(label, 11, 2.2)}
+                              <ScaNoteIcon note={label} size={16} />
                               <span>{label}</span>
                             </span>
                           );

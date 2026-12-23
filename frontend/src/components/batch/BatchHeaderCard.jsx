@@ -1,6 +1,6 @@
 import React from 'react';
 import { MinusCircle, Edit, Trash2, Share2 } from 'lucide-react';
-import { getScaIcon, getScaColorForNote, stripEmojis } from '../../utils/scaIcons';
+import { ScaNoteIcon, getScaColorForNote, stripEmojis } from '../../utils/scaIcons';
 import { getRoast, roastStyle } from '../../utils/roast';
 
 // V6 Editorial Roaster Label Card: theme-integrated card with roast accent bar,
@@ -112,7 +112,7 @@ export default function BatchHeaderCard({
                   className="bt-note bt-note-sca"
                   style={{ '--note-icon': colors.border }}
                 >
-                  {getScaIcon(label, 12, 2.2)}
+                  <ScaNoteIcon note={label} size={17} />
                   <span>{label}</span>
                 </span>
               );

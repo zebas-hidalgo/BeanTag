@@ -1,7 +1,7 @@
 import React, { useState, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Save, X, ClipboardCopy, Camera, Sparkles, Loader2, Key, Scale } from 'lucide-react';
-import { getScaIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
+import { ScaNoteIcon, stripEmojis, getScaColorForNote } from '../utils/scaIcons';
 import { apiUrl, apiFetchJson } from '../utils/api';
 import { AI_PHOTO_NOTICE } from './LegalLinks';
 import { compressImageForOcr } from '../utils/imageCompressor';
@@ -924,9 +924,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                             fontSize: '12px',
                             fontWeight: '600'
                           }}>
-                            <span style={{ color: colors.border, display: 'inline-flex', alignItems: 'center' }}>
-                              {getScaIcon(tag, 13, 2.3)}
-                            </span>
+                            <ScaNoteIcon note={tag} size={17} />
                             {stripEmojis(tag)}
                             <button 
                               type="button" 
@@ -982,7 +980,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                           gap: '6px'
                         }}
                       >
-                        {getScaIcon(catGroup.category, 14, 2.3)}
+                        <ScaNoteIcon note={catGroup.category} size={18} />
                         {catGroup.category}
                       </button>
                     );
@@ -1044,9 +1042,7 @@ export default function BatchCreator({ batchToEdit, onBatchCreated, onRefreshBat
                                     }}
                                     onClick={() => toggleFlavorTag(tag)}
                                   >
-                                    <span style={{ color: colors.border, display: 'inline-flex', alignItems: 'center' }}>
-                                      {getScaIcon(tag, 13, 2.3)}
-                                    </span>
+                                    <ScaNoteIcon note={tag} size={20} />
                                     {tag}
                                   </button>
                                 );

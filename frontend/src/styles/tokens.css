@@ -123,6 +123,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-theme="auto"] {
     color-scheme: dark;
+    --note-tone: 58%;
     --bg: #0A1315; --surface: #111F22; --raised: #182B2F;
     --fill: rgba(133, 206, 209, 0.08); --fill-strong: rgba(133, 206, 209, 0.14); --fill-solid: #162428;
     --glass: rgba(17, 31, 34, 0.76); --glass-strong: rgba(17, 31, 34, 0.96); --glass-edge: rgba(133, 206, 209, 0.16);
@@ -145,6 +146,7 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --note-tone: 58%;
   --bg: #120F0D; --surface: #1C1815; --raised: #262019;
   --fill: rgba(242, 237, 230, 0.07); --fill-strong: rgba(242, 237, 230, 0.12); --fill-solid: #241E19;
   --glass: rgba(28, 24, 21, 0.70); --glass-strong: rgba(28, 24, 21, 0.95); --glass-edge: rgba(255, 255, 255, 0.10);
@@ -207,6 +209,7 @@
 /* ── Kissaten (dark midnight indigo & amber) ── */
 :root[data-theme="kissaten"] {
   color-scheme: dark;
+  --note-tone: 58%;
   --bg: #0E131A; --surface: #161E29; --raised: #1F2A38;
   --fill: rgba(234, 240, 247, 0.07); --fill-strong: rgba(234, 240, 247, 0.12); --fill-solid: #1B2431;
   --glass: rgba(22, 30, 41, 0.74); --glass-strong: rgba(22, 30, 41, 0.96); --glass-edge: rgba(255, 255, 255, 0.10);
@@ -230,6 +233,7 @@
 /* ── Espresso OLED (pure black & copper) ── */
 :root[data-theme="espresso"] {
   color-scheme: dark;
+  --note-tone: 58%;
   --bg: #000000; --surface: #11100F; --raised: #1C1A18;
   --fill: rgba(245, 242, 238, 0.08); --fill-strong: rgba(245, 242, 238, 0.14); --fill-solid: #161412;
   --glass: rgba(10, 9, 8, 0.76); --glass-strong: rgba(17, 16, 15, 0.96); --glass-edge: rgba(255, 255, 255, 0.10);
@@ -318,6 +322,7 @@
 /* ── Bosque Nocturno (deep forest pine) ── */
 :root[data-theme="bosque"] {
   color-scheme: dark;
+  --note-tone: 58%;
   --bg: #0A110E; --surface: #101915; --raised: #18251F;
   --fill: rgba(232, 243, 237, 0.07); --fill-strong: rgba(232, 243, 237, 0.13); --fill-solid: #15211C;
   --glass: rgba(16, 25, 21, 0.76); --glass-strong: rgba(16, 25, 21, 0.96); --glass-edge: rgba(255, 255, 255, 0.10);
@@ -341,6 +346,7 @@
 /* ── Cobre & Grafito (luxury dark graphite) ── */
 :root[data-theme="cobre"] {
   color-scheme: dark;
+  --note-tone: 58%;
   --bg: #0D0D0F; --surface: #151517; --raised: #1F1F23;
   --fill: rgba(244, 242, 240, 0.07); --fill-strong: rgba(244, 242, 240, 0.13); --fill-solid: #1B1B1E;
   --glass: rgba(21, 21, 23, 0.76); --glass-strong: rgba(21, 21, 23, 0.96); --glass-edge: rgba(255, 255, 255, 0.10);
@@ -364,6 +370,7 @@
 /* ── Borgoña (deep burgundy wine night) ── */
 :root[data-theme="borgona"] {
   color-scheme: dark;
+  --note-tone: 58%;
   --bg: #120B0E; --surface: #1B1115; --raised: #27181E;
   --fill: rgba(247, 236, 240, 0.07); --fill-strong: rgba(247, 236, 240, 0.13); --fill-solid: #22151B;
   --glass: rgba(27, 17, 21, 0.76); --glass-strong: rgba(27, 17, 21, 0.96); --glass-edge: rgba(255, 255, 255, 0.10);
@@ -387,6 +394,7 @@
 /* ── Medianoche (deep midnight indigo) ── */
 :root[data-theme="indigo"] {
   color-scheme: dark;
+  --note-tone: 58%;
   --bg: #0A0D18; --surface: #101423; --raised: #191F34;
   --fill: rgba(235, 240, 255, 0.07); --fill-strong: rgba(235, 240, 255, 0.13); --fill-solid: #151A2D;
   --glass: rgba(16, 20, 35, 0.76); --glass-strong: rgba(16, 20, 35, 0.96); --glass-edge: rgba(255, 255, 255, 0.10);
@@ -425,6 +433,7 @@
 /* ── Kissa Aqua (Pantone 2027 · PANTONE 14-4812 Aqua Splash #85CED1 · dark mineral) ── */
 :root[data-theme="aqua-dark"] {
   color-scheme: dark;
+  --note-tone: 58%;
   --bg: #0B1416; --surface: #121E21; --raised: #19292D;
   --fill: rgba(133, 206, 209, 0.08); --fill-strong: rgba(133, 206, 209, 0.14); --fill-solid: #162428;
   --glass: rgba(18, 30, 33, 0.74); --glass-strong: rgba(18, 30, 33, 0.95); --glass-edge: rgba(133, 206, 209, 0.16);
@@ -449,6 +458,7 @@
 /* ── Barra (OLED, high contrast) — brew/extraction screens, any theme ── */
 .mode-barra {
   color-scheme: dark;
+  --note-tone: 58%;
   --bg: #000000; --surface: #121212; --raised: #1C1C1C;
   --fill: rgba(255, 255, 255, 0.08); --fill-strong: rgba(255, 255, 255, 0.14); --fill-solid: #161616;
   --glass: rgba(0, 0, 0, 0.72); --glass-strong: rgba(10, 10, 10, 0.96); --glass-edge: rgba(255, 255, 255, 0.10);
