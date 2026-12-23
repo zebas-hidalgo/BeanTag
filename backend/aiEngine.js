@@ -12,7 +12,9 @@ const VALID_GEMINI_MODELS = [
 const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-120b';
-const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+// Read apart from the phrase: these models say aloud everything that comes in "text"
+const GEMINI_TTS_STYLE = 'Barista que guía en español latinoamericano neutro: tono cálido, claro, tranquilo y natural.';
 const VALID_TTS_VOICES = new Set(['Kore', 'Aoede', 'Puck', 'Charon', 'Zephyr', 'Sulafat']);
 
 // Strict OpenAPI schema for Gemini Structured Outputs on /api/recommend-recipe
@@ -136,14 +138,15 @@ async function callGeminiTts(text, apiKey, voiceName = 'Kore', timeoutMs = 10000
   }
   const cleanKey = apiKey.trim();
   const safeVoice = VALID_TTS_VOICES.has(voiceName) ? voiceName : 'Kore';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent`;
 
   const payload = {
     contents: [
       {
         parts: [
           {
-            text: `Lee en voz alta exactamente esta instrucción de barista en español latinoamericano neutro, tono cálido, claro, tranquilo y natural, sin añadir ni cambiar palabras:\n\n${cleanText}`
+            text: cleanText,
+            speechMetadata: { style: GEMINI_TTS_STYLE }
           }
         ]
       }
@@ -166,7 +169,7 @@ async function callGeminiTts(text, apiKey, voiceName = 'Kore', timeoutMs = 10000
   try {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cleanKey },
       body: JSON.stringify(payload),
       signal: controller.signal
     });
@@ -197,7 +200,7 @@ async function callGeminiTts(text, apiKey, voiceName = 'Kore', timeoutMs = 10000
     let contentType = 'audio/wav';
     if (mimeType.includes('mpeg') || mimeType.includes('mp3')) {
       contentType = 'audio/mpeg';
-    } else if (!mimeType.includes('wav')) {
+    } else if (rawBuf.toString('latin1', 0, 4) !== 'RIFF') { // raw PCM: the phone needs a WAV header
       const rateMatch = mimeType.match(/rate=(\d+)/);
       const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
       audioBuffer = wrapPcmAsWav(rawBuf, Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 24000, 1, 16);
